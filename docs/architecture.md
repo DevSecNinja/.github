@@ -1012,8 +1012,9 @@ runner's environment for paths: `--root-dir "$GITHUB_WORKSPACE"` (lychee needs
 an absolute path). `${{ github.workspace }}` doesn't work there: it is empty in
 a reusable workflow call's `with:`. Label Sync keeps the `broken-links` label,
 because the org-wide `labels-base.yaml` declares it; a custom `label` needs an
-entry in the repository's `.github/labels.yaml`, or Label Sync deletes it and
-the next run opens a second issue.
+entry in the repository's `.github/labels.yaml`. Otherwise Label Sync deletes
+it, and the scheduled run can no longer find the open issue: a clean run
+leaves it open, and the next run with broken links opens a second one.
 
 ### Labeler (`labeler.yml`)
 
