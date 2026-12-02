@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [5.2.0](https://github.com/DevSecNinja/.github/compare/v5.1.1...v5.2.0) (2026-12-02)
+
+
+### 🚀 Features
+
+* **links:** add reusable lychee link-check workflow ([#663](https://github.com/DevSecNinja/.github/issues/663)) ([9cbbfc5](https://github.com/DevSecNinja/.github/commit/9cbbfc5a90788713650e43bc99285bab8a664c5c))
+
 ## [5.1.1](https://github.com/DevSecNinja/.github/compare/v5.1.0...v5.1.1) (2026-12-02)
 
 
