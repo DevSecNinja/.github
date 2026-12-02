@@ -26,9 +26,7 @@ concurrency:
 
 jobs:
   links:
-    # This pin predates links.yml, so it doesn't work yet: pin the first
-    # DevSecNinja/.github release after v5.1.0 (#664) before using it.
-    uses: DevSecNinja/.github/.github/workflows/links.yml@137f1859ba1861d616963107f07e01db46bcdeaf # main
+    uses: DevSecNinja/.github/.github/workflows/links.yml@6917c6c616e619ff3d9ebe4de1339ad933f2000f # v5.2.0
     permissions:
       contents: read
       # Only the scheduled job uses it, for the broken-links issue.
