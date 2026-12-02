@@ -235,6 +235,16 @@ jobs:
           install: true
           version: ${{ inputs.mise-version }}
 
+      - name: Restore dprint plugin cache
+        # dprint downloads and compiles its WASM plugins from plugins.dprint.dev
+        # on first use. Caching them per config removes that network fetch,
+        # which made the job hang now and then.
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/dprint
+          key: dprint-${{ runner.os }}-${{ hashFiles('**/*dprint.json*') }}
+          restore-keys: dprint-${{ runner.os }}-
+
       - name: Check formatting with dprint
         env:
           CONFIG_DIR: ${{ inputs.lint-config-dir }}
@@ -1163,6 +1173,15 @@ jobs:
         with:
           install: true
           version: ${{ inputs.mise-version }}
+
+      - name: Restore dprint plugin cache
+        # Same cache as the dprint job.
+        if: ${{ inputs.lint-dprint }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/dprint
+          key: dprint-${{ runner.os }}-${{ hashFiles('**/*dprint.json*') }}
+          restore-keys: dprint-${{ runner.os }}-
 
       - name: Check formatting with dprint
         id: dprint
