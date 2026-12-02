@@ -88,7 +88,7 @@ write_body() {
         END { if (truncated) print "\n_The report is truncated; the run has the full report._" }' "${REPORT}"
     echo
     echo "This issue is updated on every scheduled run and closes when every link passes again."
-    echo 'To skip a false positive, add its URL to `exclude` in `lychee.toml`.'
+    echo 'To skip a false positive, add its URL to `exclude` in the repository'\''s `lychee.toml`. Without one, start from a copy of the [shared config](https://github.com/DevSecNinja/.github/blob/main/scripts/links/lychee.toml): a repository config replaces it entirely.'
     echo "Opened by [links](https://github.com/DevSecNinja/.github/blob/main/.github/workflows/links.yml)."
 }
 

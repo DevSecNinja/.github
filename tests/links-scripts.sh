@@ -176,6 +176,7 @@ case "$*" in
     ;;
 "api --paginate repos/"*"/issues?"*) printf '%s\n' "${GH_ISSUES}"; exit 0 ;;
 "api repos/"*"/labels/"*) [ "${GH_LABEL_EXISTS}" = 1 ]; exit ;;
+"api "*) echo "unexpected gh $*" >&2; exit 1 ;;
 esac
 (
     IFS='|'
@@ -224,6 +225,7 @@ has "issue|create|--title|Broken links found by the link check|--label|broken-li
 has "<!-- broken-links -->"
 has "Last checked by [this run](https://github.com/o/r/actions/runs/42)."
 has "* [404] <https://broken.invalid/a>"
+has "start from a copy of the [shared config]"
 hasnt "truncated"
 
 sync 2 "${MARKED}" 1 || fail "an update must not fail"
