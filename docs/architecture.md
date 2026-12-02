@@ -211,7 +211,9 @@ pinned, findings fail the linter like any other.
   such as a directory with another root Biome config, which Biome rejects.
   Biome steps aside in repositories that configure ESLint (`eslint.config.*`,
   `.eslintrc*`), which lint in their own CI with their plugins; set
-  `lint-biome-with-eslint` to run both. dprint formats only Markdown.
+  `lint-biome-with-eslint` to run both. dprint formats only Markdown. Its WASM
+  plugins are cached in `~/.cache/dprint` (`actions/cache`, keyed on the dprint
+  config), so a run doesn't download and compile them again.
 - **PSScriptAnalyzer** (`lint-psscriptanalyzer`, PowerShell, after v4.6.0)
   analyzes the `*.ps1`, `*.psm1` and `*.psd1` files with the runner's `pwsh`.
   It needs no mise: pass `psscriptanalyzer-version` instead, with a Renovate
