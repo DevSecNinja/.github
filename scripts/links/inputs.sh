@@ -111,7 +111,8 @@ else
 fi
 
 # Uncached: error statuses (a broken link is re-checked on every run) and 429.
-args="--config '${config}' --no-progress --cache --cache-exclude-status '400..=599' --files-from '${INPUTS_FILE}'"
+# --hidden: globs include .github/ and other dot directories, like the changed files do.
+args="--config '${config}' --no-progress --hidden --cache --cache-exclude-status '400..=599' --files-from '${INPUTS_FILE}'"
 if [[ -n "${ARGS//[[:space:]]/}" ]]; then
     args+=" ${ARGS//$'\n'/ }"
 fi

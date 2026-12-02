@@ -948,7 +948,8 @@ Checks the links in Markdown and HTML files with
   broken link fails the check. When the PR changes no matching file, lychee
   doesn't run.
 - **Schedule and `workflow_dispatch`** (`Check all files`): every file is
-  checked and broken links never fail the run. Instead the job keeps one
+  checked (dot directories such as `.github/` included) and broken links
+  never fail the run. Instead the job keeps one
   rolling issue, labelled `broken-links` and found by the marker
   `<!-- broken-links -->` (the `ci-failure-issue` pattern, no third-party
   action): it opens it, replaces its body with the latest report and closes it

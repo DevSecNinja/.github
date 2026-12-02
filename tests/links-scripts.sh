@@ -93,6 +93,7 @@ expect_list "./docs/[[]intro[]].md" "./docs/a.md" "./docs/with space.md" "./new.
 args="$(output args)"
 [[ "${args}" == *"--config '${default_config}'"* ]] || fail "a missing config must use the shared default: ${args}"
 [[ "${args}" == *"--files-from '${list}'"* ]] || fail "args must read the inputs file: ${args}"
+[[ "${args}" == *"--hidden"* ]] || fail "args must include hidden files, as changed mode does: ${args}"
 [[ "${args}" == *"--cache --cache-exclude-status '400..=599'"* ]] || fail "args must cache successes only: ${args}"
 
 # The repository's config is used; unchanged, it keeps the check to changed files.
