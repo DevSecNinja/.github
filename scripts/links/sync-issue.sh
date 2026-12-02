@@ -9,8 +9,9 @@
 # The issue is the open issue with label $LABEL whose body holds the marker
 # `<!-- broken-links -->` (the pattern of scripts/ci-failure-issue/sync.sh).
 # Broken links (exit code 2) open it or replace its body with the new report;
-# a clean run (0) closes it. Any other exit code is a lychee error, not a link
-# result: the step fails, so the run shows up as a CI failure instead.
+# a clean run (0) closes it. Any other exit code, or 2 without a report summary
+# (lychee's code for a bad argument too), is a lychee error, not a link result:
+# the step fails, so the run shows up as a CI failure instead.
 
 # Backticks in the issue text are Markdown code spans, not command substitution.
 # shellcheck disable=SC2016
@@ -29,7 +30,15 @@ if [[ ! "${LABEL}" =~ ^[a-z0-9-]+$ ]]; then
 fi
 
 case "${EXIT_CODE}" in
-0 | 2) ;;
+0) ;;
+2)
+    # lychee also exits 2 on a bad argument, before it checks anything; only a
+    # run with a report summary found broken links.
+    if [[ ! -f "${REPORT}" ]] || ! grep -q '^# Summary' "${REPORT}"; then
+        echo "::error::lychee exited with code 2 without a report (a bad argument?); see the log above."
+        exit 1
+    fi
+    ;;
 *)
     echo "::error::lychee exited with code ${EXIT_CODE} (an error, not a link result); see the log above."
     exit 1
@@ -74,13 +83,9 @@ ensure_label() {
 write_body() {
     echo "${marker}"
     printf 'The scheduled link check found broken links. Last checked by [this run](%s).\n\n' "${RUN_URL}"
-    if [[ -s "${REPORT}" ]]; then
-        # Whole lines only, so the report never ends inside a link or a multi-byte character.
-        awk -v max="${MAX_REPORT}" '{ size += length($0) + 1; if (size > max) { truncated = 1; exit } print }
-            END { if (truncated) print "\n_The report is truncated; the run has the full report._" }' "${REPORT}"
-    else
-        echo "_No report was written; the run has the details._"
-    fi
+    # Whole lines only, so the report never ends inside a link or a multi-byte character.
+    awk -v max="${MAX_REPORT}" '{ size += length($0) + 1; if (size > max) { truncated = 1; exit } print }
+        END { if (truncated) print "\n_The report is truncated; the run has the full report._" }' "${REPORT}"
     echo
     echo "This issue is updated on every scheduled run and closes when every link passes again."
     echo 'To skip a false positive, add its URL to `exclude` in `lychee.toml`.'

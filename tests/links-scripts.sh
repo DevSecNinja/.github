@@ -230,6 +230,13 @@ if sync 1 "${MARKED}" 1; then
 fi
 no_writes "a lychee error"
 
+# Exit code 2 without a report summary is a bad argument, not broken links.
+printf '[Full Github Actions output](https://github.com/o/r/actions/runs/42)\n' >"${tmp_dir}/empty.md"
+if sync 2 "${MARKED}" 1 REPORT="${tmp_dir}/empty.md"; then
+    fail "exit code 2 without a report summary must fail the step"
+fi
+no_writes "exit code 2 without a report summary"
+
 sync 2 '[]' 0 GH_HAS_ISSUES=false || fail "a repo without issues must not fail"
 no_writes "a repo without issues"
 grep -Fq "Issues are off" "${case_dir}/stdout" || fail "a repo without issues must say so"
