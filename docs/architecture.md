@@ -984,10 +984,14 @@ Repo-specific settings never go in `args`:
   with the pinned lychee.
 - **Root-relative links** (`/docs/a.md`, Hugo's `/images/…`) need `root-dir`,
   the repo-relative directory they resolve from (`.` or `static`). The
-  workflow passes lychee the absolute path.
+  workflow passes lychee the absolute physical path, and rejects a directory
+  (or symlink) that resolves outside the checkout.
 - **Files not to check** go in `exclude-paths`, one regex per line, matched
   against repo-relative paths such as `services/a/README.md` (no `./`) in both
-  modes, for example `^services/[^/]+/README\.md$`.
+  modes, for example `^services/[^/]+/README\.md$`. Changed file names are
+  glob-escaped where lychee would misread them (`#`, `:`, whitespace, `[]*?`),
+  so `#notes.md` isn't a comment and `docs:a.md` isn't a URL. `paths` entries
+  write those characters escaped (`[#]`, `[:]`).
 
 | Input            | Description                                                                                       |
 | ---------------- | ------------------------------------------------------------------------------------------------- |

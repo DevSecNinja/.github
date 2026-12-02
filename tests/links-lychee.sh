@@ -56,6 +56,11 @@ git_ commit -q -m base
 git_ checkout -q -b pr
 printf '[root](/docs/b.md) [gone](gone.md)\n' >"${work}/docs/a.md"
 printf '[broken](../nowhere.md)\n' >"${work}/services/a/README.md"
+# Top-level names lychee would read as a URL, a comment or a glob unless escaped.
+odd=('x:y.md' '#h.md' ' #s.md' '[g].md')
+for name in "${odd[@]}"; do
+    printf '[broken](missing.md)\n' >"${work}/${name}"
+done
 git_ add -A
 git_ commit -q -m change
 git_ checkout -q main
@@ -76,10 +81,16 @@ check() {
         echo 0 || echo "$?"
 }
 
-all=(ROOT_DIR=. EXCLUDE_PATHS='^services/')
+all=(ROOT_DIR=. EXCLUDE_PATHS=$'^services/\n^[^/]+$')
 [[ "$(check all "${all[@]}")" == 0 ]] || fail "all inputs set: lychee must pass:"$'\n'"$(cat "${tmp_dir}/report.md")"
 [[ "$(check changed "${all[@]}")" == 0 ]] || fail "changed mode: lychee must pass:"$'\n'"$(cat "${tmp_dir}/report.md")"
-[[ "$(check all EXCLUDE_PATHS='^services/')" == 2 ]] || fail "without root-dir the root-relative link must fail"
+[[ "$(check all EXCLUDE_PATHS=$'^services/\n^[^/]+$')" == 2 ]] || fail "without root-dir the root-relative link must fail"
+# Every oddly named changed file is checked as a local file.
+[[ "$(check changed ROOT_DIR=. EXCLUDE_PATHS='^services/')" == 2 ]] || fail "changed mode must check the odd names"
+for name in "${odd[@]}"; do
+    grep -Fxq "### Errors in ${name}" "${tmp_dir}/report.md" ||
+        fail "changed mode must check '${name}':"$'\n'"$(cat "${tmp_dir}/report.md")"
+done
 [[ "$(check all ROOT_DIR=.)" == 2 ]] || fail "without exclude-paths the services/ link must fail"
 [[ "$(check changed ROOT_DIR=.)" == 2 ]] || fail "changed mode without exclude-paths must fail"
 mv "${work}/.lycheeignore" "${tmp_dir}/ignore"

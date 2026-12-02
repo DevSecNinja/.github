@@ -39,17 +39,18 @@ version="${LYCHEE_VERSION#v}"
 [[ "${CONFIG}" =~ ^[A-Za-z0-9._][A-Za-z0-9._/-]*$ && "${CONFIG}" != *..* ]] ||
     error "config must be a relative path of letters, digits, '.', '_', '-' and '/', got '${CONFIG}'"
 
-# A changed file name as a lychee input: lychee reads any input with glob
-# metacharacters as a glob, so escape them the way glob::Pattern::escape does.
-# A leading '#' (a comment in --files-from) or a lone '-' (stdin) is escaped
-# the same way, so the name stays repo-relative without a ./ prefix.
+# A changed file name as a lychee input, kept repo-relative (no ./ prefix) so
+# exclude-paths regexes match it as they match expanded globs. lychee reads any
+# input with glob metacharacters as a glob, so escape them the way
+# glob::Pattern::escape does, and escape the same way what lychee would read
+# differently: '#' (a comment, even after spaces, which lychee trims), ':' (a
+# URL such as docs:a.md), whitespace and a lone '-' (stdin).
 glob_escape() {
     local name="$1" escaped="" char i
     for ((i = 0; i < ${#name}; i++)); do
         char="${name:i:1}"
         case "${char}" in
-        '[' | ']' | '*' | '?') escaped+="[${char}]" ;;
-        '#') ((i)) && escaped+="#" || escaped+="[#]" ;;
+        '[' | ']' | '*' | '?' | '#' | ':' | [[:space:]]) escaped+="[${char}]" ;;
         *) escaped+="${char}" ;;
         esac
     done
@@ -68,8 +69,11 @@ while IFS= read -r line; do
     line="${line#"${line%%[![:space:]]*}"}"
     line="${line%"${line##*[![:space:]]}"}"
     [[ -n "${line}" ]] || continue
-    [[ "${line}" != [#-]* ]] || error "paths entries can't start with '#' or '-', got '${line}'"
-    globs+=("${line#./}")
+    line="${line#./}"
+    # lychee reads these as a comment, stdin or a URL instead of a glob.
+    [[ "${line}" != [[:space:]#-]* && "${line}" != *:* ]] ||
+        error "paths entries can't start with '#', '-' or a space, or contain ':' (write [#], [-], [ ], [:]), got '${line}'"
+    globs+=("${line}")
 done <<<"${PATHS:-}"
 ((${#globs[@]})) || error "paths must list at least one glob"
 
@@ -78,7 +82,11 @@ if [[ -n "${ROOT_DIR:-}" ]]; then
     [[ "${ROOT_DIR}" != /* && "/${ROOT_DIR}/" != */../* ]] ||
         error "root-dir must be a path inside the repository, got '${ROOT_DIR}'"
     [[ -d "${ROOT_DIR}" ]] || error "root-dir '${ROOT_DIR}' isn't a directory in the repository"
-    root_dir="$(cd "${ROOT_DIR}" && pwd)"
+    # Physical paths, so a symlinked directory can't point lychee outside the checkout.
+    root_dir="$(cd -P "${ROOT_DIR}" && pwd -P)"
+    repo_dir="$(pwd -P)"
+    [[ "${root_dir}" == "${repo_dir}" || "${root_dir}" == "${repo_dir}"/* ]] ||
+        error "root-dir '${ROOT_DIR}' resolves outside the repository (${root_dir})"
     plain root-dir "${root_dir}"
 fi
 

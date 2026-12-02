@@ -58,7 +58,8 @@ make_repo() {
     edit) echo "accept = [200, 429]" >"${work}/lychee.toml" ;;
     delete) git_ rm -q lychee.toml ;;
     ignore) echo '^https://example\.org/' >"${work}/.lycheeignore" ;;
-    odd) echo "hash" >"${work}/#notes.md" && echo "dash" >"${work}/-" ;;
+    odd) echo "hash" >"${work}/#notes.md" && echo "dash" >"${work}/-" && echo "colon" >"${work}/a:b.md" &&
+        echo "space" >"${work}/ #x.md" ;;
     shared) echo "accept = [200, 429]" >"${work}/scripts/links/lychee.toml" ;;
     typechange) rm "${work}/docs/link.md" && echo "now a file" >"${work}/docs/link.md" ;;
     esac
@@ -90,7 +91,7 @@ expect_list() {
 make_repo
 inputs changed CONFIG=missing.toml
 # Glob metacharacters in a changed name are escaped, so lychee checks exactly that file.
-expect_list "docs/[[]intro[]].md" "docs/a.md" "docs/with space.md" "new.html"
+expect_list "docs/[[]intro[]].md" "docs/a.md" "docs/with[ ]space.md" "new.html"
 [[ "$(output count)" == 4 ]] || fail "count: want 4, got $(output count)"
 [[ "$(output lychee-version)" == v1.2.3 ]] || fail "lychee-version must get a v prefix, got $(output lychee-version)"
 args="$(output args)"
@@ -101,13 +102,13 @@ args="$(output args)"
 
 # The repository's config is used; unchanged, it keeps the check to changed files.
 inputs changed ARGS=$'--root-dir /w\n--verbose'
-expect_list "docs/[[]intro[]].md" "docs/a.md" "docs/with space.md" "new.html"
+expect_list "docs/[[]intro[]].md" "docs/a.md" "docs/with[ ]space.md" "new.html"
 [[ "$(output args)" == "--config 'lychee.toml' "*" --root-dir /w --verbose" ]] ||
     fail "the repo config and extra args must be used: $(output args)"
 
 # Narrower paths, with a ./ prefix like lychee globs.
 inputs changed PATHS='./docs/*.md'
-expect_list "docs/[[]intro[]].md" "docs/a.md" "docs/with space.md"
+expect_list "docs/[[]intro[]].md" "docs/a.md" "docs/with[ ]space.md"
 
 # A config path with a leading dot is fine.
 mkdir -p "${work}/.github" && echo "accept = [200]" >"${work}/.github/lychee.toml"
@@ -132,12 +133,12 @@ make_repo shared
 inputs changed CONFIG=missing.toml
 expect_list "**/*.md" "**/*.html"
 inputs changed
-expect_list "docs/[[]intro[]].md" "docs/a.md" "docs/with space.md" "new.html"
+expect_list "docs/[[]intro[]].md" "docs/a.md" "docs/with[ ]space.md" "new.html"
 
 # A symlink replaced by a file is a changed file.
 make_repo typechange
 inputs changed
-expect_list "docs/[[]intro[]].md" "docs/a.md" "docs/link.md" "docs/with space.md" "new.html"
+expect_list "docs/[[]intro[]].md" "docs/a.md" "docs/link.md" "docs/with[ ]space.md" "new.html"
 
 # All mode lists the globs as given.
 inputs all PATHS=$'  ./**/*.md\n\nsrc/data/grip.json  '
@@ -152,7 +153,7 @@ expect_list "**/*.md" "**/*.html"
 # A leading '#' (a --files-from comment) or a lone '-' (stdin) is escaped, not prefixed.
 make_repo odd
 inputs changed PATHS='*'
-expect_list "[#]notes.md" "[-]" "new.html" "notes.txt"
+expect_list "[ ][#]x.md" "[#]notes.md" "[-]" "a[:]b.md" "new.html" "notes.txt"
 
 # root-dir resolves to an absolute directory; exclude-paths become one --exclude-path each.
 mkdir -p "${work}/static"
@@ -186,6 +187,12 @@ rejects ROOT_DIR=../x
 rejects ROOT_DIR=docs/../..
 rejects ROOT_DIR=missing-dir
 rejects "EXCLUDE_PATHS=a'b"
+rejects PATHS='./#x.md'
+rejects PATHS='./-'
+rejects PATHS='docs:a.md'
+rejects PATHS='./ #x.md'
+ln -s /tmp "${work}/outside"
+rejects ROOT_DIR=outside
 
 # --- sync-issue.sh ---------------------------------------------------------
 
