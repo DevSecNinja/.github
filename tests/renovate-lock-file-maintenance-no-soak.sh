@@ -6,7 +6,9 @@
 # check pending forever and the monthly lock refresh never merges
 # (DevSecNinja/.github#631). Manager-wide soak rules such as the mise one
 # match a lock refresh too, because Renovate applies packageRules after the
-# lockFileMaintenance block. Real updates keep the soak. Evaluates the preset
+# lockFileMaintenance block. Real updates keep the soak. The apm manager's lock
+# refresh is turned off (apm-materialize refreshes APM locks); every other
+# manager keeps it. Evaluates the preset
 # package rules, in the order .renovate/default.json5 extends them, with
 # tests/lib/renovate-effective.jq.
 
@@ -60,5 +62,18 @@ done
 soaked='.minimumReleaseAge != null and .minimumReleaseAge != "0"'
 check "mise tool minor update" "${update_base}" "$(dep mise github-releases minor jdx/mise 2026.11.1)" "${soaked}"
 check "npm patch update" "${update_base}" "$(dep npm npm patch maplibre-gl 6.12.0)" "${soaked}"
+
+# APM locks are refreshed by apm-materialize, not by lock file maintenance: one
+# rule turns off exactly the apm manager's lock refresh, and nothing else.
+apm_rules="$(jq -c '[.[] | select(.matchManagers == ["apm"] and .matchUpdateTypes == ["lockFileMaintenance"])]' <<<"${rules}")"
+jq -e 'length == 1' <<<"${apm_rules}" >/dev/null ||
+    fail "expected exactly one apm lockFileMaintenance rule, got ${apm_rules}"
+jq -e '.[0].enabled == false and ([.[0] | keys[] | select(startswith("match"))] | sort) == ["matchManagers", "matchUpdateTypes"]' \
+    <<<"${apm_rules}" >/dev/null || fail "the apm lockFileMaintenance rule must only set enabled: false: ${apm_rules}"
+check "apm lock file maintenance" "${lock_base}" "$(dep apm "" lockFileMaintenance "" "")" '.enabled == false'
+for manager in mise npm pep621; do
+    check "${manager} lock file maintenance stays on" "${lock_base}" "$(dep "${manager}" "" lockFileMaintenance "" "")" '.enabled == true'
+done
+check "apm.yml tag update stays on" "${update_base}" "$(dep apm github-tags minor DevSecNinja/ai-toolkit "")" '.enabled == true'
 
 echo "Renovate lock file maintenance skips the soak: OK"
