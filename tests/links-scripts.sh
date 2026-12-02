@@ -31,7 +31,8 @@ git_() {
 }
 
 # A repository whose HEAD is a pull request's merge commit: HEAD^1 is the base.
-# $1: `edit` or `delete` to have the PR change lychee.toml as well.
+# $1: `edit` or `delete` to have the PR change lychee.toml as well, `shared`
+# to change scripts/links/lychee.toml, `typechange` to replace a symlink by a file.
 make_repo() {
     work="$(mktemp -d "${tmp_dir}/repo.XXXXXX")"
     git_ init -q -b main
@@ -40,6 +41,9 @@ make_repo() {
     echo "old" >"${work}/docs/a.md"
     echo "gone" >"${work}/docs/gone.md"
     echo "accept = [200]" >"${work}/lychee.toml"
+    mkdir -p "${work}/scripts/links"
+    echo "accept = [200]" >"${work}/scripts/links/lychee.toml"
+    ln -s ../README.md "${work}/docs/link.md"
     git_ add -A
     git_ commit -q -m base
     git_ checkout -q -b pr
@@ -52,6 +56,8 @@ make_repo() {
     case "${1:-}" in
     edit) echo "accept = [200, 429]" >"${work}/lychee.toml" ;;
     delete) git_ rm -q lychee.toml ;;
+    shared) echo "accept = [200, 429]" >"${work}/scripts/links/lychee.toml" ;;
+    typechange) rm "${work}/docs/link.md" && echo "now a file" >"${work}/docs/link.md" ;;
     esac
     git_ add -A
     git_ commit -q -m change
@@ -116,6 +122,18 @@ expect_list "**/*.md" "**/*.html"
 make_repo edit
 inputs changed
 expect_list "**/*.md" "**/*.html"
+
+# In DevSecNinja/.github, a change to the shared config checks every file when it applies.
+make_repo shared
+inputs changed CONFIG=missing.toml
+expect_list "**/*.md" "**/*.html"
+inputs changed
+expect_list "./docs/[[]intro[]].md" "./docs/a.md" "./docs/with space.md" "./new.html"
+
+# A symlink replaced by a file is a changed file.
+make_repo typechange
+inputs changed
+expect_list "./docs/[[]intro[]].md" "./docs/a.md" "./docs/link.md" "./docs/with space.md" "./new.html"
 
 # All mode lists the globs as given.
 inputs all PATHS=$'  ./**/*.md\n\nsrc/data/grip.json  '

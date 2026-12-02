@@ -73,6 +73,10 @@ if [[ "${MODE}" == changed ]]; then
         # Added, edited or deleted: the config of every file changes.
         echo "This change edits ${CONFIG}; checking every file."
         MODE=all
+    elif [[ ! -f "${CONFIG}" ]] && ! git diff --quiet "${BASE}" HEAD -- scripts/links/lychee.toml; then
+        # DevSecNinja/.github itself: the shared config under test changed.
+        echo "This change edits the shared config; checking every file."
+        MODE=all
     fi
 fi
 
@@ -82,9 +86,10 @@ changed)
     for glob in "${globs[@]}"; do
         pathspecs+=(":(glob)${glob#./}")
     done
-    # Added, copied, modified and renamed files; deleted ones have nothing to check.
+    # Added, copied, modified, renamed and type-changed (a symlink replaced by a
+    # file) files; deleted ones have nothing to check.
     # A ./ prefix keeps a name starting with '#' from reading as a comment.
-    git -c core.quotePath=false diff --name-only --diff-filter=ACMR -z "${BASE}" HEAD -- "${pathspecs[@]}" |
+    git -c core.quotePath=false diff --name-only --diff-filter=ACMRT -z "${BASE}" HEAD -- "${pathspecs[@]}" |
         while IFS= read -r -d '' file; do
             printf './%s\n' "$(glob_escape "${file}")"
         done >"${INPUTS_FILE}"
