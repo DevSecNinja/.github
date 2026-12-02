@@ -989,9 +989,9 @@ Repo-specific settings never go in `args`:
 - **Files not to check** go in `exclude-paths`, one regex per line, matched
   against repo-relative paths such as `services/a/README.md` (no `./`) in both
   modes, for example `^services/[^/]+/README\.md$`. Changed file names are
-  glob-escaped where lychee would misread them (`#`, `:`, whitespace, `[]*?`),
+  glob-escaped where lychee would misread them (`#`, `:`, whitespace, a leading `~`, `[]*?`),
   so `#notes.md` isn't a comment and `docs:a.md` isn't a URL. `paths` entries
-  write those characters escaped (`[#]`, `[:]`).
+  write those characters escaped (`[#]`, `[~]`, `[:]`).
 
 | Input            | Description                                                                                       |
 | ---------------- | ------------------------------------------------------------------------------------------------- |

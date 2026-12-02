@@ -27,7 +27,7 @@ fail() {
 
 git_() {
     git -C "${work}" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false \
-        -c core.hooksPath=/dev/null "$@" >/dev/null
+        -c core.hooksPath=/dev/null -c core.excludesFile=/dev/null "$@" >/dev/null
 }
 
 # A repository whose HEAD is a pull request's merge commit: HEAD^1 is the base.
@@ -59,7 +59,8 @@ make_repo() {
     delete) git_ rm -q lychee.toml ;;
     ignore) echo '^https://example\.org/' >"${work}/.lycheeignore" ;;
     odd) echo "hash" >"${work}/#notes.md" && echo "dash" >"${work}/-" && echo "colon" >"${work}/a:b.md" &&
-        echo "space" >"${work}/ #x.md" && echo "newline" >"${work}/nl"$'\n'"x.md" ;;
+        echo "space" >"${work}/ #x.md" && echo "newline" >"${work}/nl"$'\n'"x.md" &&
+        mkdir "${work}/~" && echo "tilde" >"${work}/~/t.md" ;;
     shared) echo "accept = [200, 429]" >"${work}/scripts/links/lychee.toml" ;;
     typechange) rm "${work}/docs/link.md" && echo "now a file" >"${work}/docs/link.md" ;;
     esac
@@ -152,6 +153,8 @@ expect_list "**/*.md" "**/*.html"
 
 # A leading '#' (a --files-from comment) or a lone '-' (stdin) is escaped, not prefixed.
 make_repo odd
+inputs changed PATHS='[~]/*.md'
+expect_list "[~]/t.md"
 inputs changed PATHS='*'
 expect_list "[ ][#]x.md" "[#]notes.md" "[-]" "a[:]b.md" "new.html" "nl?x.md" "notes.txt"
 
@@ -200,6 +203,7 @@ rejects PATHS='./#x.md'
 rejects PATHS='./-'
 rejects PATHS='docs:a.md'
 rejects PATHS='./ #x.md'
+rejects PATHS='./~/*.md'
 ln -s /tmp "${work}/outside"
 rejects ROOT_DIR=outside
 mkdir "${work}/inside"$'\n''args=--version' && ln -s "inside"$'\n''args=--version' "${work}/linked"

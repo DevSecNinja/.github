@@ -39,7 +39,7 @@ lychee_bin="$(find "${tmp_dir}" -name lychee -type f -perm -u+x | head -n1)"
 
 git_() {
     git -C "${work}" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false \
-        -c core.hooksPath=/dev/null "$@" >/dev/null
+        -c core.hooksPath=/dev/null -c core.excludesFile=/dev/null "$@" >/dev/null
 }
 
 # docs/a.md: a root-relative link to an existing file (needs root-dir) and a
@@ -58,6 +58,11 @@ printf '[root](/docs/b.md) [gone](gone.md)\n' >"${work}/docs/a.md"
 printf '[broken](../nowhere.md)\n' >"${work}/services/a/README.md"
 # Top-level names lychee would read as a URL, a comment or a glob unless escaped.
 odd=('x:y.md' '#h.md' ' #s.md' '[g].md')
+mkdir "${work}/~"
+# A literal ~ directory: lychee expands a leading ~ in globs, and the space makes
+# this name one.
+# shellcheck disable=SC2088
+odd+=('~/t s.md')
 for name in "${odd[@]}"; do
     printf '[broken](missing.md)\n' >"${work}/${name}"
 done
@@ -81,10 +86,10 @@ check() {
         echo 0 || echo "$?"
 }
 
-all=(ROOT_DIR=. EXCLUDE_PATHS=$'^services/\n^[^/]+$')
+all=(ROOT_DIR=. EXCLUDE_PATHS=$'^services/\n^[^/]+$\n^~/')
 [[ "$(check all "${all[@]}")" == 0 ]] || fail "all inputs set: lychee must pass:"$'\n'"$(cat "${tmp_dir}/report.md")"
 [[ "$(check changed "${all[@]}")" == 0 ]] || fail "changed mode: lychee must pass:"$'\n'"$(cat "${tmp_dir}/report.md")"
-[[ "$(check all EXCLUDE_PATHS=$'^services/\n^[^/]+$')" == 2 ]] || fail "without root-dir the root-relative link must fail"
+[[ "$(check all EXCLUDE_PATHS=$'^services/\n^[^/]+$\n^~/')" == 2 ]] || fail "without root-dir the root-relative link must fail"
 # Every oddly named changed file is checked as a local file.
 [[ "$(check changed ROOT_DIR=. EXCLUDE_PATHS='^services/')" == 2 ]] || fail "changed mode must check the odd names"
 for name in "${odd[@]}"; do

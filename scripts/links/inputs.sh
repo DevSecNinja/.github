@@ -44,7 +44,7 @@ version="${LYCHEE_VERSION#v}"
 # input with glob metacharacters as a glob, so escape them the way
 # glob::Pattern::escape does, and escape the same way what lychee would read
 # differently: '#' (a comment, even after spaces, which lychee trims), ':' (a
-# URL such as docs:a.md), whitespace and a lone '-' (stdin).
+# URL such as docs:a.md), whitespace, a leading '~' (home) and a lone '-' (stdin).
 glob_escape() {
     local name="$1" escaped="" char i
     for ((i = 0; i < ${#name}; i++)); do
@@ -57,6 +57,8 @@ glob_escape() {
         esac
     done
     [[ "${escaped}" != - ]] || escaped="[-]"
+    # lychee expands a leading ~ to the home directory before globbing.
+    [[ "${escaped}" != "~"* ]] || escaped="[~]${escaped:1}"
     printf '%s' "${escaped}"
 }
 
@@ -74,9 +76,9 @@ while IFS= read -r line; do
     line="${line%"${line##*[![:space:]]}"}"
     [[ -n "${line}" ]] || continue
     line="${line#./}"
-    # lychee reads these as a comment, stdin or a URL instead of a glob.
-    [[ "${line}" != [[:space:]#-]* && "${line//\[:\]/}" != *:* ]] ||
-        error "paths entries can't start with '#', '-' or a space, or contain ':' (write [#], [-], [ ], [:]), got '${line}'"
+    # lychee reads these as a comment, stdin, the home directory or a URL instead of a glob.
+    [[ "${line}" != [[:space:]#~-]* && "${line//\[:\]/}" != *:* ]] ||
+        error "paths entries can't start with '#', '-', '~' or a space, or contain ':' (write [#], [-], [~], [ ], [:]), got '${line}'"
     globs+=("${line}")
 done <<<"${PATHS:-}"
 ((${#globs[@]})) || error "paths must list at least one glob"
