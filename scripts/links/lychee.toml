@@ -7,11 +7,16 @@
 # as Microsoft Learn answer it for pages that exist.
 accept = ["200..=299", "429"]
 
-# Retries and a generous timeout keep flaky or slow hosts from failing the check.
-max_retries = 3
-retry_wait_time = 2
+# Retries with backoff and a generous timeout keep flaky or slow hosts from
+# failing the check; github.com answers the odd 500 or 502 under load.
+max_retries = 5
+retry_wait_time = 4
 timeout = 20
 max_concurrency = 8
+# At most 4 parallel requests per host, 100 ms apart: most links point to
+# github.com.
+host_concurrency = 4
+host_request_interval = "100ms"
 
 # A browser-like user agent: some documentation sites block unknown clients.
 user_agent = "Mozilla/5.0 (compatible; lychee link checker)"
