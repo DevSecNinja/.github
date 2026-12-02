@@ -1285,7 +1285,10 @@ CI), Renovate batches its work
   Automerge is not tied to the window — GitHub merges as soon as the
   required checks pass.
 - **Lock file maintenance:** monthly, on the first day of the month (its
-  branch automerge may complete outside the window).
+  branch automerge may complete outside the window). APM locks
+  (`apm.lock.yaml`) are left out: the `apm-materialize` workflow refreshes them
+  with `apm install` after every `apm.yml` change on `main`
+  ([APM Sync onboarding](apm-sync-onboarding.md)).
 - **Rebasing:** `rebaseWhen: "auto"` (Renovate's default,
   [ADR 0013](design-decisions/0013-rebase-automerge-branches-when-behind.md)).
   An automerge PR that falls behind `main` — or any PR in a repository that

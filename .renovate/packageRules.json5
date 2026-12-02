@@ -232,6 +232,21 @@
       automerge: true,
     },
     {
+      // Renovate's apm manager refreshes apm.lock.yaml in the monthly lock file
+      // maintenance branch, but that branch only ever carried stale content: a
+      // lock re-resolved against the whole ai-toolkit package (agents, MCP
+      // servers, skills the repository never installed) that went DIRTY as soon
+      // as apm.yml moved, and was recreated from the same old commit after
+      // every close (DevSecNinja/.github#433 and #656). The apm-materialize
+      // workflow already refreshes the lock and the deployed primitives with
+      // `apm install` after every apm.yml change on main, so nothing is lost.
+      // apm.yml tag bumps (the apm manager's own updates) are unaffected.
+      description: "APM locks are refreshed by apm-materialize, not by Renovate's lock file maintenance",
+      matchManagers: ["apm"],
+      matchUpdateTypes: ["lockFileMaintenance"],
+      enabled: false,
+    },
+    {
       // Renovate applies packageRules after the lockFileMaintenance block
       // (base.json5), so a rule without matchUpdateTypes, such as the mise
       // 14-day soak above, also hits a lock refresh. A lock refresh has no
