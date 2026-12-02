@@ -42,7 +42,8 @@ on:
           **/*.md
           **/*.html
       args:
-        description: "Extra lychee arguments, appended to the workflow's own (--config, --cache, --files-from)."
+        description: "Extra lychee arguments, appended to the workflow's own (--config, --cache, --files-from). Evaluated
+          in a shell: use \"$GITHUB_WORKSPACE\" for paths, not the github.workspace context (empty in a caller's with:)."
         required: false
         type: string
         default: ""

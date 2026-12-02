@@ -38,6 +38,6 @@ jobs:
       # paths: |-
       #   **/*.md
       #   **/*.html
-      # args: ""            # extra lychee arguments, e.g. --root-dir ${{ github.workspace }}
+      # args: ""            # extra lychee arguments, e.g. --root-dir "$GITHUB_WORKSPACE" (not ${{ github.workspace }}: empty here)
       # config: lychee.toml # the shared default applies when this file doesn't exist
       # label: broken-links
