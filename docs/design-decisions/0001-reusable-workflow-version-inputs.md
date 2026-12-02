@@ -147,6 +147,7 @@ set, findings fail as usual.
   `psscriptanalyzer-version` conditional, no default (see the Decision) ✅
 - `release.yml` — `mise-version` required ✅
 - `autofix.yml` — `mise-version` required ✅
+- `links.yml` — `lychee-version` required ✅
 - `config-sync.yml`, `label-sync.yml`, `labeler.yml`, `todo-to-issue.yml` —
   no tool version inputs (compliant by construction) ✅
 

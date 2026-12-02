@@ -497,6 +497,16 @@ labeler_scenarios = [
 for name, context, expected in labeler_scenarios:
     check("labeler.yml", name, running_jobs(labeler, context), expected)
 
+# links.yml: one job per event, so a PR never gets the scheduled job's issues: write.
+links = parse_jobs(WORKFLOWS / "links.yml")
+links_scenarios = [
+    ("pull request", {"github": {"event_name": "pull_request"}}, {"pull-request"}),
+    ("weekly schedule", {"github": {"event_name": "schedule"}}, {"scheduled"}),
+    ("workflow_dispatch", {"github": {"event_name": "workflow_dispatch"}}, {"scheduled"}),
+]
+for name, context, expected in links_scenarios:
+    check("links.yml", name, running_jobs(links, context), expected)
+
 if failures:
     print(f"✖ {len(failures)} job-condition scenario(s) failed:", file=sys.stderr)
     for failure in failures:
@@ -504,6 +514,7 @@ if failures:
     sys.exit(1)
 
 print(
-    f"✓ Job conditions: {len(pages_scenarios)} pages.yml, {len(lint_scenarios)} lint.yml and "
-    f"{len(labeler_scenarios)} labeler.yml scenarios run exactly the expected jobs."
+    f"✓ Job conditions: {len(pages_scenarios)} pages.yml, {len(lint_scenarios)} lint.yml, "
+    f"{len(labeler_scenarios)} labeler.yml and {len(links_scenarios)} links.yml scenarios run exactly "
+    f"the expected jobs."
 )

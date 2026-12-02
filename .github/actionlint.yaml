@@ -17,6 +17,9 @@ paths:
     ignore:
       # Same job.workflow_* gap as lint.yml below.
       - 'property "workflow_(repository|sha)" is not defined in object type'
+  .github/workflows/links.yml:
+    ignore:
+      - 'property "workflow_(repository|sha)" is not defined in object type'
   .github/workflows/lint-include.yml:
     ignore:
       # actionlint (1.7.12) predates GitHub's `$/` self-repository syntax for

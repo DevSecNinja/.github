@@ -38,7 +38,12 @@ NAMES = {level: name for name, level in LEVELS.items()}
 # The level a `read-all`/`write-all` grants every scope not listed, so new scopes need no list here.
 ANY = "*"
 # Callers that must keep being checked, so the test cannot pass vacuously.
-EXPECTED = {"ci-failure-issue-caller.yml", "lint-caller.yml", "renovate-pr-cooldown-caller.yml"}
+EXPECTED = {
+    "ci-failure-issue-caller.yml",
+    "links-caller.yml",
+    "lint-caller.yml",
+    "renovate-pr-cooldown-caller.yml",
+}
 
 
 def levels(value) -> dict[str, int]:

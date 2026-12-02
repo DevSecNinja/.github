@@ -188,7 +188,7 @@ Path filters are fine on workflows that are **not** required to merge
 
 The `notify-irm` job pages the homelab on-call via the composite action
 at
-[`DevSecNinja/.github/.github/actions/notify-irm`](../actions/notify-irm/).
+[`DevSecNinja/.github/.github/actions/notify-irm`](../.github/actions/notify-irm/).
 Conventions:
 
 1. **Gate on `github.ref == 'refs/heads/main'` only.** Do _not_ also

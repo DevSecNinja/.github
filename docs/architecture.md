@@ -936,6 +936,72 @@ Handlers can run out of order (overlapping runs, re-runs), so the script acts
 only when the triggering run is still the workflow's newest decisive run on the
 branch: an older green run never closes a newer failure's issue.
 
+### Link check (`links.yml`)
+
+Checks the links in Markdown and HTML files with
+[lychee](https://github.com/lycheeverse/lychee) through
+`lycheeverse/lychee-action`. One job runs per event:
+
+- **Pull requests** (`Check changed files`): only the files the PR adds or
+  changes are checked (every file when the PR changes the lychee config), and a
+  broken link fails the check. When the PR changes no matching file, lychee
+  doesn't run.
+- **Schedule and `workflow_dispatch`** (`Check all files`): every file is
+  checked and broken links never fail the run. Instead the job keeps one
+  rolling issue, labelled `broken-links` and found by the marker
+  `<!-- broken-links -->` (the `ci-failure-issue` pattern, no third-party
+  action): it opens it, replaces its body with the latest report and closes it
+  once every link passes. A lychee error that isn't a link result (exit code 1
+  or 3: a bad config, a crash) fails the run, so the CI failure issue reports
+  it.
+
+`scripts/links/inputs.sh` picks the files (`git diff` of the PR's merge commit
+against its base parent, filtered by `paths`) and the lychee arguments;
+`scripts/links/sync-issue.sh` keeps the issue. The repository's `lychee.toml`
+is used when it exists, else the shared
+[`scripts/links/lychee.toml`](../scripts/links/lychee.toml): every 2xx and 429
+are valid, retries and a 20 s timeout absorb flaky hosts, a browser-like user
+agent, and excludes for example, local and private addresses and the
+release-please compare and tag links that 404 until a release PR merges.
+lychee doesn't merge configs, so a repository config replaces the shared one:
+start from a copy. Responses are cached in `.lycheecache` (`actions/cache`;
+error statuses are never cached, so a broken link is re-checked on every run)
+and github.com links use the job's `GITHUB_TOKEN` against rate limits.
+
+| Input            | Description                                                                                        |
+| ---------------- | -------------------------------------------------------------------------------------------------- |
+| `lychee-version` | **Required.** lychee version, e.g. `0.24.2` (`# renovate: datasource=crate depName=lychee`).       |
+| `paths`          | Newline-separated globs of the files to check. Default: `**/*.md` and `**/*.html`.                 |
+| `args`           | Extra lychee arguments, appended to the workflow's own, e.g. `--root-dir ${{ github.workspace }}`. |
+| `config`         | The repository's lychee config. Default: `lychee.toml` (the shared config when it doesn't exist).  |
+| `label`          | Label of the broken-links issue. Default: `broken-links`.                                          |
+
+**Example caller** (`workflow-templates/links.yml`):
+
+```yaml
+on:
+  pull_request:
+    paths: ["**.md", "**.html", "lychee.toml", ".github/workflows/links.yml"]
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+permissions: {}
+jobs:
+  links:
+    uses: DevSecNinja/.github/.github/workflows/links.yml@<sha> # vX.Y.Z
+    permissions:
+      contents: read
+      issues: write # the scheduled job only
+    with:
+      # renovate: datasource=crate depName=lychee
+      lychee-version: "0.24.2"
+```
+
+The `paths` filter keeps PRs without documentation changes from starting a
+runner; keep it in step with the `paths` input. The check isn't meant to be a
+required status check (see [path filters](workflow-trigger-conventions.md#path-filters)).
+Private repositories adopt it only on request, for the Actions minutes.
+
 ### Labeler (`labeler.yml`)
 
 Auto-labels pull requests and issues based on path patterns
@@ -1145,6 +1211,7 @@ provides the display name, description, and category shown in the picker.
 | `config-sync.yml`                | Weekly config drift sync               |
 | `label-sync.yml`                 | Sync labels from `.github/labels.yaml` |
 | `labeler.yml`                    | Auto-label PRs and issues              |
+| `links.yml`                      | Link check with a broken-links issue   |
 | `assign-issue-to-codeowners.yml` | Assign issues to CODEOWNERS            |
 
 ---

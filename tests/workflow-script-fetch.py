@@ -46,6 +46,7 @@ EXPECTED = {
     "ci-failure-issue.yml",
     "config-sync.yml",
     "label-sync.yml",
+    "links.yml",
     "lint.yml",
     "pages.yml",
     "vendored-file-sync.yml",

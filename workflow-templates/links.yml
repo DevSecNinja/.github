@@ -1,0 +1,45 @@
+---
+name: Links
+
+# Checks the links in Markdown and HTML files with lychee (reusable links.yml):
+# pull requests fail on a broken link in a file they change; the weekly run
+# checks every file and keeps one rolling `broken-links` issue instead of
+# failing. A lychee.toml in the repository replaces the shared default config.
+on:
+  pull_request:
+    # Keep in step with `paths` below (plus the config and this workflow).
+    paths:
+      - "**.md"
+      - "**.html"
+      - "lychee.toml"
+      - ".github/workflows/links.yml"
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+# A newer push to a PR cancels its running check; scheduled runs never cancel.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  links:
+    # links.yml ships in the first DevSecNinja/.github release after v5.1.0;
+    # pin that release before using this template.
+    uses: DevSecNinja/.github/.github/workflows/links.yml@137f1859ba1861d616963107f07e01db46bcdeaf # main
+    permissions:
+      contents: read
+      # Only the scheduled job uses it, for the broken-links issue.
+      issues: write
+    with:
+      # renovate: datasource=crate depName=lychee
+      lychee-version: "0.24.2"
+      # Optional overrides (defaults shown):
+      # paths: |-
+      #   **/*.md
+      #   **/*.html
+      # args: ""            # extra lychee arguments, e.g. --root-dir ${{ github.workspace }}
+      # config: lychee.toml # the shared default applies when this file doesn't exist
+      # label: broken-links
