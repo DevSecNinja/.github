@@ -17,6 +17,16 @@
       minimumGroupSize: 2,
     },
     {
+      // The `ansible` PyPI package and the `pipx:ansible` mise tool both track
+      // the same ansible-community/ansible-build-data release, so they always
+      // bump in lock-step (e.g. DevSecNinja/docker#128 and #130 for 14.0.0).
+      // Non-major bumps already land together in the weekly batch below; this
+      // group keeps majors in one PR as well.
+      description: "Group Ansible updates (pip dependency + pipx:ansible mise tool)",
+      groupName: "ansible",
+      matchDepNames: ["ansible", "pipx:ansible"],
+    },
+    {
       // vite, @vitejs/* and vitest share vite as a (peer) dependency and
       // their majors are interdependent — e.g. vite@8 requires
       // @vitejs/plugin-react@6, which in turn drops support for vite<8.
