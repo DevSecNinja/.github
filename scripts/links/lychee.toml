@@ -1,0 +1,41 @@
+# Shared lychee configuration of the reusable link check
+# (.github/workflows/links.yml). A repository's own lychee.toml replaces this
+# file entirely (lychee doesn't merge configs): copy it and adapt.
+# https://lychee.cli.rs/guides/config/
+
+# Every 2xx is valid, and so is 429 (Too Many Requests): rate-limited hosts such
+# as Microsoft Learn answer it for pages that exist.
+accept = ["200..=299", "429"]
+
+# Retries with backoff and a generous timeout keep flaky or slow hosts from
+# failing the check; github.com answers the odd 500 or 502 under load.
+max_retries = 5
+retry_wait_time = 4
+timeout = 20
+max_concurrency = 8
+# At most 4 parallel requests per host, 100 ms apart: most links point to
+# github.com.
+host_concurrency = 4
+host_request_interval = "100ms"
+
+# A browser-like user agent: some documentation sites block unknown clients.
+user_agent = "Mozilla/5.0 (compatible; lychee link checker)"
+
+# Web links and relative links to files in the repository; mailto: and other
+# schemes are skipped.
+scheme = ["https", "http", "file"]
+
+exclude = [
+  # Example and local development URLs.
+  "^https?://([a-z0-9-]+\\.)*example\\.(com|net|org)([:/]|$)",
+  "^https?://localhost([:/]|$)",
+  # release-please writes the compare and tag links of the version it is
+  # releasing into CHANGELOG.md; they 404 until the release PR is merged.
+  "^https://github\\.com/DevSecNinja/[^/]+/compare/",
+  "^https://github\\.com/DevSecNinja/[^/]+/releases/tag/",
+]
+
+# Private, link-local and loopback addresses aren't reachable from the runner.
+exclude_private = true
+exclude_link_local = true
+exclude_loopback = true

@@ -1,0 +1,6 @@
+{
+  "name": "Links",
+  "description": "Checks links in Markdown and HTML files with lychee: pull requests fail on broken links in the files they change, and a weekly run keeps one rolling broken-links issue.",
+  "categories": ["Continuous integration", "Markdown"],
+  "filePatterns": ["\\.md$", "\\.html?$"]
+}

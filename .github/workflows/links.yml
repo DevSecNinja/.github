@@ -1,0 +1,190 @@
+---
+name: Reusable — Link check
+
+# Checks the links in a repository's Markdown and HTML files with lychee. A
+# thin caller in each repo (workflow-templates/links.yml) runs it on pull
+# requests and on a weekly schedule.
+#
+# - Pull requests: checks only the files the PR adds or changes (every file
+#   when it changes the lychee config) and fails on a broken link.
+# - Schedule and workflow_dispatch: checks every file and never fails on a
+#   broken link. Instead it keeps one rolling issue (label `broken-links`,
+#   marker `<!-- broken-links -->`): it opens it, replaces its body with the
+#   latest report and closes it once every link passes. Only a run on the
+#   default branch touches the issue; a dispatch on another branch reports in
+#   the job summary. A lychee error that isn't a link result (bad config,
+#   crash) fails the run, so the ci-failure-issue caller reports it.
+#
+# Config: the repository's own lychee.toml (input `config`) when it exists,
+# else the shared scripts/links/lychee.toml. lychee doesn't merge configs, so
+# a repository config replaces the shared one; start from a copy of it.
+# Responses are cached in .lycheecache (actions/cache, error statuses are
+# never cached) and github.com links are checked with the job's GITHUB_TOKEN
+# to avoid rate limits.
+#
+# Caller permissions: `contents: read` and `issues: write` (the scheduled job
+# finds, opens, updates and closes the issue and creates its label; the pull
+# request job runs with `contents: read` only). A caller that grants less
+# fails with `startup_failure`.
+
+on:
+  workflow_call:
+    inputs:
+      lychee-version:
+        description: "lychee version, e.g. 0.24.2 (annotate it with `# renovate: datasource=crate depName=lychee`)."
+        required: true
+        type: string
+      paths:
+        description: "Newline-separated globs of the files to check, relative to the repository root."
+        required: false
+        type: string
+        default: |-
+          **/*.md
+          **/*.html
+      args:
+        description: "Extra lychee arguments, appended to the workflow's own (--config, --cache, --files-from)."
+        required: false
+        type: string
+        default: ""
+      config:
+        description: "Path of the repository's lychee config; the shared default applies when it doesn't exist."
+        required: false
+        type: string
+        default: lychee.toml
+      label:
+        description: "Label of the broken-links issue (lowercase letters, digits and hyphens)."
+        required: false
+        type: string
+        default: broken-links
+
+permissions:
+  contents: read
+
+jobs:
+  pull-request:
+    name: Check changed files
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout link check scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .devsecninja-links
+          sparse-checkout: |-
+            scripts/links/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Move link check scripts out of the workspace
+        run: mv .devsecninja-links "${RUNNER_TEMP}/devsecninja-links"
+
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The PR's merge commit and its base parent, to diff the PR's changes.
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Select the changed files
+        id: inputs
+        env:
+          MODE: changed
+          PATHS: ${{ inputs.paths }}
+          CONFIG: ${{ inputs.config }}
+          ARGS: ${{ inputs.args }}
+          LYCHEE_VERSION: ${{ inputs.lychee-version }}
+          INPUTS_FILE: ${{ runner.temp }}/lychee-inputs.txt
+        run: bash "${RUNNER_TEMP}/devsecninja-links/scripts/links/inputs.sh"
+
+      - name: Restore lychee cache
+        if: steps.inputs.outputs.count != '0'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .lycheecache
+          key: lychee-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: lychee-
+
+      - name: Check links
+        if: steps.inputs.outputs.count != '0'
+        uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
+        with:
+          lycheeVersion: ${{ steps.inputs.outputs.lychee-version }}
+          args: ${{ steps.inputs.outputs.args }}
+          output: ${{ runner.temp }}/lychee/out.md
+          fail: true
+          failIfEmpty: false
+          token: ${{ github.token }}
+
+  scheduled:
+    name: Check all files
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout link check scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .devsecninja-links
+          sparse-checkout: |-
+            scripts/links/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Move link check scripts out of the workspace
+        run: mv .devsecninja-links "${RUNNER_TEMP}/devsecninja-links"
+
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Select the files
+        id: inputs
+        env:
+          MODE: all
+          PATHS: ${{ inputs.paths }}
+          CONFIG: ${{ inputs.config }}
+          ARGS: ${{ inputs.args }}
+          LYCHEE_VERSION: ${{ inputs.lychee-version }}
+          INPUTS_FILE: ${{ runner.temp }}/lychee-inputs.txt
+        run: bash "${RUNNER_TEMP}/devsecninja-links/scripts/links/inputs.sh"
+
+      - name: Restore lychee cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .lycheecache
+          key: lychee-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: lychee-
+
+      - name: Check links
+        id: lychee
+        uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
+        with:
+          lycheeVersion: ${{ steps.inputs.outputs.lychee-version }}
+          args: ${{ steps.inputs.outputs.args }}
+          output: ${{ runner.temp }}/lychee/out.md
+          # Broken links go to the issue below, not to a red run.
+          fail: false
+          failIfEmpty: false
+          token: ${{ github.token }}
+
+      - name: Open, update or close the broken-links issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          LABEL: ${{ inputs.label }}
+          EXIT_CODE: ${{ steps.lychee.outputs.exit_code }}
+          REPORT: ${{ runner.temp }}/lychee/out.md
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          REF_NAME: ${{ github.ref_name }}
+        run: bash "${RUNNER_TEMP}/devsecninja-links/scripts/links/sync-issue.sh"
