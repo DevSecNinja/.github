@@ -47,6 +47,7 @@ run = [
   "bash ./tests/renovate-shell-manager.sh",
   "bash ./tests/renovate-dprint-plugins.sh",
   "bash ./tests/renovate-batching-contract.sh",
+  "bash ./tests/renovate-ansible-group.sh",
   "bash ./tests/renovate-engines-range.sh",
   "bash ./tests/renovate-branch-pin-digests.sh",
   "bash ./tests/renovate-pin-no-soak.sh",
