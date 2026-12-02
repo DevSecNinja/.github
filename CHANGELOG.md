@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [5.1.1](https://github.com/DevSecNinja/.github/compare/v5.1.0...v5.1.1) (2026-12-02)
+
+
+### 🐛 Bug Fixes
+
+* **renovate:** keep APM locks out of lock file maintenance ([#659](https://github.com/DevSecNinja/.github/issues/659)) ([137f185](https://github.com/DevSecNinja/.github/commit/137f1859ba1861d616963107f07e01db46bcdeaf))
+
 ## [5.1.0](https://github.com/DevSecNinja/.github/compare/v5.0.1...v5.1.0) (2026-11-27)
 
 
