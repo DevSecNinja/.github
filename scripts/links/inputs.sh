@@ -50,6 +50,8 @@ glob_escape() {
     for ((i = 0; i < ${#name}; i++)); do
         char="${name:i:1}"
         case "${char}" in
+        # A line break can't be written into a --files-from line: match it with '?'.
+        $'\n' | $'\r') escaped+="?" ;;
         '[' | ']' | '*' | '?' | '#' | ':' | [[:space:]]) escaped+="[${char}]" ;;
         *) escaped+="${char}" ;;
         esac
@@ -58,10 +60,12 @@ glob_escape() {
     printf '%s' "${escaped}"
 }
 
-# Values go into lychee-action's args, which it evaluates in a shell: no single
-# quotes (each value is single-quoted) and no line breaks.
+# Values go into lychee-action's args, which it evaluates in a shell, through a
+# one-line step output: no single quotes (each value is single-quoted) and no
+# line breaks (a second line would be a new output record, such as args=...).
 plain() {
-    [[ "$2" != *"'"* ]] || error "$1 can't contain a single quote, got '$2'"
+    [[ "$2" != *"'"* && "$2" != *$'\n'* && "$2" != *$'\r'* ]] ||
+        error "$1 can't contain a single quote or a line break, got '$2'"
 }
 
 globs=()
@@ -71,7 +75,7 @@ while IFS= read -r line; do
     [[ -n "${line}" ]] || continue
     line="${line#./}"
     # lychee reads these as a comment, stdin or a URL instead of a glob.
-    [[ "${line}" != [[:space:]#-]* && "${line}" != *:* ]] ||
+    [[ "${line}" != [[:space:]#-]* && "${line//\[:\]/}" != *:* ]] ||
         error "paths entries can't start with '#', '-' or a space, or contain ':' (write [#], [-], [ ], [:]), got '${line}'"
     globs+=("${line}")
 done <<<"${PATHS:-}"
@@ -160,7 +164,8 @@ for pattern in "${exclude_paths[@]}"; do
     args+=" --exclude-path '${pattern}'"
 done
 if [[ -n "${ARGS//[[:space:]]/}" ]]; then
-    args+=" ${ARGS//$'\n'/ }"
+    extra="${ARGS//$'\n'/ }"
+    args+=" ${extra//$'\r'/ }"
 fi
 
 {
