@@ -11,6 +11,7 @@ on:
       - "**.md"
       - "**.html"
       - "lychee.toml"
+      - ".lycheeignore"
       - ".github/workflows/links.yml"
       - ".github/workflows/links-caller.yml"
       - "scripts/links/**"

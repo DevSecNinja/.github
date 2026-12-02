@@ -31,8 +31,9 @@ git_() {
 }
 
 # A repository whose HEAD is a pull request's merge commit: HEAD^1 is the base.
-# $1: `edit` or `delete` to have the PR change lychee.toml as well, `shared`
-# to change scripts/links/lychee.toml, `typechange` to replace a symlink by a file.
+# $1: `edit` or `delete` to have the PR change lychee.toml as well, `ignore` to
+# add a .lycheeignore, `shared` to change scripts/links/lychee.toml,
+# `typechange` to replace a symlink by a file, `odd` to add oddly named files.
 make_repo() {
     work="$(mktemp -d "${tmp_dir}/repo.XXXXXX")"
     git_ init -q -b main
@@ -56,6 +57,8 @@ make_repo() {
     case "${1:-}" in
     edit) echo "accept = [200, 429]" >"${work}/lychee.toml" ;;
     delete) git_ rm -q lychee.toml ;;
+    ignore) echo '^https://example\.org/' >"${work}/.lycheeignore" ;;
+    odd) echo "hash" >"${work}/#notes.md" && echo "dash" >"${work}/-" ;;
     shared) echo "accept = [200, 429]" >"${work}/scripts/links/lychee.toml" ;;
     typechange) rm "${work}/docs/link.md" && echo "now a file" >"${work}/docs/link.md" ;;
     esac
@@ -87,7 +90,7 @@ expect_list() {
 make_repo
 inputs changed CONFIG=missing.toml
 # Glob metacharacters in a changed name are escaped, so lychee checks exactly that file.
-expect_list "./docs/[[]intro[]].md" "./docs/a.md" "./docs/with space.md" "./new.html"
+expect_list "docs/[[]intro[]].md" "docs/a.md" "docs/with space.md" "new.html"
 [[ "$(output count)" == 4 ]] || fail "count: want 4, got $(output count)"
 [[ "$(output lychee-version)" == v1.2.3 ]] || fail "lychee-version must get a v prefix, got $(output lychee-version)"
 args="$(output args)"
@@ -98,13 +101,13 @@ args="$(output args)"
 
 # The repository's config is used; unchanged, it keeps the check to changed files.
 inputs changed ARGS=$'--root-dir /w\n--verbose'
-expect_list "./docs/[[]intro[]].md" "./docs/a.md" "./docs/with space.md" "./new.html"
+expect_list "docs/[[]intro[]].md" "docs/a.md" "docs/with space.md" "new.html"
 [[ "$(output args)" == "--config 'lychee.toml' "*" --root-dir /w --verbose" ]] ||
     fail "the repo config and extra args must be used: $(output args)"
 
 # Narrower paths, with a ./ prefix like lychee globs.
 inputs changed PATHS='./docs/*.md'
-expect_list "./docs/[[]intro[]].md" "./docs/a.md" "./docs/with space.md"
+expect_list "docs/[[]intro[]].md" "docs/a.md" "docs/with space.md"
 
 # A config path with a leading dot is fine.
 mkdir -p "${work}/.github" && echo "accept = [200]" >"${work}/.github/lychee.toml"
@@ -129,17 +132,37 @@ make_repo shared
 inputs changed CONFIG=missing.toml
 expect_list "**/*.md" "**/*.html"
 inputs changed
-expect_list "./docs/[[]intro[]].md" "./docs/a.md" "./docs/with space.md" "./new.html"
+expect_list "docs/[[]intro[]].md" "docs/a.md" "docs/with space.md" "new.html"
 
 # A symlink replaced by a file is a changed file.
 make_repo typechange
 inputs changed
-expect_list "./docs/[[]intro[]].md" "./docs/a.md" "./docs/link.md" "./docs/with space.md" "./new.html"
+expect_list "docs/[[]intro[]].md" "docs/a.md" "docs/link.md" "docs/with space.md" "new.html"
 
 # All mode lists the globs as given.
 inputs all PATHS=$'  ./**/*.md\n\nsrc/data/grip.json  '
-expect_list "./**/*.md" "src/data/grip.json"
+expect_list "**/*.md" "src/data/grip.json"
 [[ "$(output count)" == 2 ]] || fail "all mode: want count 2, got $(output count)"
+
+# .lycheeignore holds the URL excludes, so changing it checks every file.
+make_repo ignore
+inputs changed
+expect_list "**/*.md" "**/*.html"
+
+# A leading '#' (a --files-from comment) or a lone '-' (stdin) is escaped, not prefixed.
+make_repo odd
+inputs changed PATHS='*'
+expect_list "[#]notes.md" "[-]" "new.html" "notes.txt"
+
+# root-dir resolves to an absolute directory; exclude-paths become one --exclude-path each.
+mkdir -p "${work}/static"
+inputs all ROOT_DIR=static EXCLUDE_PATHS=$'  ^services/[^/]+/README\\.md$\n\n(^|/)vendor/  '
+args="$(output args)"
+[[ "${args}" == *"--root-dir '$(cd "${work}/static" && pwd)'"* ]] || fail "root-dir must be absolute: ${args}"
+[[ "${args}" == *"--exclude-path '^services/[^/]+/README\.md\$' --exclude-path '(^|/)vendor/'"* ]] ||
+    fail "exclude-paths must each become --exclude-path: ${args}"
+inputs all ROOT_DIR=.
+[[ "$(output args)" == *"--root-dir '$(cd "${work}" && pwd)'"* ]] || fail "root-dir . must be the repo root: $(output args)"
 
 # Without the base commit (shallow checkout) every file is checked.
 inputs changed BASE=0000000000000000000000000000000000000000
@@ -158,6 +181,11 @@ rejects CONFIG=/etc/lychee.toml
 rejects PATHS=' '
 rejects PATHS='--dump'
 rejects MODE=some
+rejects ROOT_DIR=/tmp
+rejects ROOT_DIR=../x
+rejects ROOT_DIR=docs/../..
+rejects ROOT_DIR=missing-dir
+rejects "EXCLUDE_PATHS=a'b"
 
 # --- sync-issue.sh ---------------------------------------------------------
 
