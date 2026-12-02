@@ -10,9 +10,10 @@ name: Reusable — Link check
 # - Schedule and workflow_dispatch: checks every file and never fails on a
 #   broken link. Instead it keeps one rolling issue (label `broken-links`,
 #   marker `<!-- broken-links -->`): it opens it, replaces its body with the
-#   latest report and closes it once every link passes. A lychee error that
-#   isn't a link result (bad config, crash) fails the run, so the
-#   ci-failure-issue caller reports it.
+#   latest report and closes it once every link passes. Only a run on the
+#   default branch touches the issue; a dispatch on another branch reports in
+#   the job summary. A lychee error that isn't a link result (bad config,
+#   crash) fails the run, so the ci-failure-issue caller reports it.
 #
 # Config: the repository's own lychee.toml (input `config`) when it exists,
 # else the shared scripts/links/lychee.toml. lychee doesn't merge configs, so
@@ -185,4 +186,5 @@ jobs:
           EXIT_CODE: ${{ steps.lychee.outputs.exit_code }}
           REPORT: ${{ runner.temp }}/lychee/out.md
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          REF_NAME: ${{ github.ref_name }}
         run: bash "${RUNNER_TEMP}/devsecninja-links/scripts/links/sync-issue.sh"

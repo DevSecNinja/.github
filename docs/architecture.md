@@ -943,7 +943,8 @@ Checks the links in Markdown and HTML files with
 `lycheeverse/lychee-action`. One job runs per event:
 
 - **Pull requests** (`Check changed files`): only the files the PR adds or
-  changes are checked (every file when the PR changes the lychee config), and a
+  changes are checked (every file when the PR adds, edits or deletes the
+  lychee config), and a
   broken link fails the check. When the PR changes no matching file, lychee
   doesn't run.
 - **Schedule and `workflow_dispatch`** (`Check all files`): every file is
@@ -951,12 +952,14 @@ Checks the links in Markdown and HTML files with
   rolling issue, labelled `broken-links` and found by the marker
   `<!-- broken-links -->` (the `ci-failure-issue` pattern, no third-party
   action): it opens it, replaces its body with the latest report and closes it
-  once every link passes. A lychee error that isn't a link result (exit code 1
-  or 3: a bad config, a crash) fails the run, so the CI failure issue reports
-  it.
+  once every link passes. Only a run on the default branch touches the issue;
+  a dispatch on another branch reports in the job summary. A lychee error that
+  isn't a link result (exit code 1 or 3: a bad config, a crash) fails the run,
+  so the CI failure issue reports it.
 
 `scripts/links/inputs.sh` picks the files (`git diff` of the PR's merge commit
-against its base parent, filtered by `paths`) and the lychee arguments;
+against its base parent, filtered by `paths`, with glob characters in file
+names escaped) and the lychee arguments;
 `scripts/links/sync-issue.sh` keeps the issue. The repository's `lychee.toml`
 is used when it exists, else the shared
 [`scripts/links/lychee.toml`](../scripts/links/lychee.toml): every 2xx and 429

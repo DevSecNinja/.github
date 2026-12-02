@@ -31,8 +31,22 @@ version="${LYCHEE_VERSION#v}"
 [[ "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || error "lychee-version must be a version like 0.24.2, got '${LYCHEE_VERSION}'"
 
 # lychee-action evaluates its args in a shell: allow only plain relative paths.
-[[ "${CONFIG}" =~ ^[A-Za-z0-9_][A-Za-z0-9._/-]*$ && "${CONFIG}" != *..* ]] ||
+[[ "${CONFIG}" =~ ^[A-Za-z0-9._][A-Za-z0-9._/-]*$ && "${CONFIG}" != *..* ]] ||
     error "config must be a relative path of letters, digits, '.', '_', '-' and '/', got '${CONFIG}'"
+
+# A changed file name as a lychee input: lychee reads any input with glob
+# metacharacters as a glob, so escape them the way glob::Pattern::escape does.
+glob_escape() {
+    local name="$1" escaped="" char i
+    for ((i = 0; i < ${#name}; i++)); do
+        char="${name:i:1}"
+        case "${char}" in
+        '[' | ']' | '*' | '?') escaped+="[${char}]" ;;
+        *) escaped+="${char}" ;;
+        esac
+    done
+    printf '%s' "${escaped}"
+}
 
 globs=()
 while IFS= read -r line; do
@@ -55,7 +69,8 @@ if [[ "${MODE}" == changed ]]; then
     if ! git rev-parse --verify --quiet "${BASE}^{commit}" >/dev/null; then
         echo "::notice::${BASE} isn't available (shallow checkout?); checking every file."
         MODE=all
-    elif [[ -f "${CONFIG}" ]] && ! git diff --quiet "${BASE}" HEAD -- "${CONFIG}"; then
+    elif ! git diff --quiet "${BASE}" HEAD -- "${CONFIG}"; then
+        # Added, edited or deleted: the config of every file changes.
         echo "This change edits ${CONFIG}; checking every file."
         MODE=all
     fi
@@ -71,7 +86,7 @@ changed)
     # A ./ prefix keeps a name starting with '#' from reading as a comment.
     git -c core.quotePath=false diff --name-only --diff-filter=ACMR -z "${BASE}" HEAD -- "${pathspecs[@]}" |
         while IFS= read -r -d '' file; do
-            printf './%s\n' "${file}"
+            printf './%s\n' "$(glob_escape "${file}")"
         done >"${INPUTS_FILE}"
     ;;
 all)

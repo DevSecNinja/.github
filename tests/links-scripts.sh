@@ -31,7 +31,7 @@ git_() {
 }
 
 # A repository whose HEAD is a pull request's merge commit: HEAD^1 is the base.
-# $1: 1 to have the PR change lychee.toml as well.
+# $1: `edit` or `delete` to have the PR change lychee.toml as well.
 make_repo() {
     work="$(mktemp -d "${tmp_dir}/repo.XXXXXX")"
     git_ init -q -b main
@@ -46,11 +46,13 @@ make_repo() {
     echo "new" >"${work}/docs/a.md"
     echo "<a href=x>x</a>" >"${work}/new.html"
     echo "spaces" >"${work}/docs/with space.md"
+    echo "brackets" >"${work}/docs/[intro].md"
     echo "data" >"${work}/notes.txt"
     git_ rm -q docs/gone.md
-    if [[ "${1:-0}" == 1 ]]; then
-        echo "accept = [200, 429]" >"${work}/lychee.toml"
-    fi
+    case "${1:-}" in
+    edit) echo "accept = [200, 429]" >"${work}/lychee.toml" ;;
+    delete) git_ rm -q lychee.toml ;;
+    esac
     git_ add -A
     git_ commit -q -m change
     git_ checkout -q main
@@ -78,8 +80,9 @@ expect_list() {
 
 make_repo
 inputs changed CONFIG=missing.toml
-expect_list "./docs/a.md" "./docs/with space.md" "./new.html"
-[[ "$(output count)" == 3 ]] || fail "count: want 3, got $(output count)"
+# Glob metacharacters in a changed name are escaped, so lychee checks exactly that file.
+expect_list "./docs/[[]intro[]].md" "./docs/a.md" "./docs/with space.md" "./new.html"
+[[ "$(output count)" == 4 ]] || fail "count: want 4, got $(output count)"
 [[ "$(output lychee-version)" == v1.2.3 ]] || fail "lychee-version must get a v prefix, got $(output lychee-version)"
 args="$(output args)"
 [[ "${args}" == *"--config '${default_config}'"* ]] || fail "a missing config must use the shared default: ${args}"
@@ -88,20 +91,29 @@ args="$(output args)"
 
 # The repository's config is used; unchanged, it keeps the check to changed files.
 inputs changed ARGS=$'--root-dir /w\n--verbose'
-expect_list "./docs/a.md" "./docs/with space.md" "./new.html"
+expect_list "./docs/[[]intro[]].md" "./docs/a.md" "./docs/with space.md" "./new.html"
 [[ "$(output args)" == "--config 'lychee.toml' "*" --root-dir /w --verbose" ]] ||
     fail "the repo config and extra args must be used: $(output args)"
 
 # Narrower paths, with a ./ prefix like lychee globs.
 inputs changed PATHS='./docs/*.md'
-expect_list "./docs/a.md" "./docs/with space.md"
+expect_list "./docs/[[]intro[]].md" "./docs/a.md" "./docs/with space.md"
+
+# A config path with a leading dot is fine.
+mkdir -p "${work}/.github" && echo "accept = [200]" >"${work}/.github/lychee.toml"
+inputs changed CONFIG=.github/lychee.toml
+[[ "$(output args)" == "--config '.github/lychee.toml' "* ]] || fail "a dotted config path must work: $(output args)"
 
 # Nothing to check.
 inputs changed PATHS='**/*.rst'
 [[ "$(output count)" == 0 && ! -s "${list}" ]] || fail "no matching change must give count 0"
 
-# A config change checks every file.
-make_repo 1
+# A config change checks every file, and so does deleting the config.
+make_repo delete
+inputs changed
+expect_list "**/*.md" "**/*.html"
+[[ "$(output args)" == *"--config '${default_config}'"* ]] || fail "a deleted config must use the shared default"
+make_repo edit
 inputs changed
 expect_list "**/*.md" "**/*.html"
 
@@ -130,7 +142,8 @@ rejects MODE=some
 
 # --- sync-issue.sh ---------------------------------------------------------
 
-# A gh stub. Reads print $GH_ISSUES (the open issues) and $GH_HAS_ISSUES; the
+# A gh stub. Reads print $GH_ISSUES (the open issues), $GH_HAS_ISSUES and the
+# default branch main (or fail with $GH_API_FAIL=1); the
 # label lookup succeeds when $GH_LABEL_EXISTS is 1. Every write is appended to
 # $GH_CALLS (arguments joined by "|"), followed by the --body-file content.
 stub_bin="${tmp_dir}/bin"
@@ -138,7 +151,11 @@ mkdir -p "${stub_bin}"
 cat >"${stub_bin}/gh" <<'EOF'
 #!/usr/bin/env bash
 case "$*" in
-"api repos/o/r --jq .has_issues") echo "${GH_HAS_ISSUES:-true}"; exit 0 ;;
+"api repos/o/r --jq [.has_issues, .default_branch] | @tsv")
+    [ "${GH_API_FAIL:-0}" = 1 ] && exit 1
+    printf '%s\tmain\n' "${GH_HAS_ISSUES:-true}"
+    exit 0
+    ;;
 "api --paginate repos/"*"/issues?"*) printf '%s\n' "${GH_ISSUES}"; exit 0 ;;
 "api repos/"*"/labels/"*) [ "${GH_LABEL_EXISTS}" = 1 ]; exit ;;
 esac
@@ -216,6 +233,16 @@ no_writes "a lychee error"
 sync 2 '[]' 0 GH_HAS_ISSUES=false || fail "a repo without issues must not fail"
 no_writes "a repo without issues"
 grep -Fq "Issues are off" "${case_dir}/stdout" || fail "a repo without issues must say so"
+
+sync 2 "${MARKED}" 1 REF_NAME=feature || fail "a run on another branch must not fail"
+no_writes "a run on another branch"
+sync 2 "${MARKED}" 1 REF_NAME=main || fail "a run on the default branch must not fail"
+has "issue|edit|4|--body-file"
+
+if sync 2 '[]' 0 GH_API_FAIL=1; then
+    fail "a failed repository lookup must fail the step"
+fi
+no_writes "a failed repository lookup"
 
 if sync 2 '[]' 1 LABEL='Bad Label'; then
     fail "an invalid label must fail"

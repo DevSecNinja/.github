@@ -3,7 +3,8 @@
 # Keeps the one rolling broken-links issue of a repository, for the scheduled
 # run of .github/workflows/links.yml. Inputs (env): GH_REPO, LABEL (default
 # broken-links), EXIT_CODE (lychee's), REPORT (lychee's Markdown report),
-# RUN_URL; GH_TOKEN for gh.
+# RUN_URL, REF_NAME (the checked branch; only the default branch's run touches
+# the issue); GH_TOKEN for gh.
 #
 # The issue is the open issue with label $LABEL whose body holds the marker
 # `<!-- broken-links -->` (the pattern of scripts/ci-failure-issue/sync.sh).
@@ -35,8 +36,15 @@ case "${EXIT_CODE}" in
     ;;
 esac
 
-if [[ "$(gh api "repos/${GH_REPO}" --jq .has_issues)" != true ]]; then
+repo="$(gh api "repos/${GH_REPO}" --jq '[.has_issues, .default_branch] | @tsv')"
+IFS=$'\t' read -r has_issues default_branch <<<"${repo}"
+if [[ "${has_issues}" != true ]]; then
     echo "::warning::Issues are off in ${GH_REPO}; the job summary holds the report."
+    exit 0
+fi
+# A manual run on another branch must not rewrite the default branch's issue.
+if [[ -n "${REF_NAME:-}" && "${REF_NAME}" != "${default_branch}" ]]; then
+    echo "::notice::${REF_NAME} isn't the default branch (${default_branch}); the job summary holds the report."
     exit 0
 fi
 

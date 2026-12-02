@@ -26,8 +26,8 @@ concurrency:
 
 jobs:
   links:
-    # links.yml ships in the first DevSecNinja/.github release after v5.1.0;
-    # pin that release before using this template.
+    # This pin predates links.yml, so it doesn't work yet: pin the first
+    # DevSecNinja/.github release after v5.1.0 (#664) before using it.
     uses: DevSecNinja/.github/.github/workflows/links.yml@137f1859ba1861d616963107f07e01db46bcdeaf # main
     permissions:
       contents: read
