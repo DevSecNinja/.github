@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [5.2.1](https://github.com/DevSecNinja/.github/compare/v5.2.0...v5.2.1) (2026-12-02)
+
+
+### 🐛 Bug Fixes
+
+* **links:** declare the broken-links label and fix the --root-dir example ([#669](https://github.com/DevSecNinja/.github/issues/669)) ([f977aa7](https://github.com/DevSecNinja/.github/commit/f977aa7e91460f4e24641083325406b248c5faf1))
+* **links:** pin the caller template to v5.2.0 ([#666](https://github.com/DevSecNinja/.github/issues/666)) ([b7b7f53](https://github.com/DevSecNinja/.github/commit/b7b7f53308d765b76a6d0182098467b9997d6fac))
+
 ## [5.2.0](https://github.com/DevSecNinja/.github/compare/v5.1.1...v5.2.0) (2026-12-02)
 
 
