@@ -973,13 +973,13 @@ start from a copy. Responses are cached in `.lycheecache` (`actions/cache`;
 error statuses are never cached, so a broken link is re-checked on every run)
 and github.com links use the job's `GITHUB_TOKEN` against rate limits.
 
-| Input            | Description                                                                                        |
-| ---------------- | -------------------------------------------------------------------------------------------------- |
-| `lychee-version` | **Required.** lychee version, e.g. `0.24.2` (`# renovate: datasource=crate depName=lychee`).       |
-| `paths`          | Newline-separated globs of the files to check. Default: `**/*.md` and `**/*.html`.                 |
-| `args`           | Extra lychee arguments, appended to the workflow's own, e.g. `--root-dir ${{ github.workspace }}`. |
-| `config`         | The repository's lychee config. Default: `lychee.toml` (the shared config when it doesn't exist).  |
-| `label`          | Label of the broken-links issue. Default: `broken-links`.                                          |
+| Input            | Description                                                                                       |
+| ---------------- | ------------------------------------------------------------------------------------------------- |
+| `lychee-version` | **Required.** lychee version, e.g. `0.24.2` (`# renovate: datasource=crate depName=lychee`).      |
+| `paths`          | Newline-separated globs of the files to check. Default: `**/*.md` and `**/*.html`.                |
+| `args`           | Extra lychee arguments, appended to the workflow's own, e.g. `--root-dir "$GITHUB_WORKSPACE"`.    |
+| `config`         | The repository's lychee config. Default: `lychee.toml` (the shared config when it doesn't exist). |
+| `label`          | Label of the broken-links issue. Default: `broken-links`.                                         |
 
 **Example caller** (`workflow-templates/links.yml`):
 
@@ -1006,6 +1006,14 @@ The `paths` filter keeps PRs without documentation changes from starting a
 runner; keep it in step with the `paths` input. The check isn't meant to be a
 required status check (see [path filters](workflow-trigger-conventions.md#path-filters)).
 Private repositories adopt it only on request, for the Actions minutes.
+
+lychee-action evaluates `args` in a shell, so quote values and use the
+runner's environment for paths: `--root-dir "$GITHUB_WORKSPACE"` (lychee needs
+an absolute path). `${{ github.workspace }}` doesn't work there: it is empty in
+a reusable workflow call's `with:`. Label Sync keeps the `broken-links` label,
+because the org-wide `labels-base.yaml` declares it; a custom `label` needs an
+entry in the repository's `.github/labels.yaml`, or Label Sync deletes it and
+the next run opens a second issue.
 
 ### Labeler (`labeler.yml`)
 
