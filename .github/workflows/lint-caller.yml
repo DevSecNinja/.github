@@ -41,6 +41,10 @@ jobs:
       lint-biome-exclude: config-sync/templates/*
       # This repository has no inline scripts (#537), so it keeps it that way.
       lint-inline-scripts-blocking: true
+      # secret-scan-caller.yml uploads the gitleaks history to code scanning
+      # (after each merge, weekly and on dispatch); this push run still scans
+      # it but doesn't upload it a second time.
+      upload-gitleaks-history: false
 
   lint-single-job:
     # Exercises `lint-job-mode: single` — the default for private callers —

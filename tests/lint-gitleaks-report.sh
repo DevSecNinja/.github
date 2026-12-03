@@ -116,7 +116,7 @@ assert_redacted() {
     done < <(find "${tmp_dir}" -maxdepth 2 \( -path "${tmp_dir}/$1.out" -o -path "${tmp_dir}/$1-*" \) -type f -print0)
 }
 
-export UPLOAD_SARIF=true CONFIG_DIR="" FAKE_VISIBILITY=public BASE_SHA="" HEAD_SHA="" BASE_REF=main RUNNER_DEBUG=""
+export UPLOAD_SARIF=true UPLOAD_GITLEAKS_HISTORY=true CONFIG_DIR="" FAKE_VISIBILITY=public BASE_SHA="" HEAD_SHA="" BASE_REF=main RUNNER_DEBUG=""
 
 # PR mode: only the PR's own commit is scanned and annotated.
 make_repo pr
@@ -271,6 +271,14 @@ done
 UPLOAD_SARIF=false scan public
 grep -Fq 'upload-sarif is off, so they are not published' <<<"${out}" ||
     fail "without SARIF uploads the warning must say the findings are not published; got: ${out}"
+# A Lint caller whose Secret scan caller owns the gitleaks/history upload still
+# scans the history, but doesn't upload it a second time.
+UPLOAD_GITLEAKS_HISTORY=false scan public
+[ "${status}" -eq 0 ] || fail "a history scan without its upload must still pass (got ${status}): ${out}"
+grep -Fqx mode=history-public <<<"${outputs}" || fail "expected mode=history-public; got: ${outputs}"
+grep -Fqx sarif=true <<<"${outputs}" && fail "upload-gitleaks-history: false must skip the code scanning upload"
+grep -Fq 'upload-gitleaks-history is off here: the Secret scan workflow puts them in code scanning' <<<"${out}" ||
+    fail "without the history upload the warning must point to the Secret scan workflow; got: ${out}"
 # A failing public scan withholds gitleaks' log and explains why.
 saved_config="$(cat "${CONFIG_DIR}/.gitleaks.toml")"
 printf 'not = [valid toml\n' >"${CONFIG_DIR}/.gitleaks.toml"

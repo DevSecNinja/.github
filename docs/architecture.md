@@ -148,8 +148,11 @@ on the event (v4.1.0+):
   repository's `secret-scan-caller.yml`). It calls the include mode,
   [`lint-include.yml`](#lint-include-mode-lint-includeyml), with only
   `lint-gitleaks: true`, so linters added to `lint.yml` later never start
-  running there. A Lint caller that also runs on push already scans the history
-  there, so drop `push` below.
+  running there. When the Lint caller runs on push too, keep `push` here and
+  set `upload-gitleaks-history: false` in the Lint caller (after v5.2.1): the
+  Secret scan caller then owns the `gitleaks/history` upload, after each merge,
+  weekly and on dispatch, and each commit gets one upload of that category
+  instead of two configurations. The Lint push run still scans the history.
 
 ```yaml
 name: Secret scan
@@ -312,6 +315,7 @@ its own commit (`lint-include.yml` calling `lint.yml`), `./` in callers.
 | `lint-fail-on-error`           | Fail when a linter fails. Default: `false`.                            |
 | `lint-job-mode`                | `auto`, `single`, or `parallel` (see above). Default: `auto`. v3.3.0+. |
 | `upload-sarif`                 | Upload SARIF (checkov, trivy, zizmor, language linters). Default: on.  |
+| `upload-gitleaks-history`      | Upload the gitleaks history (see above). Default: on. After v5.2.1.    |
 | `lint-dprint`                  | Markdown formatting (dprint). Default: `true`.                         |
 | `lint-yamlfmt`                 | YAML formatting (yamlfmt). Default: `true`.                            |
 | `lint-yamllint`                | YAML linting (yamllint). Default: `true`.                              |
