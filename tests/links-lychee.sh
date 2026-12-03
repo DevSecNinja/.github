@@ -73,17 +73,24 @@ git_ merge -q --no-ff -m merge pr
 
 # Exit code of lychee for MODE $1 with the inputs.sh environment in the rest.
 check() {
-    local out="${tmp_dir}/out" args
-    (cd "${work}" && env MODE="$1" INPUTS_FILE="${tmp_dir}/inputs" GITHUB_OUTPUT="${out}" \
+    local out="${tmp_dir}/out" envf="${tmp_dir}/env" args
+    : >"${envf}"
+    (cd "${work}" && env MODE="$1" INPUTS_FILE="${tmp_dir}/inputs" GITHUB_OUTPUT="${out}" GITHUB_ENV="${envf}" \
         LYCHEE_VERSION="${version}" PATHS='**/*.md' ARGS=--offline "${@:2}" bash "${inputs_script}") >/dev/null ||
         fail "inputs.sh failed"
     args="$(sed -n 's/^args=//p' "${out}")"
     # Changed mode must really list the changed files, not fall back to the globs.
     [[ "$1" != changed ]] || ! grep -Fqx -- '**/*.md' "${tmp_dir}/inputs" || fail "changed mode fell back to all files"
     rm -f "${out}" "${work}/.lycheecache"
-    # lychee-action's entrypoint: eval lychee ${CHECKBOX} ${FORMAT} --output ${LYCHEE_TMP} ${ARGS}
-    (cd "${work}" && eval '"${lychee_bin}"' --format markdown --output "${tmp_dir}/report.md" "${args}") >/dev/null 2>&1 &&
-        echo 0 || echo "$?"
+    # lychee-action's entrypoint, with $GITHUB_ENV exported and ARGS unquoted:
+    # eval lychee ${CHECKBOX} ${FORMAT} --output ${LYCHEE_TMP} ${ARGS}
+    (
+        while IFS= read -r line; do export "${line%%=*}=${line#*=}"; done <"${envf}"
+        cd "${work}"
+        ARGS="${args}"
+        # shellcheck disable=SC2086 # unquoted on purpose, as lychee-action does
+        eval '"${lychee_bin}"' --format markdown --output "${tmp_dir}/report.md" ${ARGS}
+    ) >/dev/null 2>&1 && echo 0 || echo "$?"
 }
 
 all=(ROOT_DIR=. EXCLUDE_PATHS=$'^services/\n^[^/]+$\n^~/')
@@ -100,6 +107,13 @@ done
 [[ "$(check changed ROOT_DIR=.)" == 2 ]] || fail "changed mode without exclude-paths must fail"
 mv "${work}/.lycheeignore" "${tmp_dir}/ignore"
 [[ "$(check all "${all[@]}")" == 2 ]] || fail "without .lycheeignore the gone.md link must fail"
+
+# A PR can't inject commands through the unquoted, globbed args: a file whose
+# name matches a pattern word must not reach the eval.
+mkdir -p "${work}/'^x"
+touch "${work}/'^x/.';touch PWNED;'\$'"
+check all ROOT_DIR=. EXCLUDE_PATHS=$'^x/.*$\n^services/\n^[^/]+$\n^~/' >/dev/null
+[[ ! -e "${work}/PWNED" ]] || fail "a file name matching an exclude-paths glob ran a command"
 
 # The shared config drops release-please's generated github.com links (a
 # release PR's CHANGELOG.md holds hundreds of commit links, and github.com

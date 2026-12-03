@@ -74,13 +74,34 @@ make_repo() {
 inputs() {
     out="$(mktemp "${tmp_dir}/out.XXXXXX")"
     list="$(mktemp "${tmp_dir}/list.XXXXXX")"
-    (cd "${work}" && env MODE="$1" INPUTS_FILE="${list}" GITHUB_OUTPUT="${out}" LYCHEE_VERSION=1.2.3 \
+    envf="$(mktemp "${tmp_dir}/env.XXXXXX")"
+    (cd "${work}" && env MODE="$1" INPUTS_FILE="${list}" GITHUB_OUTPUT="${out}" GITHUB_ENV="${envf}" LYCHEE_VERSION=1.2.3 \
         PATHS=$'**/*.md\n**/*.html' "${@:2}" bash "${inputs_script}") >"${tmp_dir}/log" 2>&1 ||
         fail "inputs.sh failed:"$'\n'"$(cat "${tmp_dir}/log")"
 }
 
 output() {
     sed -n "s/^$1=//p" "${out}"
+}
+
+# The lychee arguments as lychee-action passes them: `eval lychee ... ${ARGS}`
+# (unquoted, so split and globbed in the checkout) with $GITHUB_ENV exported.
+# Prints one argument per line.
+words() {
+    (
+        while IFS= read -r line; do export "${line%%=*}=${line#*=}"; done <"${envf}"
+        cd "${work}"
+        local args words
+        args="$(output args)"
+        eval "words=(${args})"
+        printf '%s\n' "${words[@]}"
+    )
+}
+
+has_words() {
+    local got
+    got="$(words | tr '\n' ' ')"
+    [[ " ${got}" == *" $1 "* ]] || fail "lychee arguments: want '$1' in '${got}'"
 }
 
 expect_list() {
@@ -95,17 +116,18 @@ inputs changed CONFIG=missing.toml
 expect_list "docs/[[]intro[]].md" "docs/a.md" "docs/with[ ]space.md" "new.html"
 [[ "$(output count)" == 4 ]] || fail "count: want 4, got $(output count)"
 [[ "$(output lychee-version)" == v1.2.3 ]] || fail "lychee-version must get a v prefix, got $(output lychee-version)"
-args="$(output args)"
-[[ "${args}" == *"--config '${default_config}'"* ]] || fail "a missing config must use the shared default: ${args}"
-[[ "${args}" == *"--files-from '${list}'"* ]] || fail "args must read the inputs file: ${args}"
-[[ "${args}" == *"--hidden"* ]] || fail "args must include hidden files, as changed mode does: ${args}"
-[[ "${args}" == *"--cache --cache-exclude-status '400..=599'"* ]] || fail "args must cache successes only: ${args}"
+has_words "--config ${default_config}"
+has_words "--files-from ${list}"
+has_words "--hidden"
+has_words "--cache --cache-exclude-status 400..=599"
+# lychee-action globs the unquoted args: they must hold no value, only "$VAR" references.
+[[ "$(output args)" =~ ^[A-Za-z0-9\ ._=\"\$-]+$ ]] || fail "args must hold no glob characters or quotes: $(output args)"
 
 # The repository's config is used; unchanged, it keeps the check to changed files.
 inputs changed ARGS=$'--root-dir /w\n--verbose'
 expect_list "docs/[[]intro[]].md" "docs/a.md" "docs/with[ ]space.md" "new.html"
-[[ "$(output args)" == "--config 'lychee.toml' "*" --root-dir /w --verbose" ]] ||
-    fail "the repo config and extra args must be used: $(output args)"
+has_words "--config lychee.toml"
+[[ "$(output args)" == *" --root-dir /w --verbose" ]] || fail "extra args must be appended: $(output args)"
 
 # Narrower paths, with a ./ prefix like lychee globs.
 inputs changed PATHS='./docs/*.md'
@@ -114,7 +136,7 @@ expect_list "docs/[[]intro[]].md" "docs/a.md" "docs/with[ ]space.md"
 # A config path with a leading dot is fine.
 mkdir -p "${work}/.github" && echo "accept = [200]" >"${work}/.github/lychee.toml"
 inputs changed CONFIG=.github/lychee.toml
-[[ "$(output args)" == "--config '.github/lychee.toml' "* ]] || fail "a dotted config path must work: $(output args)"
+has_words "--config .github/lychee.toml"
 
 # Nothing to check.
 inputs changed PATHS='**/*.rst'
@@ -124,7 +146,7 @@ inputs changed PATHS='**/*.rst'
 make_repo delete
 inputs changed
 expect_list "**/*.md" "**/*.html"
-[[ "$(output args)" == *"--config '${default_config}'"* ]] || fail "a deleted config must use the shared default"
+has_words "--config ${default_config}"
 make_repo edit
 inputs changed
 expect_list "**/*.md" "**/*.html"
@@ -170,19 +192,17 @@ inputs all ARGS=$'--verbose\r\nargs=--version'
 # root-dir resolves to an absolute directory; exclude-paths become one --exclude-path each.
 mkdir -p "${work}/static"
 inputs all ROOT_DIR=static EXCLUDE_PATHS=$'  ^services/[^/]+/README\\.md$\n\n(^|/)vendor/  '
-args="$(output args)"
-[[ "${args}" == *"--root-dir '$(cd "${work}/static" && pwd)'"* ]] || fail "root-dir must be absolute: ${args}"
-[[ "${args}" == *"--exclude-path '^services/[^/]+/README\.md\$' --exclude-path '(^|/)vendor/'"* ]] ||
-    fail "exclude-paths must each become --exclude-path: ${args}"
+has_words "--root-dir $(cd "${work}/static" && pwd)"
+has_words '--exclude-path ^services/[^/]+/README\.md$ --exclude-path (^|/)vendor/'
 inputs all ROOT_DIR=.
-[[ "$(output args)" == *"--root-dir '$(cd "${work}" && pwd)'"* ]] || fail "root-dir . must be the repo root: $(output args)"
+has_words "--root-dir $(cd "${work}" && pwd)"
 
 # Without the base commit (shallow checkout) every file is checked.
 inputs changed BASE=0000000000000000000000000000000000000000
 expect_list "**/*.md" "**/*.html"
 
 rejects() {
-    if (cd "${work}" && env MODE=all INPUTS_FILE="${tmp_dir}/x" GITHUB_OUTPUT=/dev/null LYCHEE_VERSION=1.2.3 \
+    if (cd "${work}" && env MODE=all INPUTS_FILE="${tmp_dir}/x" GITHUB_OUTPUT=/dev/null GITHUB_ENV=/dev/null LYCHEE_VERSION=1.2.3 \
         PATHS='**/*.md' "$@" bash "${inputs_script}") >/dev/null 2>&1; then
         fail "inputs.sh must reject $*"
     fi
@@ -198,7 +218,6 @@ rejects ROOT_DIR=/tmp
 rejects ROOT_DIR=../x
 rejects ROOT_DIR=docs/../..
 rejects ROOT_DIR=missing-dir
-rejects "EXCLUDE_PATHS=a'b"
 rejects PATHS='./#x.md'
 rejects PATHS='./-'
 rejects PATHS='docs:a.md'

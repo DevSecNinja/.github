@@ -12,7 +12,14 @@
 #
 # Writes one lychee input per line to $INPUTS_FILE (lychee --files-from) and
 # sets the step outputs `count` (number of inputs; 0 skips the check), `args`
-# and `lychee-version` (with the `v` prefix lychee-action expects). Without
+# and `lychee-version` (with the `v` prefix lychee-action expects).
+#
+# lychee-action runs `eval lychee ... ${ARGS}` with ARGS unquoted, so the shell
+# globs every word of `args` against the checkout before the eval: a word with
+# * ? or [ could expand to a PR-controlled file name, and the eval would run
+# it. `args` therefore holds no values, only "$DEVSECNINJA_LINKS_*" references
+# (no glob characters); the values go to $GITHUB_ENV, so the eval expands each
+# one exactly once, inside double quotes. Without
 # $CONFIG in the repository, the shared lychee.toml next to this script is
 # used. When a pull request changes $CONFIG or .lycheeignore (URL excludes,
 # which lychee reads from the working directory), every file is checked.
@@ -26,6 +33,7 @@ CONFIG="${CONFIG:-lychee.toml}"
 ARGS="${ARGS:-}"
 BASE="${BASE:-HEAD^1}"
 GITHUB_OUTPUT="${GITHUB_OUTPUT:-/dev/stdout}"
+GITHUB_ENV="${GITHUB_ENV:-/dev/null}"
 
 error() {
     echo "::error::$*"
@@ -62,12 +70,10 @@ glob_escape() {
     printf '%s' "${escaped}"
 }
 
-# Values go into lychee-action's args, which it evaluates in a shell, through a
-# one-line step output: no single quotes (each value is single-quoted) and no
-# line breaks (a second line would be a new output record, such as args=...).
+# Values go to $GITHUB_ENV as NAME=value lines: no line breaks (a second line
+# would be a new variable).
 plain() {
-    [[ "$2" != *"'"* && "$2" != *$'\n'* && "$2" != *$'\r'* ]] ||
-        error "$1 can't contain a single quote or a line break, got '$2'"
+    [[ "$2" != *$'\n'* && "$2" != *$'\r'* ]] || error "$1 can't contain a line break, got '$2'"
 }
 
 globs=()
@@ -160,18 +166,34 @@ fi
 
 # Uncached: error statuses (a broken link is re-checked on every run) and 429.
 # --hidden: globs include .github/ and other dot directories, like the changed files do.
-args="--config '${config}' --no-progress --hidden --cache --cache-exclude-status '400..=599' --files-from '${INPUTS_FILE}'"
+# Each value as an environment variable and a "$NAME" reference in args.
+env_lines=()
+ref() {
+    plain "$1" "$3"
+    env_lines+=("DEVSECNINJA_LINKS_$2=$3")
+    args+=" \"\$DEVSECNINJA_LINKS_$2\""
+}
+args="--no-progress --hidden --cache --cache-exclude-status 400..=599"
+args+=" --config"
+ref config CONFIG "${config}"
+args+=" --files-from"
+ref inputs-file INPUTS "${INPUTS_FILE}"
 if [[ -n "${root_dir}" ]]; then
-    args+=" --root-dir '${root_dir}'"
+    args+=" --root-dir"
+    ref root-dir ROOT_DIR "${root_dir}"
 fi
-for pattern in "${exclude_paths[@]}"; do
-    args+=" --exclude-path '${pattern}'"
+for i in "${!exclude_paths[@]}"; do
+    args+=" --exclude-path"
+    ref exclude-paths "EXCLUDE_PATH_${i}" "${exclude_paths[i]}"
 done
 if [[ -n "${ARGS//[[:space:]]/}" ]]; then
     extra="${ARGS//$'\n'/ }"
     args+=" ${extra//$'\r'/ }"
 fi
 
+if ((${#env_lines[@]})); then
+    printf '%s\n' "${env_lines[@]}" >>"${GITHUB_ENV}"
+fi
 {
     echo "count=${count}"
     echo "lychee-version=v${version}"

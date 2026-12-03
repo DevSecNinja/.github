@@ -1029,7 +1029,7 @@ runner; keep it in step with the `paths` input. The check isn't meant to be a
 required status check (see [path filters](workflow-trigger-conventions.md#path-filters)).
 Private repositories adopt it only on request, for the Actions minutes.
 
-`args` is evaluated in a shell by lychee-action, and `${{ github.workspace }}`
+lychee-action runs `eval lychee … ${ARGS}` with `ARGS` unquoted, so the shell globs each word against the checkout first: a word with `*`, `?` or `[` could expand to a file name a pull request controls. The workflow therefore passes every value (config, inputs file, `root-dir`, `exclude-paths`) through `$GITHUB_ENV` and puts only `"$DEVSECNINJA_LINKS_…"` references in `args`; `tests/links-lychee.sh` reproduces the attack. The `args` escape hatch is appended as written, so keep glob characters out of it. `args` is evaluated in a shell by lychee-action, and `${{ github.workspace }}`
 is empty in a reusable workflow call's `with:`; the inputs above avoid both.
 Label Sync keeps the `broken-links` label,
 because the org-wide `labels-base.yaml` declares it; a custom `label` needs an

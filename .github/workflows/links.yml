@@ -57,7 +57,7 @@ on:
         type: string
         default: ""
       args:
-        description: "Escape hatch: extra lychee arguments, evaluated in a shell. Prefer root-dir, exclude-paths and .lycheeignore."
+        description: "Escape hatch: extra lychee arguments, evaluated and globbed in a shell (no * ? [). Prefer root-dir, exclude-paths and .lycheeignore."
         required: false
         type: string
         default: ""
