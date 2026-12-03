@@ -89,7 +89,9 @@ if [[ -n "${ROOT_DIR:-}" ]]; then
         error "root-dir must be a path inside the repository, got '${ROOT_DIR}'"
     [[ -d "${ROOT_DIR}" ]] || error "root-dir '${ROOT_DIR}' isn't a directory in the repository"
     # Physical paths, so a symlinked directory can't point lychee outside the checkout.
-    root_dir="$(cd -P "${ROOT_DIR}" && pwd -P)"
+    # A sentinel keeps trailing newlines in the name, which $(...) would strip.
+    root_dir="$(cd -P "${ROOT_DIR}" && pwd -P && echo x)"
+    root_dir="${root_dir%$'\n'x}"
     repo_dir="$(pwd -P)"
     [[ "${root_dir}" == "${repo_dir}" || "${root_dir}" == "${repo_dir}"/* ]] ||
         error "root-dir '${ROOT_DIR}' resolves outside the repository (${root_dir})"

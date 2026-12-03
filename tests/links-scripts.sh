@@ -208,6 +208,8 @@ ln -s /tmp "${work}/outside"
 rejects ROOT_DIR=outside
 mkdir "${work}/inside"$'\n''args=--version' && ln -s "inside"$'\n''args=--version' "${work}/linked"
 rejects ROOT_DIR=linked
+mkdir "${work}/safe"$'\n' "${work}/safe" && ln -s "safe"$'\n' "${work}/trailing"
+rejects ROOT_DIR=trailing
 rejects EXCLUDE_PATHS=$'a\rb'
 
 # --- sync-issue.sh ---------------------------------------------------------
