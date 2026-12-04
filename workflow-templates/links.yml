@@ -12,6 +12,7 @@ on:
       - "**.md"
       - "**.html"
       - "lychee.toml"
+      - ".lycheeignore"
       - ".github/workflows/links.yml"
   schedule:
     - cron: "23 5 * * 1"
@@ -34,10 +35,13 @@ jobs:
     with:
       # renovate: datasource=crate depName=lychee
       lychee-version: "0.24.2"
-      # Optional overrides (defaults shown):
+      # Optional overrides (defaults shown). URL excludes go in .lycheeignore,
+      # not here. root-dir and exclude-paths need a links.yml release after
+      # v5.2.0; bump the pin above before uncommenting them.
       # paths: |-
       #   **/*.md
       #   **/*.html
-      # args: ""            # extra lychee arguments, e.g. --root-dir "$GITHUB_WORKSPACE" (not ${{ github.workspace }}: empty here)
+      # root-dir: ""        # repo-relative dir for root-relative links, e.g. . or static
+      # exclude-paths: ""   # regexes of repo-relative files to skip, e.g. ^services/[^/]+/README\.md$
       # config: lychee.toml # the shared default applies when this file doesn't exist
       # label: broken-links

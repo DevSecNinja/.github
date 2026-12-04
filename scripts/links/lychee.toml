@@ -29,13 +29,21 @@ exclude = [
   # Example and local development URLs.
   "^https?://([a-z0-9-]+\\.)*example\\.(com|net|org)([:/]|$)",
   "^https?://localhost([:/]|$)",
-  # release-please writes the compare and tag links of the version it is
-  # releasing into CHANGELOG.md; they 404 until the release PR is merged.
-  "^https://github\\.com/DevSecNinja/[^/]+/compare/",
-  "^https://github\\.com/DevSecNinja/[^/]+/releases/tag/",
+  # release-please's links in CHANGELOG.md: commit links by the hundred (a
+  # release PR's check sends them all at once and github.com answers 503), and
+  # the compare and tag links of the version being released, which 404 until
+  # the release PR is merged. Generated from the repository's own history, so
+  # there is nothing to check.
+  "^https://github\\.com/[^/]+/[^/]+/(commit|compare|releases/tag)/",
 ]
 
 # Private, link-local and loopback addresses aren't reachable from the runner.
 exclude_private = true
 exclude_link_local = true
 exclude_loopback = true
+
+# github.com throttles bursts (503) even with GITHUB_TOKEN, which only covers
+# its API: at most 2 parallel requests, 250 ms apart. Keep this table last.
+[hosts."github.com"]
+concurrency = 2
+request_interval = "250ms"

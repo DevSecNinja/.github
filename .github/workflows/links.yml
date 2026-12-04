@@ -6,7 +6,8 @@ name: Reusable — Link check
 # requests and on a weekly schedule.
 #
 # - Pull requests: checks only the files the PR adds or changes (every file
-#   when it changes the lychee config) and fails on a broken link.
+#   when it changes the lychee config or .lycheeignore) and fails on a broken
+#   link.
 # - Schedule and workflow_dispatch: checks every file and never fails on a
 #   broken link. Instead it keeps one rolling issue (label `broken-links`,
 #   marker `<!-- broken-links -->`): it opens it, replaces its body with the
@@ -17,7 +18,10 @@ name: Reusable — Link check
 #
 # Config: the repository's own lychee.toml (input `config`) when it exists,
 # else the shared scripts/links/lychee.toml. lychee doesn't merge configs, so
-# a repository config replaces the shared one; start from a copy of it.
+# a repository config replaces the shared one; start from a copy of it. URL
+# excludes go in the repository's .lycheeignore (one regex per line), which
+# lychee reads alongside either config. Repo-specific settings have their own
+# inputs (`root-dir`, `exclude-paths`); `args` is an escape hatch only.
 # Responses are cached in .lycheecache (actions/cache, error statuses are
 # never cached) and github.com links are checked with the job's GITHUB_TOKEN
 # to avoid rate limits.
@@ -41,9 +45,20 @@ on:
         default: |-
           **/*.md
           **/*.html
+      root-dir:
+        description: "Repo-relative directory that root-relative links (/docs/a.md) resolve from, e.g. `.` or `static`; none
+          by default."
+        required: false
+        type: string
+        default: ""
+      exclude-paths:
+        description: "Newline-separated regexes of repo-relative file paths not to check (e.g. ^services/[^/]+/README\\.md$)."
+        required: false
+        type: string
+        default: ""
       args:
-        description: "Extra lychee arguments, appended to the workflow's own (--config, --cache, --files-from). Evaluated
-          in a shell: use \"$GITHUB_WORKSPACE\" for paths, not the github.workspace context (empty in a caller's with:)."
+        description: "Escape hatch: extra lychee arguments, evaluated and globbed in a shell (no * ? [). Prefer root-dir,
+          exclude-paths and .lycheeignore."
         required: false
         type: string
         default: ""
@@ -97,6 +112,8 @@ jobs:
           MODE: changed
           PATHS: ${{ inputs.paths }}
           CONFIG: ${{ inputs.config }}
+          ROOT_DIR: ${{ inputs.root-dir }}
+          EXCLUDE_PATHS: ${{ inputs.exclude-paths }}
           ARGS: ${{ inputs.args }}
           LYCHEE_VERSION: ${{ inputs.lychee-version }}
           INPUTS_FILE: ${{ runner.temp }}/lychee-inputs.txt
@@ -155,6 +172,8 @@ jobs:
           MODE: all
           PATHS: ${{ inputs.paths }}
           CONFIG: ${{ inputs.config }}
+          ROOT_DIR: ${{ inputs.root-dir }}
+          EXCLUDE_PATHS: ${{ inputs.exclude-paths }}
           ARGS: ${{ inputs.args }}
           LYCHEE_VERSION: ${{ inputs.lychee-version }}
           INPUTS_FILE: ${{ runner.temp }}/lychee-inputs.txt

@@ -946,7 +946,7 @@ Checks the links in Markdown and HTML files with
 
 - **Pull requests** (`Check changed files`): only the files the PR adds or
   changes are checked (every file when the PR adds, edits or deletes the
-  lychee config), and a
+  lychee config or `.lycheeignore`), and a
   broken link fails the check. When the PR changes no matching file, lychee
   doesn't run.
 - **Schedule and `workflow_dispatch`** (`Check all files`): every file is
@@ -975,11 +975,31 @@ start from a copy. Responses are cached in `.lycheecache` (`actions/cache`;
 error statuses are never cached, so a broken link is re-checked on every run)
 and github.com links use the job's `GITHUB_TOKEN` against rate limits.
 
+Repo-specific settings never go in `args`:
+
+- **URL excludes** go in the repository's `.lycheeignore`, one regex per line
+  (for example `^https://www\.plex\.tv/claim/`). lychee reads it from the
+  repository root next to either config, so a repository keeps the shared
+  config and only lists its own excludes. `tests/links-lychee.sh` checks this
+  with the pinned lychee.
+- **Root-relative links** (`/docs/a.md`, Hugo's `/images/…`) need `root-dir`,
+  the repo-relative directory they resolve from (`.` or `static`). The
+  workflow passes lychee the absolute physical path, and rejects a directory
+  (or symlink) that resolves outside the checkout.
+- **Files not to check** go in `exclude-paths`, one regex per line, matched
+  against repo-relative paths such as `services/a/README.md` (no `./`) in both
+  modes, for example `^services/[^/]+/README\.md$`. Changed file names are
+  glob-escaped where lychee would misread them (`#`, `:`, whitespace, a leading `~`, `[]*?`),
+  so `#notes.md` isn't a comment and `docs:a.md` isn't a URL. `paths` entries
+  write those characters escaped (`[#]`, `[~]`, `[:]`).
+
 | Input            | Description                                                                                       |
 | ---------------- | ------------------------------------------------------------------------------------------------- |
 | `lychee-version` | **Required.** lychee version, e.g. `0.24.2` (`# renovate: datasource=crate depName=lychee`).      |
 | `paths`          | Newline-separated globs of the files to check. Default: `**/*.md` and `**/*.html`.                |
-| `args`           | Extra lychee arguments, appended to the workflow's own, e.g. `--root-dir "$GITHUB_WORKSPACE"`.    |
+| `root-dir`       | Repo-relative directory that root-relative links resolve from. Default: none.                     |
+| `exclude-paths`  | Newline-separated regexes of repo-relative file paths to skip. Default: none.                     |
+| `args`           | Escape hatch: extra lychee arguments, evaluated in a shell. Prefer the inputs above.              |
 | `config`         | The repository's lychee config. Default: `lychee.toml` (the shared config when it doesn't exist). |
 | `label`          | Label of the broken-links issue. Default: `broken-links`.                                         |
 
@@ -988,7 +1008,7 @@ and github.com links use the job's `GITHUB_TOKEN` against rate limits.
 ```yaml
 on:
   pull_request:
-    paths: ["**.md", "**.html", "lychee.toml", ".github/workflows/links.yml"]
+    paths: ["**.md", "**.html", "lychee.toml", ".lycheeignore", ".github/workflows/links.yml"]
   schedule:
     - cron: "23 5 * * 1"
   workflow_dispatch:
@@ -1009,10 +1029,9 @@ runner; keep it in step with the `paths` input. The check isn't meant to be a
 required status check (see [path filters](workflow-trigger-conventions.md#path-filters)).
 Private repositories adopt it only on request, for the Actions minutes.
 
-lychee-action evaluates `args` in a shell, so quote values and use the
-runner's environment for paths: `--root-dir "$GITHUB_WORKSPACE"` (lychee needs
-an absolute path). `${{ github.workspace }}` doesn't work there: it is empty in
-a reusable workflow call's `with:`. Label Sync keeps the `broken-links` label,
+lychee-action runs `eval lychee … ${ARGS}` with `ARGS` unquoted, so the shell globs each word against the checkout first: a word with `*`, `?` or `[` could expand to a file name a pull request controls. The workflow therefore passes every value (config, inputs file, `root-dir`, `exclude-paths`) through `$GITHUB_ENV` and puts only `"$DEVSECNINJA_LINKS_…"` references in `args`; `tests/links-lychee.sh` reproduces the attack. The `args` escape hatch is appended as written, so keep glob characters out of it. `args` is evaluated in a shell by lychee-action, and `${{ github.workspace }}`
+is empty in a reusable workflow call's `with:`; the inputs above avoid both.
+Label Sync keeps the `broken-links` label,
 because the org-wide `labels-base.yaml` declares it; a custom `label` needs an
 entry in the repository's `.github/labels.yaml`. Otherwise Label Sync deletes
 it, and the scheduled run can no longer find the open issue: a clean run
