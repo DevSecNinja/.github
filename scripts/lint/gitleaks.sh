@@ -9,9 +9,41 @@ set -eo pipefail
 
 bash "$(dirname "${BASH_SOURCE[0]}")/require-mise-tool.sh" gitleaks
 config_args=()
+config_file=""
 if [ -n "${CONFIG_DIR}" ] && [ -f "${CONFIG_DIR}/.gitleaks.toml" ]; then
-    config_args=(--config "${CONFIG_DIR}/.gitleaks.toml")
+    config_file="$(cd "${CONFIG_DIR}" && pwd)/.gitleaks.toml"
+    config_args=(--config "${config_file}")
+elif [ -n "${GITLEAKS_CONFIG:-}" ]; then
+    config_file="${GITLEAKS_CONFIG}"
+elif [ -z "${GITLEAKS_CONFIG_TOML:-}" ] && [ -f .gitleaks.toml ]; then
+    # gitleaks finds it on its own in the scan; the canary scan below runs
+    # elsewhere and needs it named.
+    config_file="${PWD}/.gitleaks.toml"
+    config_args=(--config "${config_file}")
 fi
+
+# Canary: the config must still detect a fake GitHub token. A config without
+# `[extend] useDefault = true` replaces gitleaks' built-in rules, so an
+# allowlist-only file detects nothing and every scan passes (#499). The token
+# is random, kept outside the workspace and redacted.
+canary_dir="${RUNNER_TEMP}/gitleaks-canary"
+mkdir -p "${canary_dir}/src"
+chars="$(head -c 4096 /dev/urandom | LC_ALL=C tr -dc 'A-Za-z0-9')"
+printf 'token = "ghp_%s"\n' "${chars:0:36}" >"${canary_dir}/src/canary.txt"
+canary_status=0
+mise exec -- gitleaks dir "${canary_dir}/src" --no-banner --redact --exit-code 42 \
+    --gitleaks-ignore-path "${canary_dir}/src" --report-format json \
+    --report-path "${canary_dir}/report.json" "${config_args[@]}" >/dev/null 2>&1 || canary_status=$?
+rm -rf "${canary_dir}"
+if [ "${canary_status}" -eq 0 ]; then
+    if [ -n "${config_file}" ] && grep -Eq '^[[:space:]]*\[\[rules\]\]' "${config_file}"; then
+        echo "::warning::The gitleaks config doesn't detect a GitHub token: it has its own rules but not gitleaks' built-in ones. Add '[extend] useDefault = true' unless that is intended."
+    else
+        echo "::error::The gitleaks config detects nothing: it has no rules of its own and doesn't extend gitleaks' built-in rules. Add '[extend] useDefault = true' to it."
+        exit 1
+    fi
+fi
+# Any other exit (a broken config) fails the scan below, which explains it.
 # --redact keeps the secret out of every report.
 report="${RUNNER_TEMP}/gitleaks-report.json"
 

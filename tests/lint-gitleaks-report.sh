@@ -309,7 +309,30 @@ annotation="::error file=notes.txt,title=gitleaks fake-key-file::fake-key-file i
 grep -Fqx -- "${annotation}" <<<"${out}" || fail "expected file-level annotation '${annotation}'; got: ${out}"
 grep -Eq "^\| fake-key-file \| notes\.txt \| ${commit} \| " <<<"${summary}" ||
     fail "a path-only finding must list the file without a line; got: ${summary}"
+grep -Fq "::warning::The gitleaks config doesn't detect a GitHub token" <<<"${out}" ||
+    fail "a config with only its own rules must warn that it drops the built-in rules; got: ${out}"
 CONFIG_DIR=""
+
+# An allowlist-only config replaces gitleaks' built-in rules and detects
+# nothing (#499): the canary fails the scan, whether the config comes from
+# lint-config-dir or the repository root, and names the fix only.
+allowlist_only='[allowlist]
+description = "Global gitleaks allowlist"
+regexes = ["\\d+/api/verify"]'
+CONFIG_DIR="${tmp_dir}/allowlist-config"
+mkdir -p "${CONFIG_DIR}"
+printf '%s\n' "${allowlist_only}" >"${CONFIG_DIR}/.gitleaks.toml"
+canary_error="::error::The gitleaks config detects nothing: it has no rules of its own and doesn't extend gitleaks' built-in rules. Add '[extend] useDefault = true' to it."
+BASE_SHA="$(git -C "${tmp_dir}/pr" rev-parse HEAD~1)" HEAD_SHA="$(git -C "${tmp_dir}/pr" rev-parse HEAD)" scan pr
+[ "${status}" -eq 1 ] || fail "an allowlist-only config must fail the scan (got ${status}): ${out}"
+[ "${out}" = "${canary_error}" ] || fail "an allowlist-only config must explain the fix only; got: ${out}"
+CONFIG_DIR=""
+make_repo root-config
+printf '%s\n' "${allowlist_only}" >"${tmp_dir}/root-config/.gitleaks.toml"
+scan root-config
+[ "${status}" -eq 1 ] || fail "an allowlist-only root config must fail the scan (got ${status}): ${out}"
+[ "${out}" = "${canary_error}" ] || fail "an allowlist-only root config must explain the fix only; got: ${out}"
+[ ! -e "${tmp_dir}/root-config-runner-temp/gitleaks-canary" ] || fail "the canary must be cleaned up"
 
 # A clean history passes without any output.
 make_repo clean clean
