@@ -15,7 +15,7 @@ glob = ["**/*.yaml", "**/*.yml"]
 stage_fixed = true
 
 [pre-commit.commands.gitleaks]
-run = "mise exec -- gitleaks protect --staged --redact"
+run = "mise exec -- gitleaks git --staged --redact"
 
 [pre-commit.commands.shellcheck]
 run = "mise exec -- shellcheck {staged_files}"
