@@ -36,6 +36,9 @@ jobs:
       # renovate: datasource=nuget depName=PSScriptAnalyzer registryUrl=https://www.powershellgallery.com/api/v2/
       psscriptanalyzer-version: "1.25.0"
       lint-config-dir: config-sync/files
+      # This repository's linters pass, so a new finding fails the run
+      # instead of only turning its job red.
+      lint-fail-on-error: true
       # config-sync/templates holds a root biome.json for other repositories,
       # which Biome rejects as a second root config in this one.
       lint-biome-exclude: config-sync/templates/*
@@ -63,6 +66,7 @@ jobs:
       # renovate: datasource=nuget depName=PSScriptAnalyzer registryUrl=https://www.powershellgallery.com/api/v2/
       psscriptanalyzer-version: "1.25.0"
       lint-config-dir: config-sync/files
+      lint-fail-on-error: true # See the job above.
       lint-biome-exclude: config-sync/templates/* # See the job above.
       lint-job-mode: single
       lint-inline-scripts-blocking: true
