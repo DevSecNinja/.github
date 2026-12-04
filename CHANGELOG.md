@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [5.3.0](https://github.com/DevSecNinja/.github/compare/v5.2.1...v5.3.0) (2026-12-04)
+
+
+### 🚀 Features
+
+* **links:** root-dir and exclude-paths inputs, .lycheeignore, release-please excludes ([#675](https://github.com/DevSecNinja/.github/issues/675)) ([c81c8a7](https://github.com/DevSecNinja/.github/commit/c81c8a713e7dcbcd7fc39d20e969e57900e27320))
+* **renovate:** group ansible and pipx:ansible updates ([#670](https://github.com/DevSecNinja/.github/issues/670)) ([1bb18c3](https://github.com/DevSecNinja/.github/commit/1bb18c34f90abd3ef04b568ef07ce64715469cf5))
+
+
+### 🐛 Bug Fixes
+
+* **lint:** upload the gitleaks history once per commit when a Secret scan caller owns it ([#677](https://github.com/DevSecNinja/.github/issues/677)) ([239cee5](https://github.com/DevSecNinja/.github/commit/239cee5f67206025f6a18f7a1987d2f4e2f3b5c1))
+
 ## [5.2.1](https://github.com/DevSecNinja/.github/compare/v5.2.0...v5.2.1) (2026-12-02)
 
 
