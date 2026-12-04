@@ -32,6 +32,8 @@ case "$1" in
 which) [[ " ${FAKE_TOOLS} " == *" $2 "* ]] ;;
 exec)
     shift 2
+    # REAL_EXEC runs the real tool, for tests of the tool's own behaviour.
+    [ -z "${REAL_EXEC:-}" ] || exec "$@"
     printf '%s: %s\n' "${PWD}" "$*" >>"${MISE_LOG}"
     [ -z "${FAKE_STDOUT:-}" ] || echo "${FAKE_STDOUT}"
     [ -z "${FAKE_WRITES:-}" ] || touch "${FAKE_WRITES}"
@@ -157,17 +159,31 @@ expect_log "${repo}/a.sh" shellcheck
 expect_log "${repo}/sub/b.sh" shellcheck
 grep -Fq vendor <<<"${log}" && fail "shellcheck must skip the excluded paths: ${log}"
 run shellcheck GITHUB_WORKSPACE="${repo}" CONFIG_DIR="${config}"
-expect_log "${RUNNER_TEMP}/shellcheck-config: shellcheck" "shellcheck with a config dir"
+expect_log "${repo}: shellcheck --rcfile ${config}/.shellcheckrc" "shellcheck with a config dir"
 expect_log "${repo}/vendor/v.sh" "shellcheck without an exclude"
-cmp -s "${config}/.shellcheckrc" "${RUNNER_TEMP}/shellcheck-config/.shellcheckrc" ||
-    fail "shellcheck must use the config dir's .shellcheckrc"
 touch "${repo}/.shellcheckrc"
 run shellcheck GITHUB_WORKSPACE="${repo}" CONFIG_DIR="${config}"
 expect_out "::notice::.shellcheckrc already exists; using the local file" "shellcheck with a local .shellcheckrc"
-expect_log "${repo}: shellcheck" "shellcheck with a local .shellcheckrc"
+expect_log "${repo}: shellcheck ${repo}/" "shellcheck with a local .shellcheckrc"
+grep -Fq -- --rcfile <<<"${log}" && fail "shellcheck must use the local .shellcheckrc: ${log}"
 rm "${repo}/.shellcheckrc"
 run shellcheck GITHUB_WORKSPACE="${repo}" FAKE_EXIT=1
 expect_failure "a failing shellcheck"
+
+# The real shellcheck applies the config dir's .shellcheckrc: it used to be
+# copied to the working directory, where shellcheck never looks for it.
+command -v shellcheck >/dev/null 2>&1 || fail "shellcheck is not installed; run 'mise install'"
+rc_repo="${tmp_dir}/rc-repo"
+mkdir -p "${rc_repo}/scripts" "${tmp_dir}/rc-config"
+touch "${rc_repo}/mise.toml"
+# shellcheck disable=SC2016 # the fixture's $foo is literal
+printf '#!/usr/bin/env bash\nfoo=1\necho "$foo"\n' >"${rc_repo}/scripts/braces.sh"
+echo "enable=require-variable-braces" >"${tmp_dir}/rc-config/.shellcheckrc"
+run_in "${rc_repo}" shellcheck GITHUB_WORKSPACE="${rc_repo}" REAL_EXEC=1
+expect_status 0 "real shellcheck without a config dir"
+run_in "${rc_repo}" shellcheck GITHUB_WORKSPACE="${rc_repo}" REAL_EXEC=1 CONFIG_DIR="${tmp_dir}/rc-config"
+expect_failure "real shellcheck with the config dir's .shellcheckrc"
+expect_out "SC2250" "real shellcheck with the config dir's .shellcheckrc"
 
 # shfmt diffs every *.sh except the excluded paths.
 run shfmt EXCLUDE_PATTERN="vendor/*"

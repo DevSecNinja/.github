@@ -63,6 +63,7 @@ make_repo() {
         mkdir "${work}/~" && echo "tilde" >"${work}/~/t.md" ;;
     shared) echo "accept = [200, 429]" >"${work}/scripts/links/lychee.toml" ;;
     typechange) rm "${work}/docs/link.md" && echo "now a file" >"${work}/docs/link.md" ;;
+    *) ;;
     esac
     git_ add -A
     git_ commit -q -m change
