@@ -178,6 +178,13 @@ on:
         required: false
         type: boolean
         default: true
+      upload-gitleaks-history:
+        description: "Upload the full-history gitleaks scan of a public repository to code scanning (category gitleaks/history,
+          needs upload-sarif). Set false in a Lint caller that runs on push when the repository's Secret scan caller uploads
+          it, so each commit gets one gitleaks/history upload. The history is still scanned."
+        required: false
+        type: boolean
+        default: true
       lint-job-mode:
         description: >-
           How linters are scheduled. `parallel`: one job per enabled linter (fastest wall-clock time, but every job is
@@ -409,6 +416,7 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
           BASE_REF: ${{ github.base_ref || github.event.merge_group.base_ref }}
           UPLOAD_SARIF: ${{ inputs.upload-sarif }}
+          UPLOAD_GITLEAKS_HISTORY: ${{ inputs.upload-gitleaks-history }}
           GH_TOKEN: ${{ github.token }}
         run: bash "${RUNNER_TEMP}/devsecninja-lint/scripts/lint/gitleaks.sh"
 
@@ -1223,6 +1231,7 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
           BASE_REF: ${{ github.base_ref || github.event.merge_group.base_ref }}
           UPLOAD_SARIF: ${{ inputs.upload-sarif }}
+          UPLOAD_GITLEAKS_HISTORY: ${{ inputs.upload-gitleaks-history }}
           GH_TOKEN: ${{ github.token }}
         run: bash "${RUNNER_TEMP}/devsecninja-lint/scripts/lint/gitleaks.sh"
 

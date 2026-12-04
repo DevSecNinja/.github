@@ -2,7 +2,8 @@
 #
 # Scans for secrets with gitleaks (#501, #520, #525).
 # A step of .github/workflows/lint.yml, run the same way in both lint modes.
-# Env: CONFIG_DIR, BASE_SHA, HEAD_SHA, BASE_REF, UPLOAD_SARIF, GH_TOKEN; writes mode= and sarif= to GITHUB_OUTPUT.
+# Env: CONFIG_DIR, BASE_SHA, HEAD_SHA, BASE_REF, UPLOAD_SARIF, UPLOAD_GITLEAKS_HISTORY, GH_TOKEN; writes mode= and
+# sarif= to GITHUB_OUTPUT.
 
 set -eo pipefail
 
@@ -126,6 +127,9 @@ else
     where="They are in code scanning (category gitleaks/history), visible only with write access."
     if [ "${UPLOAD_SARIF}" != true ]; then
         where="upload-sarif is off, so they are not published: run gitleaks on a private clone."
+    elif [ "${UPLOAD_GITLEAKS_HISTORY:-true}" != true ]; then
+        # The repository's Secret scan workflow owns the gitleaks/history upload.
+        where="upload-gitleaks-history is off here: the Secret scan workflow puts them in code scanning (category gitleaks/history)."
     elif [ "${RUNNER_DEBUG:-}" = 1 ]; then
         # With debug logging the upload logs file paths it can't fingerprint.
         where="Debug logging is on, so the code scanning upload is skipped: re-run without it."

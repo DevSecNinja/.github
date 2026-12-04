@@ -41,6 +41,12 @@ jobs:
       # (default: true, requires GitHub Advanced Security). Set false for
       # private repos without GHAS to gate on exit codes with console output.
       # upload-sarif: false
+      # Optional: needs a lint.yml release after v5.2.1. When the repository
+      # also has a Secret scan caller (lint-include.yml with lint-gitleaks),
+      # that caller uploads the gitleaks history to code scanning: turn the
+      # upload off here so each commit gets one gitleaks/history upload. The
+      # push run still scans the history.
+      # upload-gitleaks-history: false
       # Optional: how linters are scheduled. `auto` (default) runs
       # every linter as a step of one `all linters` job on private repos (one
       # billed job instead of ~11) and one job per linter on public repos.

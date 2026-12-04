@@ -58,6 +58,7 @@ run = [
   "bash ./tests/automation-app-contract.sh",
   "uv run --script ./tests/app-key-confinement.py",
   "uv run --script ./tests/lint-include.py",
+  "uv run --script ./tests/gitleaks-history-upload.py",
   "bash ./tests/lint-job-modes-contract.sh",
   "uv run --script ./tests/lint-inline-scripts.py",
   "bash ./tests/open-pr-push.sh",
