@@ -45,9 +45,11 @@ post-merge-only work to do:
 - **Label / repo config workflows** where the PR run validates and the
   `main` run applies (e.g. `label-sync.yml`).
 
-**Don't use `pull_request_target`.** It runs the target-branch workflow with
-write tokens against PR-author code, and misconfiguring it is a well-known
-supply-chain footgun. GitHub also blocks it on public repositories by default.
+**Don't use `pull_request_target`.** It runs the base-branch workflow with a
+token that can write and with the repository's secrets, even for a PR from a
+fork. Checking out or running the PR's code in that workflow hands both to the
+PR author, a well-known supply-chain footgun. GitHub also blocks it on public
+repositories by default.
 zizmor (`dangerous-triggers`) flags every use. Label or greet with
 `pull_request` and a same-repository guard
 (`github.event.pull_request.head.repo.full_name == github.repository`), or with

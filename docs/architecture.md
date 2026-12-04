@@ -310,9 +310,10 @@ its own commit (`lint-include.yml` calling `lint.yml`), `./` in callers.
 reports workflow-level write permissions (`excessive-permissions`) that the
 regular persona skips. The shared config turns off pedantic's three noise-only
 audits: `undocumented-permissions`, `anonymous-definition` and
-`concurrency-limits`. In SARIF mode zizmor never fails the step, so a public
-repository blocks on its alerts with code scanning merge protection in the
-default-branch ruleset. Without code scanning (private repositories on GitHub
+`concurrency-limits`. In SARIF mode zizmor never fails the step. A public
+repository blocks on its alerts only once code scanning merge protection (a
+ruleset rule for the zizmor tool) is set up for its default branch. Without code
+scanning (private repositories on GitHub
 Free), `lint-zizmor-blocking: true` adds a `zizmor gate` job that fails the
 workflow on high-severity, high-confidence findings. That job doesn't continue
 on error, whatever `lint-fail-on-error` says. Waive a finding with an inline
