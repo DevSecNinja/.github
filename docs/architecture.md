@@ -11,6 +11,7 @@ repositories use it.
 │   ├── workflows/          # Reusable workflow definitions (on: workflow_call)
 │   ├── skills/             # Copilot skill definitions
 │   ├── CODEOWNERS
+│   ├── CONTRIBUTING.md     # Default contributing guide for all repos
 │   ├── ISSUE_TEMPLATE/
 │   ├── PULL_REQUEST_TEMPLATE.md
 │   ├── SECURITY.md
