@@ -24,7 +24,8 @@ command -v jq >/dev/null 2>&1 || fail "jq is not installed"
 real_pwsh="$(command -v pwsh || true)"
 
 # `mise which <tool>` succeeds for the tools in $FAKE_TOOLS. `mise exec -- <cmd>`
-# records the working directory and command in $MISE_LOG, and exits $FAKE_EXIT.
+# records the working directory and command in $MISE_LOG, creates $FAKE_WRITES (empty)
+# and $FAKE_SARIF (an empty SARIF report) when set, and exits $FAKE_EXIT.
 mkdir -p "${tmp_dir}/bin"
 cat >"${tmp_dir}/bin/mise" <<'EOF'
 #!/usr/bin/env bash
@@ -35,6 +36,7 @@ exec)
     printf '%s: %s\n' "${PWD}" "$*" >>"${MISE_LOG}"
     [ -z "${FAKE_STDOUT:-}" ] || echo "${FAKE_STDOUT}"
     [ -z "${FAKE_WRITES:-}" ] || touch "${FAKE_WRITES}"
+    [ -z "${FAKE_SARIF:-}" ] || echo '{"runs": []}' >"${FAKE_SARIF}"
     exit "${FAKE_EXIT:-0}"
     ;;
 *) exit 2 ;;
@@ -64,7 +66,7 @@ export MISE_LOG="${tmp_dir}/mise.log"
 export GITHUB_OUTPUT="${tmp_dir}/output"
 export GITHUB_STEP_SUMMARY="${tmp_dir}/summary.md"
 export RUNNER_TEMP="${tmp_dir}/runner-temp"
-export FAKE_TOOLS="dprint yamlfmt yamllint shellcheck shfmt trivy"
+export FAKE_TOOLS="dprint yamlfmt yamllint shellcheck shfmt trivy checkov"
 export FAKE_CENTRAL="${tmp_dir}/central"
 export CONFIG_DIR="" EXCLUDE_PATTERN="" UPLOAD_SARIF=true FAKE_EXIT=0
 
@@ -124,7 +126,7 @@ expect_out "::error::'dprint' is not pinned in this repository's mise config." "
 [ -z "${log}" ] || fail "an unpinned tool must not run: ${log}"
 
 # Every linter that needs a pinned tool checks for it first.
-for script in dprint yamlfmt yamllint shellcheck shfmt trivy; do
+for script in dprint yamlfmt yamllint shellcheck shfmt trivy checkov; do
     run "${script}" FAKE_TOOLS=""
     expect_status 1 "${script} without its tool"
     expect_out "::error::'${script}' is not pinned" "${script} without its tool"
@@ -180,15 +182,24 @@ expect_failure "a failing shfmt"
 
 # checkov, trivy and zizmor write SARIF for code scanning (checkov and trivy
 # findings then don't fail the step), or gate on their exit code without it.
-run checkov FAKE_EXIT=1
+# A checkov or trivy run that writes no valid SARIF crashed and fails.
+run checkov FAKE_EXIT=1 FAKE_SARIF="${RUNNER_TEMP}/results_sarif.sarif"
 expect_status 0 "checkov with SARIF"
 expect_log "checkov -d . --output sarif --output-file-path ${RUNNER_TEMP}" "checkov with SARIF"
+run checkov FAKE_EXIT=2
+expect_status 1 "checkov writing no SARIF"
+expect_out "::error::checkov wrote no valid SARIF report, so it didn't scan" "checkov writing no SARIF"
+run checkov FAKE_EXIT=1 FAKE_WRITES="${RUNNER_TEMP}/results_sarif.sarif"
+expect_status 1 "checkov writing an empty SARIF file"
 run checkov UPLOAD_SARIF=false FAKE_EXIT=1
 expect_status 1 "checkov without SARIF"
 expect_log "checkov -d . --compact --quiet" "checkov without SARIF"
-run trivy CONFIG_DIR="${config}" FAKE_EXIT=1
+run trivy CONFIG_DIR="${config}" FAKE_EXIT=1 FAKE_SARIF="${RUNNER_TEMP}/trivy.sarif"
 expect_status 0 "trivy with SARIF"
 expect_log "trivy fs --config ${config}/trivy.yaml --scanners misconfig,secret --format sarif --output ${RUNNER_TEMP}/trivy.sarif ." "trivy with SARIF"
+run trivy FAKE_EXIT=2
+expect_status 1 "trivy writing no SARIF"
+expect_out "::error::trivy wrote no valid SARIF report, so it didn't scan" "trivy writing no SARIF"
 run trivy UPLOAD_SARIF=false FAKE_EXIT=1
 expect_status 1 "trivy without SARIF"
 expect_log "trivy fs --scanners misconfig,secret --exit-code 1 ." "trivy without SARIF"
