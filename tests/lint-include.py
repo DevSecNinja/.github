@@ -41,6 +41,7 @@ NOT_LINTERS = {
     "lint-biome-with-eslint",
     "lint-line-endings-blocking",
     "lint-attestations-blocking",
+    "lint-zizmor-blocking",
 }
 LEVELS = {"none": 0, "read": 1, "write": 2}
 

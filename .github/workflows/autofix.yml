@@ -34,14 +34,16 @@ on:
         type: string
         default: "style: auto-fix formatting"
 
-permissions:
-  contents: write
+permissions: {}
 
 jobs:
   autofix:
     name: auto-fix formatting
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      # Pushes the auto-formatted changes back to the branch.
+      contents: write
     steps:
       - name: Checkout autofix scripts
         # The autofix scripts ship with this reusable workflow: fetch them from

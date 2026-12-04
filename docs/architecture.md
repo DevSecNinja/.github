@@ -306,6 +306,20 @@ to rewrite every workspace-relative `uses: ./...` as `uses: $/...`. We pick the
 form per workflow instead: `$/` where a reusable workflow must call a sibling at
 its own commit (`lint-include.yml` calling `lint.yml`), `./` in callers.
 
+**zizmor persona and gate.** zizmor runs with the pedantic persona, which also
+reports workflow-level write permissions (`excessive-permissions`) that the
+regular persona skips. The shared config turns off pedantic's three noise-only
+audits: `undocumented-permissions`, `anonymous-definition` and
+`concurrency-limits`. In SARIF mode zizmor never fails the step. A public
+repository blocks on its alerts only once code scanning merge protection (a
+ruleset rule for the zizmor tool) is set up for its default branch. Without code
+scanning (private repositories on GitHub
+Free), `lint-zizmor-blocking: true` adds a `zizmor gate` job that fails the
+workflow on high-severity, high-confidence findings. That job doesn't continue
+on error, whatever `lint-fail-on-error` says. Waive a finding with an inline
+`# zizmor: ignore[<audit>]` comment that gives the reason; repo-steward lists
+every ignore.
+
 | Input                          | Description                                                            |
 | ------------------------------ | ---------------------------------------------------------------------- |
 | `mise-version`                 | **Required.** mise version to install.                                 |
@@ -328,6 +342,7 @@ its own commit (`lint-include.yml` calling `lint.yml`), `./` in callers.
 | `lint-checkov`                 | IaC security scan (checkov). Default: `true`.                          |
 | `lint-trivy`                   | Filesystem scan (trivy). Default: `true`.                              |
 | `lint-zizmor`                  | Actions security scan (zizmor). Default: `true`.                       |
+| `lint-zizmor-blocking`         | Fail on high zizmor findings (see above). Default: `false`.            |
 | `lint-ruff`                    | Python linting (ruff, see above). Default: `true`. After v4.5.0.       |
 | `lint-biome`                   | JS/TS/JSON/CSS linting (Biome). Default: `true`. After v4.6.0.         |
 | `lint-biome-exclude`           | Bash pattern of paths Biome skips. Default: `""`. After v4.6.0.        |

@@ -194,11 +194,18 @@ expect_status 1 "trivy without SARIF"
 expect_log "trivy fs --scanners misconfig,secret --exit-code 1 ." "trivy without SARIF"
 run zizmor
 expect_status 0 "zizmor with SARIF"
-expect_log "zizmor --config ${scripts}/zizmor.yml --format sarif ." "zizmor with SARIF"
+expect_log "zizmor --persona pedantic --config ${scripts}/zizmor.yml --format sarif ." "zizmor with SARIF"
 [ -f "${RUNNER_TEMP}/zizmor.sarif" ] || fail "zizmor must write ${RUNNER_TEMP}/zizmor.sarif"
 run zizmor UPLOAD_SARIF=false FAKE_EXIT=1
 expect_status 1 "zizmor without SARIF"
-expect_log "${repo}: zizmor --config ${scripts}/zizmor.yml ." "zizmor without SARIF"
+expect_log "${repo}: zizmor --persona pedantic --config ${scripts}/zizmor.yml ." "zizmor without SARIF"
+# The gate (lint-zizmor-blocking) fails on high-severity, high-confidence
+# findings only, and never writes SARIF.
+rm -f "${RUNNER_TEMP}/zizmor.sarif"
+run zizmor ZIZMOR_GATE=true FAKE_EXIT=1
+expect_status 1 "zizmor gate"
+expect_log "${repo}: zizmor --persona pedantic --config ${scripts}/zizmor.yml --min-severity high --min-confidence high ." "zizmor gate"
+[ ! -f "${RUNNER_TEMP}/zizmor.sarif" ] || fail "the zizmor gate must not write SARIF"
 # A repo's own zizmor config replaces the shared one (zizmor loads one config).
 for own in .github/zizmor.yml zizmor.yaml; do
     own_repo="${tmp_dir}/zizmor-own-${own//[\/.]/-}"
@@ -206,7 +213,7 @@ for own in .github/zizmor.yml zizmor.yaml; do
     touch "${own_repo}/${own}"
     run_in "${own_repo}" zizmor UPLOAD_SARIF=false
     expect_status 0 "zizmor with its own ${own}"
-    expect_log "${own_repo}: zizmor ." "zizmor with its own ${own}"
+    expect_log "${own_repo}: zizmor --persona pedantic ." "zizmor with its own ${own}"
 done
 
 # The language linters see the tracked files of their language, minus every

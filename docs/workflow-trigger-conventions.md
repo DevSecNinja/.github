@@ -45,11 +45,17 @@ post-merge-only work to do:
 - **Label / repo config workflows** where the PR run validates and the
   `main` run applies (e.g. `label-sync.yml`).
 
-**Avoid `pull_request_target`** unless absolutely required. It runs the
-target-branch workflow with write tokens against PR-author code, and
-mis-configuration is a well-known supply-chain footgun. If you must use
-it, restrict to specific event types (e.g. `[labeled]`) and never check
-out the PR head with the elevated token.
+**Don't use `pull_request_target`.** It runs the base-branch workflow with a
+token that can write and with the repository's secrets, even for a PR from a
+fork. Checking out or running the PR's code in that workflow hands both to the
+PR author, a well-known supply-chain footgun. GitHub also blocks it on public
+repositories by default.
+zizmor (`dangerous-triggers`) flags every use. Label or greet with
+`pull_request` and a same-repository guard
+(`github.event.pull_request.head.repo.full_name == github.repository`), or with
+`issues` events. A workflow that truly needs it waives the finding inline
+(`# zizmor: ignore[dangerous-triggers]`) with the reason next to it, and never
+checks out the PR head.
 
 **Don't subscribe to events that can't change the result.** Every job
 that starts is billed at least one full minute, and Renovate generates
