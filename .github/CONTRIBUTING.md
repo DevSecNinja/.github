@@ -14,9 +14,9 @@ and report it privately instead.
 
 ## Opening an issue
 
-Open an issue from the repository's **Issues** tab and pick the bug report or
-feature request template. Fill in the sections so the problem can be reproduced
-or the idea understood. For anything bigger than a small fix, please open an
+Open an issue from the repository's **Issues** tab and pick the template that
+fits. Fill in the sections so the problem can be reproduced or the idea
+understood. For anything bigger than a small fix, please open an
 issue before starting on a pull request, so we can agree on the approach first.
 
 ## Opening a pull request
@@ -24,8 +24,10 @@ issue before starting on a pull request, so we can agree on the approach first.
 1. Fork the repository and create a branch from the default branch.
 2. Keep the change focused on one thing. Small pull requests get reviewed
    faster.
-3. Run the repository's linters and tests before pushing. Most repositories use
-   [mise](https://mise.jdx.dev/): `mise exec -- lefthook run pre-commit`.
+3. Run the repository's linters and tests before pushing, as described in its
+   README. Tools are usually managed by [mise](https://mise.jdx.dev/); when the
+   repository has a lefthook config, `mise exec -- lefthook run pre-commit`
+   runs the linters.
 4. Open the pull request, fill in the template and link the issue it resolves,
    for example `Closes #123`.
 
@@ -47,8 +49,9 @@ Commits must be signed. See GitHub's guide on
 ### CI on pull requests from forks
 
 GitHub Actions workflows on a pull request from a fork may wait for a
-maintainer to approve them, for example on your first contribution. If CI
-hasn't started, it isn't a problem with your change; it runs once approved.
+maintainer to approve them, for example on your first contribution. If the
+pull request shows that workflows are awaiting approval, there's nothing wrong
+with your change; they run once a maintainer approves them.
 
 ## License
 
