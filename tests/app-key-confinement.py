@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.9"
-# dependencies = ["pyyaml==6.0.3"]
+# dependencies = ["pyyaml==6.0.4"]
 # ///
 """Keep the Automation App private key confined to the token step.
 

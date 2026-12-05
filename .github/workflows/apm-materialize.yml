@@ -55,7 +55,7 @@ jobs:
       - name: Generate App token
         id: app-token
         # renovate: datasource=github-releases depName=actions/create-github-app-token
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           # Standard AUTOMATION_APP_* names; the RELEASE_PLEASE_APP_* names are
           # the same App and only kept until they are removed from this repo.
@@ -81,7 +81,7 @@ jobs:
         if: steps.precheck.outputs.skip != 'true'
         env:
           # renovate: datasource=pypi depName=apm-cli
-          apm_cli_version: "0.35.0"
+          apm_cli_version: "0.37.0"
         run: bash scripts/apm-materialize/install-apm.sh
 
       - name: Materialize primitives (apm install)
@@ -99,7 +99,7 @@ jobs:
       - name: Open materialize PR
         if: steps.precheck.outputs.skip != 'true'
         # renovate: datasource=github-tags depName=DevSecNinja/.github
-        uses: DevSecNinja/.github/actions/open-pr@5cee546e22e862a82f74e8dda800d439b9af537c # v4.1.0
+        uses: DevSecNinja/.github/actions/open-pr@5452dbd33d61b4fc58b1780f57e0b60ff131be75 # v4.10.0
         with:
           branch: chore/apm-materialize
           base: main

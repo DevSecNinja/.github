@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.9"
-# dependencies = ["pyyaml==6.0.3"]
+# dependencies = ["pyyaml==6.0.4"]
 # ///
 """The pr-cooldown clock starts when a PR began proposing its current change.
 

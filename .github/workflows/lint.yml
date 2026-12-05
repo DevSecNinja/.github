@@ -442,7 +442,7 @@ jobs:
 
       - name: Upload gitleaks history to code scanning
         if: ${{ !cancelled() && inputs.upload-sarif && steps.gitleaks.outputs.sarif == 'true' }}
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
         with:
           sarif_file: ${{ runner.temp }}/gitleaks-history.sarif
           category: gitleaks/history
@@ -492,7 +492,7 @@ jobs:
 
       - name: Setup Go
         if: ${{ steps.go-version-file.outputs.exists == 'true' }}
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: ${{ inputs.go-version-file }}
 
@@ -640,7 +640,7 @@ jobs:
         run: bash "${RUNNER_TEMP}/devsecninja-lint/scripts/lint/checkov-sarif-filter.sh"
 
       - name: Upload SARIF report
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
         if: ${{ always() && inputs.upload-sarif }}
         with:
           sarif_file: ${{ runner.temp }}/results_sarif.sarif
@@ -694,7 +694,7 @@ jobs:
         run: bash "${RUNNER_TEMP}/devsecninja-lint/scripts/lint/trivy.sh"
 
       - name: Upload SARIF report
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
         if: ${{ inputs.upload-sarif }}
         with:
           sarif_file: ${{ runner.temp }}/trivy.sarif
@@ -747,7 +747,7 @@ jobs:
         run: bash "${RUNNER_TEMP}/devsecninja-lint/scripts/lint/zizmor.sh"
 
       - name: Upload SARIF report
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
         if: ${{ always() && inputs.upload-sarif }}
         with:
           sarif_file: ${{ runner.temp }}/zizmor.sarif
@@ -809,7 +809,7 @@ jobs:
 
       - name: Upload SARIF report
         if: ${{ !cancelled() && steps.ruff.outputs.sarif == 'true' }}
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
         with:
           sarif_file: ${{ runner.temp }}/ruff.sarif
           category: ruff
@@ -873,7 +873,7 @@ jobs:
 
       - name: Upload SARIF report
         if: ${{ !cancelled() && steps.biome.outputs.sarif == 'true' }}
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
         with:
           sarif_file: ${{ runner.temp }}/biome.sarif
           category: biome
@@ -928,7 +928,7 @@ jobs:
 
       - name: Upload SARIF report
         if: ${{ !cancelled() && steps.psscriptanalyzer.outputs.sarif == 'true' }}
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
         with:
           sarif_file: ${{ runner.temp }}/psscriptanalyzer.sarif
           category: psscriptanalyzer
@@ -1260,7 +1260,7 @@ jobs:
         if: ${{ !cancelled() && inputs.upload-sarif && steps.gitleaks.outputs.sarif == 'true' }}
         # Let the remaining linters run; the last step reports the failure.
         continue-on-error: true
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
         with:
           sarif_file: ${{ runner.temp }}/gitleaks-history.sarif
           category: gitleaks/history
@@ -1283,7 +1283,7 @@ jobs:
         id: setup-go
         if: ${{ steps.go-version-file.outputs.exists == 'true' && inputs.golangci-lint-version != '' }}
         continue-on-error: true
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: ${{ inputs.go-version-file }}
 
@@ -1330,7 +1330,7 @@ jobs:
         id: checkov-sarif
         if: ${{ inputs.lint-checkov && inputs.upload-sarif }}
         continue-on-error: true
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
         with:
           sarif_file: ${{ runner.temp }}/results_sarif.sarif
           category: checkov
@@ -1348,7 +1348,7 @@ jobs:
         id: trivy-sarif
         if: ${{ inputs.lint-trivy && inputs.upload-sarif }}
         continue-on-error: true
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
         with:
           sarif_file: ${{ runner.temp }}/trivy.sarif
           category: trivy
@@ -1365,7 +1365,7 @@ jobs:
         id: zizmor-sarif
         if: ${{ inputs.lint-zizmor && inputs.upload-sarif }}
         continue-on-error: true
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
         with:
           sarif_file: ${{ runner.temp }}/zizmor.sarif
           category: zizmor
@@ -1382,7 +1382,7 @@ jobs:
         id: ruff-sarif
         if: ${{ !cancelled() && steps.ruff.outputs.sarif == 'true' }}
         continue-on-error: true
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
         with:
           sarif_file: ${{ runner.temp }}/ruff.sarif
           category: ruff
@@ -1400,7 +1400,7 @@ jobs:
         id: biome-sarif
         if: ${{ !cancelled() && steps.biome.outputs.sarif == 'true' }}
         continue-on-error: true
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
         with:
           sarif_file: ${{ runner.temp }}/biome.sarif
           category: biome
@@ -1418,7 +1418,7 @@ jobs:
         id: psscriptanalyzer-sarif
         if: ${{ !cancelled() && steps.psscriptanalyzer.outputs.sarif == 'true' }}
         continue-on-error: true
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
         with:
           sarif_file: ${{ runner.temp }}/psscriptanalyzer.sarif
           category: psscriptanalyzer
