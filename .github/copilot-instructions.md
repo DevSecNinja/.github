@@ -25,7 +25,8 @@ Standing preferences of the repository owner for every agent and sub-session.
   triggers a 1Password approval prompt. Tests use a stub `op` only. If a task
   truly needs the real `op` (for example a SOPS edit or decrypt), escalate with
   the exact command, its purpose and what it reads, then wait for explicit
-  approval, or hand the owner a copy-paste command. Never print or pass secret
+  approval, or hand the owner a copy-paste command that names the item and field
+  in words instead of an `op://` reference. Never print or pass secret
   values, decrypted content, age keys or `op://` references through chat.
   Commit signing through the 1Password SSH agent is separate and unaffected:
   commits stay signed, and you halt when signing is unavailable.
@@ -37,7 +38,8 @@ Standing preferences of the repository owner for every agent and sub-session.
 - **Package feeds**: On Microsoft-managed machines `pypi.org` and `nuget.org` are
   blocked. Locally use `packagefeedproxy.microsoft.io/pypi/simple` (PyPI) and
   `packagefeedproxy.microsoft.io/nuget/v3/index.json` (NuGet). Never commit
-  those URLs unless the repository is a `jeanpaulv_microsoft` EMU repository.
+  those URLs to a repository's configuration unless it is a
+  `jeanpaulv_microsoft` EMU repository; this documentation is exempt.
 - **Shell snippets for the owner**: Give zsh-safe one-liners without placeholders
   or comments, and never include secret values.
 - **Skills**: Reusable skills belong in `DevSecNinja/ai-toolkit` (`.apm/skills`),
@@ -48,6 +50,10 @@ Standing preferences of the repository owner for every agent and sub-session.
   family than the one that wrote the change (Claude/Opus-written: review with
   GPT; GPT-written: review with Claude Opus) and address its findings before
   handing off. In both cases the owner merges; agents never merge.
+- **PR readiness**: A PR is ready only after the Copilot review (public
+  repositories) has completed on the current head and all Copilot and bot
+  findings are fixed or answered and their threads resolved. Small doc or test
+  fixes don't need a re-review; major fixes or code changes do.
 - **Stacked PRs**: Stack only when the upper PR's code builds on the lower PR's
   code. A pure merge-order dependency is a separate PR that notes "merge after #n".
 - **Opsec**: Keep public issues, PRs and reports generic about security
