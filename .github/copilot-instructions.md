@@ -49,7 +49,6 @@ Standing preferences of the repository owner for every agent and sub-session.
   merges; agents never merge.
 - **Stacked PRs**: Stack only when the upper PR's code builds on the lower PR's
   code. A pure merge-order dependency is a separate PR that notes "merge after #n".
-- **Settings**: Don't edit the owner's live VS Code `settings.json`.
 - **Opsec**: Keep public issues, PRs and reports generic about security
   weaknesses: no vulnerability details, recipients or secret identifiers. Discuss
   details in a private repository such as `DevSecNinja/repo-steward`.
