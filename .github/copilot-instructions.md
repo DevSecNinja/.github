@@ -44,9 +44,10 @@ Standing preferences of the repository owner for every agent and sub-session.
   not in application repositories.
 - **PR reviews**: On public repositories, request a GitHub Copilot review. On
   private repositories don't, because it consumes Actions minutes; run a local
-  rubber-duck review in a fresh session with an advanced model (for example
-  Opus) and address its findings before handing off. In both cases the owner
-  merges; agents never merge.
+  rubber-duck review in a fresh session with an advanced model from a different
+  family than the one that wrote the change (Claude/Opus-written: review with
+  GPT; GPT-written: review with Claude Opus) and address its findings before
+  handing off. In both cases the owner merges; agents never merge.
 - **Stacked PRs**: Stack only when the upper PR's code builds on the lower PR's
   code. A pure merge-order dependency is a separate PR that notes "merge after #n".
 - **Opsec**: Keep public issues, PRs and reports generic about security
