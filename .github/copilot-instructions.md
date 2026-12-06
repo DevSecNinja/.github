@@ -42,7 +42,10 @@ Standing preferences of the repository owner for every agent and sub-session.
   or comments, and never include secret values.
 - **Skills**: Reusable skills belong in `DevSecNinja/ai-toolkit` (`.apm/skills`),
   not in application repositories.
-- **Pull requests**: Request a GitHub Copilot review on every PR. The owner
+- **PR reviews**: On public repositories, request a GitHub Copilot review. On
+  private repositories don't, because it consumes Actions minutes; run a local
+  rubber-duck review in a fresh session with an advanced model (for example
+  Opus) and address its findings before handing off. In both cases the owner
   merges; agents never merge.
 - **Stacked PRs**: Stack only when the upper PR's code builds on the lower PR's
   code. A pure merge-order dependency is a separate PR that notes "merge after #n".
