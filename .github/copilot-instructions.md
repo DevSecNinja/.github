@@ -52,9 +52,10 @@ Standing preferences of the repository owner for every agent and sub-session.
   GPT; GPT-written: review with Claude Opus) and address its findings before
   handing off. In both cases the owner merges; agents never merge.
 - **PR readiness**: A PR is ready only after the Copilot review (public
-  repositories) has completed on the current head and all Copilot and bot
-  findings are fixed or answered and their threads resolved. Small doc or test
-  fixes don't need a re-review; major fixes or code changes do.
+  repositories) has completed and covers all major changes on the current head,
+  and all Copilot and bot findings are fixed or answered and their threads
+  resolved. Small doc or test fixes after a review don't need a re-review; major
+  fixes or code changes do.
 - **Stacked PRs**: Stack only when the upper PR's code builds on the lower PR's
   code. A pure merge-order dependency is a separate PR that notes "merge after #n".
 - **Opsec**: Keep public issues, PRs and reports generic about security
