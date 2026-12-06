@@ -21,15 +21,16 @@
 Standing preferences of the repository owner for every agent and sub-session.
 
 - **1Password CLI**: Never run the real `op` CLI (`op run`, `op read`, `op item`,
-  `op signin`, `op whoami`, …), a script or test that invokes it, or anything that
-  triggers a 1Password approval prompt. Tests use a stub `op` only. If a task
+  `op signin`, `op whoami`, …), access 1Password secrets through it, or run a
+  script or test that invokes it. Tests use a stub `op` only. If a task
   truly needs the real `op` (for example a SOPS edit or decrypt), escalate with
   the exact command, its purpose and what it reads, then wait for explicit
   approval, or hand the owner a copy-paste command that names the item and field
   in words instead of an `op://` reference. Never print or pass secret
   values, decrypted content, age keys or `op://` references through chat.
-  Commit signing through the 1Password SSH agent is separate and unaffected:
-  commits stay signed, and you halt when signing is unavailable.
+  Commit signing through the 1Password SSH agent is separate and allowed,
+  including its approval prompt, which the owner approves: commits stay signed,
+  and you halt when signing is unavailable.
 - **Windows/PowerShell changes**: Run them on the owner's real machine before
   opening a PR; CI alone is not enough.
 - **AI models**: Pin models explicitly and never follow CLI defaults. A model
