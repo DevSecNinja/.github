@@ -129,7 +129,7 @@ def location(
 
 
 def parse(path: str, workspace: Path, suites: list[Suite], failures: list[Failure]) -> None:
-    root = ET.parse(path).getroot()  # XML written by the caller's own tests
+    root = ET.parse(path).getroot()  # noqa: S314 (XML written by the caller's own tests)
     # Runners started in a subdirectory (cd backend && pytest) report paths
     # relative to it, and usually write the report there too.
     report_dir = Path(path).resolve().parent
@@ -192,7 +192,7 @@ def parse_coverage(path: str, coverage: Coverage) -> None:
     with open(path, encoding="utf-8-sig") as handle:
         head = handle.read(512).lstrip()
     if head.startswith("<"):
-        root = ET.parse(path).getroot()  # XML written by the caller's own tests
+        root = ET.parse(path).getroot()  # noqa: S314 (XML written by the caller's own tests)
         if root.tag != "coverage":
             raise ValueError(f"not a Cobertura report (root element <{root.tag}>)")
         if root.get("lines-valid") is not None and root.get("lines-covered") is not None:
