@@ -70,8 +70,9 @@ def ai_tool(identity):
 
 
 def git(repo_dir, *args):
-    return subprocess.run(
-        ["git", "-C", str(repo_dir), *args],
+    # An argument list, no shell; git comes from the runner's PATH.
+    return subprocess.run(  # noqa: S603
+        ["git", "-C", str(repo_dir), *args],  # noqa: S607
         check=True,
         capture_output=True,
         text=True,

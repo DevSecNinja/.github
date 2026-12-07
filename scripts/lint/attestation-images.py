@@ -77,7 +77,7 @@ def images(path: str) -> list[str]:
         data = json.loads(strip_jsonc(text))
         value = data.get("image") if isinstance(data, dict) else None
         return [value] if isinstance(value, str) else []
-    data = yaml.load(text, Loader=ComposeLoader)  # a SafeLoader subclass
+    data = yaml.load(text, Loader=ComposeLoader)  # noqa: S506 (ComposeLoader is a SafeLoader subclass)
     services = data.get("services") if isinstance(data, dict) else None
     if not isinstance(services, dict):
         return []
