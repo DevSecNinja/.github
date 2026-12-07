@@ -2,6 +2,31 @@
 
 All notable changes to this project will be documented in this file.
 
+## [6.0.0](https://github.com/DevSecNinja/.github/compare/v5.3.0...v6.0.0) (2026-12-07)
+
+
+### ⚠ BREAKING CHANGES
+
+* **lint:** block on gitleaks failures whatever lint-fail-on-error says ([#702](https://github.com/DevSecNinja/.github/issues/702))
+
+### 🚀 Features
+
+* **config-sync:** add ruff's flake8-bandit security rules to the ruff template ([#706](https://github.com/DevSecNinja/.github/issues/706)) ([31c718f](https://github.com/DevSecNinja/.github/commit/31c718fdadfedd3a4bdcd103b094e1ca209f609e))
+* **lint:** add exclude inputs for yamlfmt, yamllint and dprint ([#715](https://github.com/DevSecNinja/.github/issues/715)) ([9185057](https://github.com/DevSecNinja/.github/commit/9185057d25ed46d26bf3e45046d2793f1113ba1a))
+* **lint:** add gitleaks-history-blocking to fail on private history findings ([#704](https://github.com/DevSecNinja/.github/issues/704)) ([ae3b950](https://github.com/DevSecNinja/.github/commit/ae3b9507e81f6847662794c4f5394bdeb6bdc4b0))
+* **lint:** block on gitleaks failures whatever lint-fail-on-error says ([#702](https://github.com/DevSecNinja/.github/issues/702)) ([83b805e](https://github.com/DevSecNinja/.github/commit/83b805ee4b4d9c3e3b85a49bd200f53e9e65218e))
+* **lint:** run zizmor pedantic and add an opt-in zizmor gate ([#681](https://github.com/DevSecNinja/.github/issues/681)) ([cffb9b4](https://github.com/DevSecNinja/.github/commit/cffb9b4ffcc6ba42572dea62420537253dd7abbf))
+* **renovate:** skip the release-age soak for DevSecNinja/.github releases ([#710](https://github.com/DevSecNinja/.github/issues/710)) ([1f2ec8c](https://github.com/DevSecNinja/.github/commit/1f2ec8ce4568e150c5376833ac7316b4e030f149))
+
+
+### 🐛 Bug Fixes
+
+* **gitleaks:** drop the unexplained global allowlist from the synced config ([#699](https://github.com/DevSecNinja/.github/issues/699)) ([6b1462f](https://github.com/DevSecNinja/.github/commit/6b1462f2978e9a06560cd3c9089342bbeaf5023f))
+* **lint:** fail checkov and trivy when they write no SARIF ([#694](https://github.com/DevSecNinja/.github/issues/694)) ([add6407](https://github.com/DevSecNinja/.github/commit/add64075ffce8fc85053aeb2d42d1b3077643616))
+* **lint:** fail gitleaks when its config detects nothing ([#693](https://github.com/DevSecNinja/.github/issues/693)) ([1362284](https://github.com/DevSecNinja/.github/commit/13622845798a00e14fe359bb66845e1aff21902d))
+* **lint:** read the shared .shellcheckrc with --rcfile ([#692](https://github.com/DevSecNinja/.github/issues/692)) ([72170e4](https://github.com/DevSecNinja/.github/commit/72170e4c7cdfce9b95d2ec3de95623eb6e6a0250))
+* **templates:** drop the workflow-level write grant from config-sync ([#700](https://github.com/DevSecNinja/.github/issues/700)) ([8bd2e95](https://github.com/DevSecNinja/.github/commit/8bd2e95dd798e0846c75a3295ec8a278860c16ef))
+
 ## [5.3.0](https://github.com/DevSecNinja/.github/compare/v5.2.1...v5.3.0) (2026-12-04)
 
 
