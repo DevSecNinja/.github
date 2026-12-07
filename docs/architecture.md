@@ -337,8 +337,11 @@ every ignore.
 | `upload-gitleaks-history`      | Upload the gitleaks history (see above). Default: on. After v5.2.1.    |
 | `gitleaks-history-blocking`    | Fail on private history findings (see above). Default: off. v5.3.0+.   |
 | `lint-dprint`                  | Markdown formatting (dprint). Default: `true`.                         |
+| `lint-dprint-exclude`          | More dprint excludes, one glob per line. Default: `""`. v5.4.0+.        |
 | `lint-yamlfmt`                 | YAML formatting (yamlfmt). Default: `true`.                            |
+| `lint-yamlfmt-exclude`         | Path globs yamlfmt skips, one per line. Default: `""`. v5.4.0+.         |
 | `lint-yamllint`                | YAML linting (yamllint). Default: `true`.                              |
+| `lint-yamllint-exclude`        | Path globs yamllint skips, one per line. Default: `""`. v5.4.0+.        |
 | `lint-actionlint`              | GitHub Actions linting. Default: `true`.                               |
 | `lint-gitleaks`                | Secret scanning (gitleaks). Default: `true`.                           |
 | `lint-go`                      | Go linting (golangci-lint). Default: `true`.                           |

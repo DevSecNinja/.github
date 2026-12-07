@@ -39,16 +39,32 @@ on:
         required: false
         type: boolean
         default: true
+      lint-dprint-exclude:
+        description: "dprint glob patterns, one per line, for paths to exclude from dprint (passed to dprint check --excludes,
+          on top of the config's excludes)"
+        required: false
+        type: string
+        default: ""
       lint-yamlfmt:
         description: "Run yamlfmt (YAML formatting)"
         required: false
         type: boolean
         default: true
+      lint-yamlfmt-exclude:
+        description: "Glob patterns, one per line, for paths to exclude from yamlfmt (each passed to find -not -path)"
+        required: false
+        type: string
+        default: ""
       lint-yamllint:
         description: "Run yamllint (YAML linting)"
         required: false
         type: boolean
         default: true
+      lint-yamllint-exclude:
+        description: "Glob patterns, one per line, for paths to exclude from yamllint (each passed to find -not -path)"
+        required: false
+        type: string
+        default: ""
       lint-actionlint:
         description: "Run actionlint (GitHub Actions linting)"
         required: false
@@ -271,6 +287,7 @@ jobs:
       - name: Check formatting with dprint
         env:
           CONFIG_DIR: ${{ inputs.lint-config-dir }}
+          EXCLUDE_PATTERN: ${{ inputs.lint-dprint-exclude }}
         run: bash "${RUNNER_TEMP}/devsecninja-lint/scripts/lint/dprint.sh"
 
   yamlfmt:
@@ -314,6 +331,7 @@ jobs:
       - name: Check YAML formatting
         env:
           CONFIG_DIR: ${{ inputs.lint-config-dir }}
+          EXCLUDE_PATTERN: ${{ inputs.lint-yamlfmt-exclude }}
         run: bash "${RUNNER_TEMP}/devsecninja-lint/scripts/lint/yamlfmt.sh"
 
   yamllint:
@@ -357,6 +375,7 @@ jobs:
       - name: Run yamllint
         env:
           CONFIG_DIR: ${{ inputs.lint-config-dir }}
+          EXCLUDE_PATTERN: ${{ inputs.lint-yamllint-exclude }}
         run: bash "${RUNNER_TEMP}/devsecninja-lint/scripts/lint/yamllint.sh"
 
   actionlint:
@@ -1260,6 +1279,7 @@ jobs:
         continue-on-error: true
         env:
           CONFIG_DIR: ${{ inputs.lint-config-dir }}
+          EXCLUDE_PATTERN: ${{ inputs.lint-dprint-exclude }}
         run: bash "${RUNNER_TEMP}/devsecninja-lint/scripts/lint/dprint.sh"
 
       - name: Check YAML formatting
@@ -1268,6 +1288,7 @@ jobs:
         continue-on-error: true
         env:
           CONFIG_DIR: ${{ inputs.lint-config-dir }}
+          EXCLUDE_PATTERN: ${{ inputs.lint-yamlfmt-exclude }}
         run: bash "${RUNNER_TEMP}/devsecninja-lint/scripts/lint/yamlfmt.sh"
 
       - name: Run yamllint
@@ -1276,6 +1297,7 @@ jobs:
         continue-on-error: true
         env:
           CONFIG_DIR: ${{ inputs.lint-config-dir }}
+          EXCLUDE_PATTERN: ${{ inputs.lint-yamllint-exclude }}
         run: bash "${RUNNER_TEMP}/devsecninja-lint/scripts/lint/yamllint.sh"
 
       - name: Run actionlint
