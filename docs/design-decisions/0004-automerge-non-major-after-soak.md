@@ -47,6 +47,11 @@ This is expressed as a single rule in
   exactly: non-major → `merge: auto`, major → `merge: manual`.
 - Security (`vulnerabilityAlerts`) updates keep their own `minimumReleaseAge: 0`
   override in `base.json5` so fixes are not delayed by the soak.
+- Releases of `DevSecNinja/.github` itself (reusable workflows, composite
+  actions) skip the soak (`minimumReleaseAge: 0` in
+  [`.renovate/packageRules.json5`](../../.renovate/packageRules.json5)). They
+  are our own, reviewed and tested code, so the soak only delays fleet-wide
+  fixes. Their majors still need manual review like any other major.
 
 Accepted trade-off: if a non-major update breaks something, that is tolerated.
 The remediation is to add or strengthen a test so the same class of breakage is
