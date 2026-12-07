@@ -358,6 +358,21 @@ printf '[extend]\nuseDefault = true\n\n[allowlist]\nregexes = ["ghp_"]\n' >"${CO
 BASE_SHA="$(git -C "${tmp_dir}/pr" rev-parse HEAD~1)" HEAD_SHA="$(git -C "${tmp_dir}/pr" rev-parse HEAD)" scan pr
 [ "${status}" -eq 0 ] || fail "built-in rules with GitHub tokens allowlisted must only warn (got ${status}): ${out}"
 grep -Fq "${canary_warning}" <<<"${out}" || fail "built-in rules with GitHub tokens allowlisted must warn; got: ${out}"
+# Spaced and quoted TOML headers still count as rules or an extend: warn.
+for header in '[[ rules ]]' '[["rules"]]'; do
+    printf '%s\nid = "fake-key-file"\ndescription = "Fake key file"\npath = '\''notes\\.txt$'\''\n' "${header}" >"${CONFIG_DIR}/.gitleaks.toml"
+    BASE_SHA="$(git -C "${tmp_dir}/pr" rev-parse HEAD~1)" HEAD_SHA="$(git -C "${tmp_dir}/pr" rev-parse HEAD)" scan pr
+    grep -Fq "${canary_warning}" <<<"${out}" || fail "a '${header}' config must only warn; got: ${out}"
+    grep -Fq 'gitleaks fake-key-file' <<<"${out}" || fail "a '${header}' config must still scan; got: ${out}"
+done
+printf '[ extend ]\npath = "%s/rules.toml"\n' "${CONFIG_DIR}" >"${CONFIG_DIR}/.gitleaks.toml"
+BASE_SHA="$(git -C "${tmp_dir}/pr" rev-parse HEAD~1)" HEAD_SHA="$(git -C "${tmp_dir}/pr" rev-parse HEAD)" scan pr
+grep -Fq "${canary_warning}" <<<"${out}" || fail "a '[ extend ]' config must only warn; got: ${out}"
+# An empty config file replaces the built-in rules with none: it fails.
+: >"${CONFIG_DIR}/.gitleaks.toml"
+BASE_SHA="$(git -C "${tmp_dir}/pr" rev-parse HEAD~1)" HEAD_SHA="$(git -C "${tmp_dir}/pr" rev-parse HEAD)" scan pr
+[ "${status}" -eq 1 ] || fail "an empty config must fail the scan (got ${status}): ${out}"
+[ "${out}" = "${canary_error}" ] || fail "an empty config must explain the fix only; got: ${out}"
 CONFIG_DIR=""
 # A clean history passes without any output.
 make_repo clean clean

@@ -36,16 +36,24 @@ mise exec -- gitleaks dir "${canary_dir}/src" --no-banner --redact --exit-code 4
     --report-path "${canary_dir}/report.json" "${config_args[@]}" >/dev/null 2>&1 || canary_status=$?
 rm -rf "${canary_dir}"
 if [ "${canary_status}" -eq 0 ]; then
+    # Without a selected config gitleaks uses its built-in rules. A selected
+    # one, even an empty file, replaces them.
+    config_selected=false
     config_text=""
     if [ -n "${config_file}" ]; then
+        config_selected=true
         config_text="$(cat "${config_file}")"
     elif [ -n "${GITLEAKS_CONFIG_TOML:-}" ]; then
+        config_selected=true
         config_text="${GITLEAKS_CONFIG_TOML}"
     fi
-    # Only a config with neither rules nor an [extend] (of the built-in rules
-    # or another file) provably has no rules. Others may still detect other
+    # Only a selected config with neither rules nor an extend (of the built-in
+    # rules or another file) provably has no rules. Any `rules` or `extend`
+    # table header ([extend], [ extend ], [["rules"]], [extend.x]) or key
+    # (extend.useDefault, rules = [...]) counts. Others may still detect other
     # secrets, for example with GitHub tokens allowlisted: warn.
-    if [ -n "${config_text}" ] && ! grep -Eq '^[[:space:]]*(\[extend\]|extend[.[:space:]=]|\[\[rules\]\])' <<<"${config_text}"; then
+    rules_or_extend='^[[:space:]]*(\[\[?[[:space:]]*["'\'']?(rules|extend)["'\'']?[[:space:]]*[].]|["'\'']?(rules|extend)["'\'']?[[:space:]]*[.=])'
+    if [ "${config_selected}" = true ] && ! grep -Eq "${rules_or_extend}" <<<"${config_text}"; then
         echo "::error::The gitleaks config detects nothing: it has no rules of its own and doesn't extend gitleaks' built-in rules. Add '[extend] useDefault = true' to it."
         exit 1
     fi
