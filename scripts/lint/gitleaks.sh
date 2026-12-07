@@ -36,12 +36,20 @@ mise exec -- gitleaks dir "${canary_dir}/src" --no-banner --redact --exit-code 4
     --report-path "${canary_dir}/report.json" "${config_args[@]}" >/dev/null 2>&1 || canary_status=$?
 rm -rf "${canary_dir}"
 if [ "${canary_status}" -eq 0 ]; then
-    if [ -n "${config_file}" ] && grep -Eq '^[[:space:]]*\[\[rules\]\]' "${config_file}"; then
-        echo "::warning::The gitleaks config doesn't detect a GitHub token: it has its own rules but not gitleaks' built-in ones. Add '[extend] useDefault = true' unless that is intended."
-    else
+    config_text=""
+    if [ -n "${config_file}" ]; then
+        config_text="$(cat "${config_file}")"
+    elif [ -n "${GITLEAKS_CONFIG_TOML:-}" ]; then
+        config_text="${GITLEAKS_CONFIG_TOML}"
+    fi
+    # Only a config with neither rules nor an [extend] (of the built-in rules
+    # or another file) provably has no rules. Others may still detect other
+    # secrets, for example with GitHub tokens allowlisted: warn.
+    if [ -n "${config_text}" ] && ! grep -Eq '^[[:space:]]*(\[extend\]|extend[.[:space:]=]|\[\[rules\]\])' <<<"${config_text}"; then
         echo "::error::The gitleaks config detects nothing: it has no rules of its own and doesn't extend gitleaks' built-in rules. Add '[extend] useDefault = true' to it."
         exit 1
     fi
+    echo "::warning::The gitleaks config doesn't detect a fake GitHub token. Check that it extends gitleaks' built-in rules ('[extend] useDefault = true') and doesn't allowlist GitHub tokens."
 fi
 # Any other exit (a broken config) fails the scan below, which explains it.
 # --redact keeps the secret out of every report.

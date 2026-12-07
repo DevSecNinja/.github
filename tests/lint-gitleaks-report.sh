@@ -309,7 +309,8 @@ annotation="::error file=notes.txt,title=gitleaks fake-key-file::fake-key-file i
 grep -Fqx -- "${annotation}" <<<"${out}" || fail "expected file-level annotation '${annotation}'; got: ${out}"
 grep -Eq "^\| fake-key-file \| notes\.txt \| ${commit} \| " <<<"${summary}" ||
     fail "a path-only finding must list the file without a line; got: ${summary}"
-grep -Fq "::warning::The gitleaks config doesn't detect a GitHub token" <<<"${out}" ||
+canary_warning="::warning::The gitleaks config doesn't detect a fake GitHub token."
+grep -Fq "${canary_warning}" <<<"${out}" ||
     fail "a config with only its own rules must warn that it drops the built-in rules; got: ${out}"
 CONFIG_DIR=""
 
@@ -333,7 +334,31 @@ scan root-config
 [ "${status}" -eq 1 ] || fail "an allowlist-only root config must fail the scan (got ${status}): ${out}"
 [ "${out}" = "${canary_error}" ] || fail "an allowlist-only root config must explain the fix only; got: ${out}"
 [ ! -e "${tmp_dir}/root-config-runner-temp/gitleaks-canary" ] || fail "the canary must be cleaned up"
-
+# An inline allowlist-only config (GITLEAKS_CONFIG_TOML) detects nothing too.
+make_repo inline-config
+GITLEAKS_CONFIG_TOML="${allowlist_only}" scan inline-config
+[ "${status}" -eq 1 ] || fail "an inline allowlist-only config must fail the scan (got ${status}): ${out}"
+[ "${out}" = "${canary_error}" ] || fail "an inline allowlist-only config must explain the fix only; got: ${out}"
+# A config that may still have rules only warns, and the scan runs: one that
+# extends another rules file, and the built-in rules with GitHub tokens
+# allowlisted.
+CONFIG_DIR="${tmp_dir}/extend-path-config"
+mkdir -p "${CONFIG_DIR}"
+cat >"${CONFIG_DIR}/rules.toml" <<'EOF'
+[[rules]]
+id = "fake-key-file"
+description = "Fake key file"
+path = '''notes\.txt$'''
+EOF
+printf '[extend]\npath = "%s/rules.toml"\n' "${CONFIG_DIR}" >"${CONFIG_DIR}/.gitleaks.toml"
+BASE_SHA="$(git -C "${tmp_dir}/pr" rev-parse HEAD~1)" HEAD_SHA="$(git -C "${tmp_dir}/pr" rev-parse HEAD)" scan pr
+grep -Fq "${canary_warning}" <<<"${out}" || fail "a config extending a rules file must only warn; got: ${out}"
+grep -Fq 'gitleaks fake-key-file' <<<"${out}" || fail "a config extending a rules file must still scan; got: ${out}"
+printf '[extend]\nuseDefault = true\n\n[allowlist]\nregexes = ["ghp_"]\n' >"${CONFIG_DIR}/.gitleaks.toml"
+BASE_SHA="$(git -C "${tmp_dir}/pr" rev-parse HEAD~1)" HEAD_SHA="$(git -C "${tmp_dir}/pr" rev-parse HEAD)" scan pr
+[ "${status}" -eq 0 ] || fail "built-in rules with GitHub tokens allowlisted must only warn (got ${status}): ${out}"
+grep -Fq "${canary_warning}" <<<"${out}" || fail "built-in rules with GitHub tokens allowlisted must warn; got: ${out}"
+CONFIG_DIR=""
 # A clean history passes without any output.
 make_repo clean clean
 scan clean
