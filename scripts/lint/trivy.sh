@@ -21,7 +21,7 @@ if [ "${UPLOAD_SARIF}" = "true" ]; then
         --scanners misconfig,secret \
         --format sarif \
         --output "${sarif}" . || true
-    if ! jq -e '.runs | type == "array"' "${sarif}" >/dev/null 2>&1; then
+    if ! jq -e '.version == "2.1.0" and (.runs | type == "array")' "${sarif}" >/dev/null 2>&1; then
         echo "::error::trivy wrote no valid SARIF report, so it didn't scan: see its log above."
         exit 1
     fi

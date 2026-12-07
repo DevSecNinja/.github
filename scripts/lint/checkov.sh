@@ -13,7 +13,7 @@ if [ "${UPLOAD_SARIF}" = "true" ]; then
     # checkov writes a report even with nothing to scan: without a valid one
     # it crashed, which must not pass as a clean scan.
     mise exec -- checkov -d . --output sarif --output-file-path "${RUNNER_TEMP}" || true
-    if ! jq -e '.runs | type == "array"' "${sarif}" >/dev/null 2>&1; then
+    if ! jq -e '.version == "2.1.0" and (.runs | type == "array")' "${sarif}" >/dev/null 2>&1; then
         echo "::error::checkov wrote no valid SARIF report, so it didn't scan: see its log above."
         exit 1
     fi

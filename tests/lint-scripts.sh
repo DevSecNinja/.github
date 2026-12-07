@@ -25,7 +25,7 @@ real_pwsh="$(command -v pwsh || true)"
 
 # `mise which <tool>` succeeds for the tools in $FAKE_TOOLS. `mise exec -- <cmd>`
 # records the working directory and command in $MISE_LOG, creates $FAKE_WRITES (empty)
-# and $FAKE_SARIF (an empty SARIF report) when set, and exits $FAKE_EXIT.
+# and $FAKE_SARIF (an empty SARIF report, or $FAKE_SARIF_BODY) when set, and exits $FAKE_EXIT.
 mkdir -p "${tmp_dir}/bin"
 cat >"${tmp_dir}/bin/mise" <<'EOF'
 #!/usr/bin/env bash
@@ -36,7 +36,9 @@ exec)
     printf '%s: %s\n' "${PWD}" "$*" >>"${MISE_LOG}"
     [ -z "${FAKE_STDOUT:-}" ] || echo "${FAKE_STDOUT}"
     [ -z "${FAKE_WRITES:-}" ] || touch "${FAKE_WRITES}"
-    [ -z "${FAKE_SARIF:-}" ] || echo '{"runs": []}' >"${FAKE_SARIF}"
+    sarif_body='{"version": "2.1.0", "runs": []}'
+    [ -z "${FAKE_SARIF_BODY:-}" ] || sarif_body="${FAKE_SARIF_BODY}"
+    [ -z "${FAKE_SARIF:-}" ] || echo "${sarif_body}" >"${FAKE_SARIF}"
     exit "${FAKE_EXIT:-0}"
     ;;
 *) exit 2 ;;
@@ -191,6 +193,8 @@ expect_status 1 "checkov writing no SARIF"
 expect_out "::error::checkov wrote no valid SARIF report, so it didn't scan" "checkov writing no SARIF"
 run checkov FAKE_EXIT=1 FAKE_WRITES="${RUNNER_TEMP}/results_sarif.sarif"
 expect_status 1 "checkov writing an empty SARIF file"
+run checkov FAKE_EXIT=1 FAKE_SARIF="${RUNNER_TEMP}/results_sarif.sarif" FAKE_SARIF_BODY='{"runs": []}'
+expect_status 1 "checkov writing SARIF without a version"
 run checkov UPLOAD_SARIF=false FAKE_EXIT=1
 expect_status 1 "checkov without SARIF"
 expect_log "checkov -d . --compact --quiet" "checkov without SARIF"
