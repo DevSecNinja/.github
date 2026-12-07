@@ -14,4 +14,4 @@ extend-select = ["S"]
 [lint.per-file-ignores]
 # Tests assert, run commands, parse the XML and SVG they generate and use fake
 # credentials.
-"tests/**" = ["S101", "S105", "S314", "S603", "S607"]
+"**/tests/**" = ["S101", "S105", "S314", "S603", "S607"]
