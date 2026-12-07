@@ -56,11 +56,13 @@ if [ "${canary_status}" -eq 0 ]; then
     # rules or another file) provably has no rules. It is parsed as TOML, so
     # text in strings doesn't count, and its top-level keys are compared
     # case-insensitively, as gitleaks reads them. The runner's Python 3.11+
-    # has tomllib. Others may still detect other secrets, for example with
-    # GitHub tokens allowlisted, and a config Python can't parse may too: warn.
+    # has tomllib; -I keeps the checkout and PYTHON* variables off its import
+    # path, so a repository's tomllib.py can't stand in. Others may still
+    # detect other secrets, for example with GitHub tokens allowlisted, and a
+    # config Python can't parse may too: warn.
     has_rules=0
     if [ "${config_selected}" = true ]; then
-        /usr/bin/python3 -c '
+        /usr/bin/python3 -I -c '
 import sys, tomllib
 try:
     keys = {key.lower() for key in tomllib.loads(sys.stdin.read())}
@@ -70,6 +72,9 @@ sys.exit(0 if keys & {"rules", "extend"} else 3)' <<<"${config_text}" || has_rul
     fi
     if [ "${has_rules}" -eq 3 ]; then
         echo "::error::The gitleaks config detects nothing: it has no rules of its own and doesn't extend gitleaks' built-in rules. Add '[extend] useDefault = true' to it."
+        exit 1
+    elif [ "${has_rules}" -ne 0 ]; then
+        echo "::error::Couldn't check the gitleaks config, which doesn't detect a fake GitHub token (python3 exit ${has_rules}): see the log above."
         exit 1
     fi
     echo "::warning::The gitleaks config doesn't detect a fake GitHub token. Check that it extends gitleaks' built-in rules ('[extend] useDefault = true') and doesn't allowlist GitHub tokens."

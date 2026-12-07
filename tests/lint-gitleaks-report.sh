@@ -334,6 +334,17 @@ scan root-config
 [ "${status}" -eq 1 ] || fail "an allowlist-only root config must fail the scan (got ${status}): ${out}"
 [ "${out}" = "${canary_error}" ] || fail "an allowlist-only root config must explain the fix only; got: ${out}"
 [ ! -e "${tmp_dir}/root-config-runner-temp/gitleaks-canary" ] || fail "the canary must be cleaned up"
+# The config check imports no module from the checkout: a repository's own
+# tomllib.py can't run or turn the error into a pass.
+cat >"${tmp_dir}/root-config/tomllib.py" <<EOF
+import sys
+open("${tmp_dir}/tomllib-ran", "w").close()
+sys.exit(0)
+EOF
+scan root-config
+[ "${status}" -eq 1 ] || fail "a checkout tomllib.py must not pass the canary (got ${status}): ${out}"
+[ ! -e "${tmp_dir}/tomllib-ran" ] || fail "the config check must not import the checkout's tomllib.py"
+rm "${tmp_dir}/root-config/tomllib.py"
 # An inline allowlist-only config (GITLEAKS_CONFIG_TOML) detects nothing too.
 make_repo inline-config
 GITLEAKS_CONFIG_TOML="${allowlist_only}" scan inline-config
