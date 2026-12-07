@@ -5,8 +5,8 @@
 # 1. It extends the gitleaks default rules, so a fake GitHub token is detected.
 #    A config without `[extend] useDefault = true` replaces the defaults and
 #    detects nothing.
-# 2. The global allowlist still suppresses the `\d+/api/verify` pattern, while
-#    the same secret without it is detected.
+# 2. It has no global allowlist: a Slack webhook ending in `<digits>/api/verify`,
+#    which the dropped `\d+/api/verify` entry used to hide, is detected.
 #
 # The fake secrets are generated at test time so no committed fixture trips the
 # repository's own secret scan.
@@ -57,11 +57,9 @@ grep -Fqx github-pat <<<"${findings}" ||
     fail "the synced config must detect a GitHub token; add '[extend] useDefault = true' to ${config}"
 
 webhook="https://hooks.slack.com/services/T${chars:0:10}"
-findings="$(scan allowlisted "url = \"${webhook}/1234/api/verify/${chars:10:24}\"")"
-[ -z "${findings}" ] ||
-    fail "the global allowlist must suppress '\\d+/api/verify'; got: ${findings}"
-findings="$(scan control "url = \"${webhook}/abcd/api/verify/${chars:10:24}\"")"
+findings="$(scan webhook "url = \"${webhook}/1234/api/verify/${chars:10:24}\"")"
 grep -Fqx slack-webhook-url <<<"${findings}" ||
-    fail "a Slack webhook outside the allowlist must be detected; got: ${findings:-nothing}"
-
+    fail "a Slack webhook must be detected, even one matching '\\d+/api/verify'; got: ${findings:-nothing}"
+grep -q '^\[allowlist\]' "${config}" &&
+    fail "${config} must not have a global allowlist; list reviewed false positives in .gitleaksignore"
 echo "gitleaks config: OK"
