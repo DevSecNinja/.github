@@ -13,10 +13,18 @@ if [ -n "${CONFIG_DIR}" ] && [ -f "${CONFIG_DIR}/trivy.yaml" ]; then
 fi
 
 if [ "${UPLOAD_SARIF}" = "true" ]; then
+    sarif="${RUNNER_TEMP}/trivy.sarif"
+    # Findings go to code scanning, so their exit code doesn't fail the step.
+    # trivy writes a report even with nothing to scan: without a valid one it
+    # crashed, which must not pass as a clean scan.
     mise exec -- trivy fs "${trivy_args[@]}" \
         --scanners misconfig,secret \
         --format sarif \
-        --output "${RUNNER_TEMP}/trivy.sarif" . || true
+        --output "${sarif}" . || true
+    if ! jq -e '.version == "2.1.0" and (.runs | type == "array")' "${sarif}" >/dev/null 2>&1; then
+        echo "::error::trivy wrote no valid SARIF report, so it didn't scan: see its log above."
+        exit 1
+    fi
 else
     # No GitHub Advanced Security: gate on exit code with console output.
     mise exec -- trivy fs "${trivy_args[@]}" \
