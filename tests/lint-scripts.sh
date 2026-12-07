@@ -179,9 +179,12 @@ touch "${rc_repo}/mise.toml"
 # shellcheck disable=SC2016 # the fixture's $foo is literal
 printf '#!/usr/bin/env bash\nfoo=1\necho "$foo"\n' >"${rc_repo}/scripts/braces.sh"
 echo "enable=require-variable-braces" >"${tmp_dir}/rc-config/.shellcheckrc"
-run_in "${rc_repo}" shellcheck GITHUB_WORKSPACE="${rc_repo}" REAL_EXEC=1
+# An empty home: a developer's ~/.shellcheckrc (or XDG one) mustn't apply.
+mkdir -p "${tmp_dir}/rc-home/.config"
+rc_env=(HOME="${tmp_dir}/rc-home" XDG_CONFIG_HOME="${tmp_dir}/rc-home/.config" REAL_EXEC=1 GITHUB_WORKSPACE="${rc_repo}")
+run_in "${rc_repo}" shellcheck "${rc_env[@]}"
 expect_status 0 "real shellcheck without a config dir"
-run_in "${rc_repo}" shellcheck GITHUB_WORKSPACE="${rc_repo}" REAL_EXEC=1 CONFIG_DIR="${tmp_dir}/rc-config"
+run_in "${rc_repo}" shellcheck "${rc_env[@]}" CONFIG_DIR="${tmp_dir}/rc-config"
 expect_failure "real shellcheck with the config dir's .shellcheckrc"
 expect_out "SC2250" "real shellcheck with the config dir's .shellcheckrc"
 
