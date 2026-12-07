@@ -338,7 +338,9 @@ every ignore.
 | `lint-gitleaks`                | Secret scanning (gitleaks). Default: `true`.                           |
 | `lint-go`                      | Go linting (golangci-lint). Default: `true`.                           |
 | `lint-shellcheck`              | Shell linting (shellcheck). Default: `true`.                           |
+| `lint-shellcheck-exclude`      | Path glob shellcheck skips (`*` also matches `/`). Default: `""`.      |
 | `lint-shfmt`                   | Shell formatting (shfmt). Default: `true`.                             |
+| `lint-shfmt-exclude`           | Path glob shfmt skips (`*` also matches `/`). Default: `""`.           |
 | `lint-checkov`                 | IaC security scan (checkov). Default: `true`.                          |
 | `lint-trivy`                   | Filesystem scan (trivy). Default: `true`.                              |
 | `lint-zizmor`                  | Actions security scan (zizmor). Default: `true`.                       |
