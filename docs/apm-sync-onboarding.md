@@ -147,6 +147,18 @@ unpinned ref or a branch.
 The repo hasn't installed any APM package yet. Do the one-time `apm install
 <pkg>#vX.Y.Z` in the prerequisites and commit `apm.yml` + `apm.lock.yaml`.
 
+### The materialize PR deletes an installed skill
+
+APM keeps the baseline for updating deployed skill files in a per-user receipt
+(`~/.apm/deployment-receipts`), which a fresh runner never has. Without it,
+apm 0.35.0 cleans a skill's files as stale and then refuses to redeploy them,
+so the materialize PR deletes the whole skill (#713); later versions fail the
+install with "no trustworthy local deployment baseline" instead.
+`scripts/apm-materialize/install.sh` therefore removes the skill files that
+`apm.lock.yaml` records before it runs `apm install`, and apm redeploys them
+from the pinned source. An unchanged skill comes back byte for byte. Repos that
+copied the scripts need the updated `install.sh`.
+
 ---
 
 ## Related docs

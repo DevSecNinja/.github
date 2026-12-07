@@ -102,4 +102,97 @@ if run apm-materialize/install.sh yes APM_FAIL=install; then
     fail "apm-materialize: a failed apm install must fail the step"
 fi
 
+# apm-materialize/install.sh: removes the files of skill dependencies recorded
+# in apm.lock.yaml before apm install, so apm redeploys them without the
+# per-user deployment receipt a fresh runner lacks (#713). Other dependencies'
+# files, files apm didn't record, paths outside the checkout (also through a
+# symlinked parent) and unsafe paths stay.
+rm -rf "${tmp_dir}/repo" "${calls}" "${tmp_dir}/external"
+mkdir -p "${tmp_dir}/repo/.agents/skills/a-skill/scripts" "${tmp_dir}/repo/.agents/skills/b-skill" \
+    "${tmp_dir}/repo/.agents/skills/d-skill" "${tmp_dir}/repo/.agents/skills/e-skill" \
+    "${tmp_dir}/repo/.github/instructions" "${tmp_dir}/external/c-skill"
+touch "${calls}" "${tmp_dir}/repo/.agents/skills/a-skill/SKILL.md" \
+    "${tmp_dir}/repo/.agents/skills/a-skill/scripts/run.py" \
+    "${tmp_dir}/repo/.agents/skills/b-skill/SKILL.md" "${tmp_dir}/repo/.agents/skills/b-skill/NOTES.md" \
+    "${tmp_dir}/repo/.agents/skills/d-skill/SKILL.md" \
+    "${tmp_dir}/repo/.agents/skills/e-skill/a #1.md" "${tmp_dir}/repo/.agents/skills/e-skill/b #2.md" \
+    "${tmp_dir}/repo/.agents/skills/e-skill/caf\\u00e9.md" \
+    "${tmp_dir}/repo/.github/instructions/a.instructions.md" "${tmp_dir}/outside" \
+    "${tmp_dir}/external/c-skill/SKILL.md"
+ln -s "${tmp_dir}/external" "${tmp_dir}/repo/.agents/linked"
+ln -s skills/d-skill "${tmp_dir}/repo/.agents/alias"
+echo "dependencies: {}" >"${tmp_dir}/repo/apm.yml"
+cat >"${tmp_dir}/repo/apm.lock.yaml" <<'EOF'
+lockfile_version: '1'
+dependencies:
+- repo_url: owner/toolkit
+  name: toolkit-instruction
+  package_type: apm_package
+  deployed_files:
+  - .github/instructions/a.instructions.md
+  deployed_file_hashes:
+    .github/instructions/a.instructions.md: sha256:0
+- repo_url: owner/toolkit
+  name: toolkit-skill
+  package_type: claude_skill
+  deployed_files:
+  - .agents/skills/a-skill
+  - .agents/skills/a-skill/SKILL.md
+  - .agents/skills/a-skill/scripts/run.py
+  - ../outside
+  deployed_file_hashes:
+    .agents/skills/a-skill/SKILL.md: sha256:0
+- repo_url: owner/toolkit
+  name: toolkit-skill-b
+  package_type: claude_skill
+  deployed_files:
+  - .agents/skills/b-skill
+  - .agents/skills/b-skill/SKILL.md
+- repo_url: owner/toolkit
+  name: toolkit-skill-c
+  package_type: claude_skill
+  deployed_files:
+  - .agents/linked/c-skill
+  - .agents/linked/c-skill/SKILL.md
+- repo_url: owner/toolkit
+  name: toolkit-skill-d
+  package_type: claude_skill
+  deployed_files:
+  - .agents/alias/SKILL.md
+- repo_url: owner/toolkit
+  name: toolkit-skill-e
+  package_type: claude_skill
+  deployed_files:
+  - '.agents/skills/e-skill/a #1.md'
+  - ".agents/skills/e-skill/b #2.md"
+  - ".agents/skills/e-skill/caf\u00e9.md"
+deployments:
+- kind: project-relative
+  value: .github/instructions/a.instructions.md
+EOF
+(
+    cd "${tmp_dir}/repo"
+    env PATH="${bin}:${PATH}" CALLS="${calls}" HOME="${tmp_dir}/home" \
+        bash "${repo_root}/scripts/apm-materialize/install.sh" >"${tmp_dir}/log" 2>&1
+) || fail "apm-materialize: install.sh with a skill in the lock failed: $(cat "${tmp_dir}/log")"
+expect_calls $'apm --version\napm install'
+[ ! -e "${tmp_dir}/repo/.agents/skills/a-skill" ] ||
+    fail "apm-materialize: a locked skill must be removed before apm install redeploys it"
+[ ! -e "${tmp_dir}/repo/.agents/skills/b-skill/SKILL.md" ] ||
+    fail "apm-materialize: a locked skill file must be removed before apm install redeploys it"
+[ -f "${tmp_dir}/repo/.agents/skills/b-skill/NOTES.md" ] ||
+    fail "apm-materialize: a file apm didn't record must stay"
+[ -f "${tmp_dir}/repo/.github/instructions/a.instructions.md" ] ||
+    fail "apm-materialize: files of non-skill dependencies must stay"
+[ -f "${tmp_dir}/outside" ] || fail "apm-materialize: a lock path outside the repo must not be removed"
+[ -f "${tmp_dir}/external/c-skill/SKILL.md" ] ||
+    fail "apm-materialize: a path behind a symlinked parent must not be removed"
+[ -f "${tmp_dir}/repo/.agents/skills/d-skill/SKILL.md" ] ||
+    fail "apm-materialize: a path behind a symlink inside the checkout must not be removed"
+[ ! -e "${tmp_dir}/repo/.agents/skills/e-skill/a #1.md" ] && [ ! -e "${tmp_dir}/repo/.agents/skills/e-skill/b #2.md" ] ||
+    fail "apm-materialize: quoted lock paths must be decoded and removed"
+[ -f "${tmp_dir}/repo/.agents/skills/e-skill/caf\\u00e9.md" ] ||
+    fail "apm-materialize: a path with an unsupported YAML escape must be skipped, not taken literally"
+rm -rf "${tmp_dir}/outside" "${tmp_dir}/external"
+
 echo "✓ apm-sync and apm-materialize scripts behave as before."
