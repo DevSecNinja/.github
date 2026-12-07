@@ -36,6 +36,8 @@ jobs:
       # Optional: use configs from a non-root directory.
       # lint-config-dir: config-sync/files
       # Optional: fail this workflow when a linter fails (default: false).
+      # gitleaks (the secret scan) fails it either way, after a lint.yml
+      # release after v5.3.0.
       # lint-fail-on-error: true
       # Optional: upload checkov/trivy/zizmor results to GitHub code scanning
       # (default: true, requires GitHub Advanced Security). Set false for

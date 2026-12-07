@@ -329,4 +329,17 @@ artifact_names="$(grep -E '^          name: gitleaks-findings' "${workflow}" | s
 [ "$(grep -c '^          category: gitleaks/history$' "${workflow}")" -eq 2 ] ||
     fail "both lint modes must upload the history SARIF under category gitleaks/history"
 
+# The secret scan always blocks, whatever lint-fail-on-error says: the gitleaks
+# job is never continue-on-error, and in single-job mode the report step fails
+# on the gitleaks steps while the job can't be continue-on-error.
+gitleaks_job="$(sed -n '/^  gitleaks:$/,/^  [a-z-]*:$/p' "${workflow}" | sed '/^    steps:$/q')"
+grep -Fq 'continue-on-error' <<<"${gitleaks_job}" &&
+    fail "the gitleaks job must not be continue-on-error: ${gitleaks_job}"
+# shellcheck disable=SC2016 # literal workflow expressions
+grep -Fqx "          BLOCKING_STEPS: \${{ !inputs.lint-fail-on-error && inputs.lint-gitleaks && 'gitleaks gitleaks-sarif' || '' }}" "${workflow}" ||
+    fail "the single-job report must block on the gitleaks steps"
+# shellcheck disable=SC2016 # literal workflow expressions
+grep -Fqx '    continue-on-error: ${{ ! inputs.lint-fail-on-error && ! inputs.lint-gitleaks }}' "${workflow}" ||
+    fail "the all-linters job must not be continue-on-error when gitleaks runs"
+
 echo "gitleaks report: OK"

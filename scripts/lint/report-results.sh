@@ -2,7 +2,9 @@
 #
 # Summarises the single-job mode's linter steps and fails on any failure.
 # A step of .github/workflows/lint.yml, run the same way in both lint modes.
-# Env: STEP_RESULTS (toJSON(steps)), JOB_STATUS (job.status).
+# Env: STEP_RESULTS (toJSON(steps)), JOB_STATUS (job.status), BLOCKING_STEPS:
+# when set, the space-separated step IDs whose failure fails the job; other
+# failed steps are reported as warnings.
 
 set -euo pipefail
 
@@ -24,10 +26,20 @@ fi
 
 failed="$(jq -r 'to_entries[] | select(.value.outcome == "failure") | .key' <<<"${STEP_RESULTS}")"
 if [ -n "${failed}" ]; then
+    status=0
     while IFS= read -r step; do
-        echo "::error::Lint step '${step}' failed; see its log above."
+        # With BLOCKING_STEPS set (lint-fail-on-error off), only those steps
+        # fail the job: the secret scan always blocks, other linters report.
+        if [ -z "${BLOCKING_STEPS:-}" ] || [[ " ${BLOCKING_STEPS} " == *" ${step} "* ]]; then
+            echo "::error::Lint step '${step}' failed; see its log above."
+            status=1
+        else
+            echo "::warning::Lint step '${step}' failed; see its log above. It doesn't fail the job: lint-fail-on-error is off."
+        fi
     done <<<"${failed}"
-    exit 1
+    [ "${status}" -eq 0 ] || exit 1
+    echo "Only non-blocking linters failed."
+    exit 0
 fi
 
 echo "All enabled linters passed."
