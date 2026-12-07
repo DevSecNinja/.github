@@ -2,7 +2,8 @@
 #
 # Scans for secrets with gitleaks (#501, #520, #525).
 # A step of .github/workflows/lint.yml, run the same way in both lint modes.
-# Env: CONFIG_DIR, BASE_SHA, HEAD_SHA, BASE_REF, UPLOAD_SARIF, UPLOAD_GITLEAKS_HISTORY, GH_TOKEN; writes mode= and
+# Env: CONFIG_DIR, BASE_SHA, HEAD_SHA, BASE_REF, UPLOAD_SARIF, UPLOAD_GITLEAKS_HISTORY, GITLEAKS_HISTORY_BLOCKING,
+# GH_TOKEN; writes mode= and
 # sarif= to GITHUB_OUTPUT.
 
 set -eo pipefail
@@ -139,4 +140,10 @@ else
 fi
 if [ "${count}" -gt 0 ]; then
     echo "::warning::gitleaks found ${count} finding(s) in the git history. ${where}"
+    # The log of a private repository is private: fail the scan, so a new
+    # finding isn't left to a warning and a 5-day artifact.
+    if [ "${mode}" = history-private ] && [ "${GITLEAKS_HISTORY_BLOCKING:-false}" = true ]; then
+        echo "::error::gitleaks-history-blocking is on: rotate each secret, or add the fingerprint of a reviewed false positive to .gitleaksignore."
+        exit 1
+    fi
 fi

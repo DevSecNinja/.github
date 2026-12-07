@@ -185,6 +185,13 @@ on:
         required: false
         type: boolean
         default: true
+      gitleaks-history-blocking:
+        description: "Fail the full-history gitleaks scan of a private repository when it finds anything. Off by default:
+          findings are then only a warning, the job summary and a 5-day artifact. Turn it on in the Secret scan caller once
+          the existing findings are triaged (.gitleaksignore or rotated), so a new one fails the weekly run."
+        required: false
+        type: boolean
+        default: false
       lint-job-mode:
         description: >-
           How linters are scheduled. `parallel`: one job per enabled linter (fastest wall-clock time, but every job is
@@ -417,6 +424,7 @@ jobs:
           BASE_REF: ${{ github.base_ref || github.event.merge_group.base_ref }}
           UPLOAD_SARIF: ${{ inputs.upload-sarif }}
           UPLOAD_GITLEAKS_HISTORY: ${{ inputs.upload-gitleaks-history }}
+          GITLEAKS_HISTORY_BLOCKING: ${{ inputs.gitleaks-history-blocking }}
           GH_TOKEN: ${{ github.token }}
         run: bash "${RUNNER_TEMP}/devsecninja-lint/scripts/lint/gitleaks.sh"
 
@@ -1232,6 +1240,7 @@ jobs:
           BASE_REF: ${{ github.base_ref || github.event.merge_group.base_ref }}
           UPLOAD_SARIF: ${{ inputs.upload-sarif }}
           UPLOAD_GITLEAKS_HISTORY: ${{ inputs.upload-gitleaks-history }}
+          GITLEAKS_HISTORY_BLOCKING: ${{ inputs.gitleaks-history-blocking }}
           GH_TOKEN: ${{ github.token }}
         run: bash "${RUNNER_TEMP}/devsecninja-lint/scripts/lint/gitleaks.sh"
 
