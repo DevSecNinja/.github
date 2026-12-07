@@ -8,18 +8,23 @@
 set -eo pipefail
 
 bash "$(dirname "${BASH_SOURCE[0]}")/require-mise-tool.sh" gitleaks
+# Config paths stay relative to the workspace, as gitleaks is given them: it
+# skips a config file it scans when the file is named .gitleaks.toml or the
+# --config path matches the scanned one, which an absolute path wouldn't.
 config_args=()
+canary_args=()
 config_file=""
 if [ -n "${CONFIG_DIR}" ] && [ -f "${CONFIG_DIR}/.gitleaks.toml" ]; then
-    config_file="$(cd "${CONFIG_DIR}" && pwd)/.gitleaks.toml"
+    config_file="${CONFIG_DIR}/.gitleaks.toml"
     config_args=(--config "${config_file}")
+    canary_args=("${config_args[@]}")
 elif [ -n "${GITLEAKS_CONFIG:-}" ]; then
     config_file="${GITLEAKS_CONFIG}"
 elif [ -z "${GITLEAKS_CONFIG_TOML:-}" ] && [ -f .gitleaks.toml ]; then
-    # gitleaks finds it on its own in the scan; the canary scan below runs
-    # elsewhere and needs it named.
-    config_file="${PWD}/.gitleaks.toml"
-    config_args=(--config "${config_file}")
+    # The scans find it on their own; the canary scan reads another
+    # directory and needs it named.
+    config_file=.gitleaks.toml
+    canary_args=(--config "${config_file}")
 fi
 
 # Canary: the config must still detect a fake GitHub token. A config without
@@ -33,7 +38,7 @@ printf 'token = "ghp_%s"\n' "${chars:0:36}" >"${canary_dir}/src/canary.txt"
 canary_status=0
 mise exec -- gitleaks dir "${canary_dir}/src" --no-banner --redact --exit-code 42 \
     --gitleaks-ignore-path "${canary_dir}/src" --report-format json \
-    --report-path "${canary_dir}/report.json" "${config_args[@]}" >/dev/null 2>&1 || canary_status=$?
+    --report-path "${canary_dir}/report.json" "${canary_args[@]}" >/dev/null 2>&1 || canary_status=$?
 rm -rf "${canary_dir}"
 if [ "${canary_status}" -eq 0 ]; then
     # Without a selected config gitleaks uses its built-in rules. A selected

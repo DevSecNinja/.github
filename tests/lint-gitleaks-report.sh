@@ -374,6 +374,24 @@ BASE_SHA="$(git -C "${tmp_dir}/pr" rev-parse HEAD~1)" HEAD_SHA="$(git -C "${tmp_
 [ "${status}" -eq 1 ] || fail "an empty config must fail the scan (got ${status}): ${out}"
 [ "${out}" = "${canary_error}" ] || fail "an empty config must explain the fix only; got: ${out}"
 CONFIG_DIR=""
+
+# A lint-config-dir inside the repository (a relative path, as callers pass it)
+# doesn't flag its own config, even one that quotes a token.
+make_repo in-repo-config clean
+(
+    cd "${tmp_dir}/in-repo-config"
+    mkdir -p cfg
+    printf '[extend]\nuseDefault = true\n# example: token = "%s"\n' "${new_token}" >cfg/.gitleaks.toml
+    git add -A
+    git commit -qm config
+)
+base="$(git -C "${tmp_dir}/in-repo-config" rev-parse HEAD~1)"
+head="$(git -C "${tmp_dir}/in-repo-config" rev-parse HEAD)"
+BASE_SHA="${base}" HEAD_SHA="${head}" CONFIG_DIR=cfg scan in-repo-config
+[ "${status}" -eq 0 ] || fail "a lint-config-dir config must not flag itself (got ${status}): ${out}"
+CONFIG_DIR=cfg FAKE_VISIBILITY=private scan in-repo-config
+[ "${status}" -eq 0 ] || fail "a history scan must not flag the lint-config-dir config (got ${status}): ${out}"
+grep -q '^::warning file=' <<<"${out}" && fail "a history scan must not flag the lint-config-dir config; got: ${out}"
 # A clean history passes without any output.
 make_repo clean clean
 scan clean
