@@ -68,6 +68,13 @@ jobs:
       # lint-checkov: true
       # lint-trivy: true
       # lint-zizmor: true
+      # Optional: needs a lint.yml release with lint-zizmor-blocking. Adds a
+      # `zizmor gate` job that fails the workflow on high-severity,
+      # high-confidence zizmor findings. For repos without code scanning
+      # (private repos on GitHub Free). Public repos block on zizmor's alerts
+      # only once code scanning merge protection (a ruleset rule for zizmor)
+      # is set up for the default branch.
+      # lint-zizmor-blocking: true
       # Optional: needs a lint.yml release after v4.5.0; runs only when the
       # repository has Python files and pins ruff in its mise config (without
       # the pin, ruff is skipped with a warning).

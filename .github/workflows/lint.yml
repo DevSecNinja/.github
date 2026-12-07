@@ -99,6 +99,14 @@ on:
         required: false
         type: boolean
         default: true
+      lint-zizmor-blocking:
+        description: >-
+          Also run the zizmor-gate job, which fails the workflow on high-severity, high-confidence zizmor findings
+          whatever lint-fail-on-error says. For repositories without code scanning (private ones on GitHub Free), where
+          no code scanning merge protection can block on zizmor's alerts.
+        required: false
+        type: boolean
+        default: false
       lint-ruff:
         description: "Run ruff (Python lint and format) when the repo has Python files and pins ruff — uploads SARIF"
         required: false
@@ -752,6 +760,52 @@ jobs:
         with:
           sarif_file: ${{ runner.temp }}/zizmor.sarif
           category: zizmor
+
+  zizmor-gate:
+    # Fails the workflow on high-severity, high-confidence zizmor findings
+    # (lint-zizmor-blocking). Its own job, in both lint modes, because the
+    # linter jobs continue on error unless lint-fail-on-error is set.
+    name: zizmor gate
+    if: ${{ inputs.lint-zizmor && inputs.lint-zizmor-blocking }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout lint scripts
+        # The linter scripts ship with this reusable workflow: fetch them from
+        # the same commit of DevSecNinja/.github that the caller pinned.
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .devsecninja-lint
+          sparse-checkout: |-
+            scripts/lint/
+            scripts/lint-inline-scripts.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Move lint scripts out of the workspace
+        # Outside the workspace the caller's linters don't scan them, and the
+        # code checkout doesn't delete them.
+        run: mv .devsecninja-lint "${RUNNER_TEMP}/devsecninja-lint"
+
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install mise
+        uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
+        with:
+          install: true
+          version: ${{ inputs.mise-version }}
+
+      - name: Run zizmor gate
+        env:
+          ZIZMOR_GATE: "true"
+        run: bash "${RUNNER_TEMP}/devsecninja-lint/scripts/lint/zizmor.sh"
 
   ruff:
     name: ruff

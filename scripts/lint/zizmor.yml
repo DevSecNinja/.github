@@ -12,3 +12,17 @@ rules:
   # and fails lint on gating (non-SARIF) repos.
   self-repository:
     disable: true
+  # zizmor.sh runs the pedantic persona, for its excessive-permissions findings
+  # on workflow-level write grants (DevSecNinja/repo-steward T332). These
+  # pedantic-only audits have no security impact and would add about 300
+  # findings across the fleet:
+  # - every permission without a comment explaining it;
+  undocumented-permissions:
+    disable: true
+  # - workflows and actions without a `name:`;
+  anonymous-definition:
+    disable: true
+  # - workflows without `concurrency:` (docs/workflow-trigger-conventions.md
+  #   covers concurrency).
+  concurrency-limits:
+    disable: true

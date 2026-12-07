@@ -107,6 +107,14 @@ on:
         required: false
         type: boolean
         default: false
+      lint-zizmor-blocking:
+        description: >-
+          Also run the zizmor-gate job, which fails the workflow on high-severity, high-confidence zizmor findings
+          whatever lint-fail-on-error says. For repositories without code scanning (private ones on GitHub Free), where
+          no code scanning merge protection can block on zizmor's alerts.
+        required: false
+        type: boolean
+        default: false
       lint-ruff:
         description: "Run ruff (Python lint and format) when the repo has Python files and pins ruff — uploads SARIF"
         required: false
@@ -228,6 +236,7 @@ jobs:
       lint-checkov: ${{ inputs.lint-checkov }}
       lint-trivy: ${{ inputs.lint-trivy }}
       lint-zizmor: ${{ inputs.lint-zizmor }}
+      lint-zizmor-blocking: ${{ inputs.lint-zizmor-blocking }}
       lint-ruff: ${{ inputs.lint-ruff }}
       lint-biome: ${{ inputs.lint-biome }}
       lint-biome-exclude: ${{ inputs.lint-biome-exclude }}
