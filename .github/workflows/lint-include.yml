@@ -47,16 +47,32 @@ on:
         required: false
         type: boolean
         default: false
+      lint-dprint-exclude:
+        description: "dprint glob patterns, one per line, for paths to exclude from dprint (passed to dprint check --excludes,
+          on top of the config's excludes)"
+        required: false
+        type: string
+        default: ""
       lint-yamlfmt:
         description: "Run yamlfmt (YAML formatting)"
         required: false
         type: boolean
         default: false
+      lint-yamlfmt-exclude:
+        description: "Glob patterns, one per line, for paths to exclude from yamlfmt (each passed to find -not -path)"
+        required: false
+        type: string
+        default: ""
       lint-yamllint:
         description: "Run yamllint (YAML linting)"
         required: false
         type: boolean
         default: false
+      lint-yamllint-exclude:
+        description: "Glob patterns, one per line, for paths to exclude from yamllint (each passed to find -not -path)"
+        required: false
+        type: string
+        default: ""
       lint-actionlint:
         description: "Run actionlint (GitHub Actions linting)"
         required: false
@@ -232,8 +248,11 @@ jobs:
       lint-config-dir: ${{ inputs.lint-config-dir }}
       lint-fail-on-error: ${{ inputs.lint-fail-on-error }}
       lint-dprint: ${{ inputs.lint-dprint }}
+      lint-dprint-exclude: ${{ inputs.lint-dprint-exclude }}
       lint-yamlfmt: ${{ inputs.lint-yamlfmt }}
+      lint-yamlfmt-exclude: ${{ inputs.lint-yamlfmt-exclude }}
       lint-yamllint: ${{ inputs.lint-yamllint }}
+      lint-yamllint-exclude: ${{ inputs.lint-yamllint-exclude }}
       lint-actionlint: ${{ inputs.lint-actionlint }}
       lint-gitleaks: ${{ inputs.lint-gitleaks }}
       lint-go: ${{ inputs.lint-go }}

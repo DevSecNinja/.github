@@ -153,6 +153,18 @@ run yamllint CONFIG_DIR="${config}"
 expect_log "yamllint -c ${config}/.yamllint.yaml" "yamllint with a config dir"
 run yamllint FAKE_EXIT=1
 expect_failure "a failing yamllint"
+# lint-yamlfmt-exclude and lint-yamllint-exclude take one path glob per line;
+# lint-dprint-exclude adds dprint globs to the config's excludes.
+run yamlfmt EXCLUDE_PATTERN="sub/*"
+expect_log "${repo}: yamlfmt -lint ./a.yml" "yamlfmt with an exclude"
+grep -Fq sub/ <<<"${log}" && fail "yamlfmt must skip the excluded paths: ${log}"
+run yamllint CONFIG_DIR="${config}" EXCLUDE_PATTERN=$'a.yml\n  sub/*  \n'
+expect_status 0 "yamllint with every file excluded"
+[ -z "${log}" ] || fail "yamllint must not run when every file is excluded: ${log}"
+run dprint EXCLUDE_PATTERN=$'automations.yaml\nblueprints/**'
+expect_log "${repo}: dprint check --allow-no-files --excludes automations.yaml blueprints/**" "dprint with excludes"
+run dprint CONFIG_DIR="${config}" EXCLUDE_PATTERN="vendor"
+expect_log "--config-discovery=false --allow-no-files --excludes vendor" "dprint with a config dir and an exclude"
 
 # The shellcheck script checks every *.sh except the excluded paths, with the
 # config dir's .shellcheckrc unless the repository has its own.
