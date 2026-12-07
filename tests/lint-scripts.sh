@@ -512,6 +512,18 @@ expect_status 1 "failing linters"
 expect_out "::error::Lint step 'dprint' failed; see its log above." "failing linters"
 expect_out "::error::Lint step 'trivy' failed; see its log above." "failing linters"
 grep -Fq "'shfmt'" <<<"${out}" && fail "a passing step must not be reported as failed: ${out}"
+# With lint-fail-on-error off, only the blocking steps (the secret scan) fail.
+run report-results STEP_RESULTS="${failed}" JOB_STATUS=success BLOCKING_STEPS="gitleaks gitleaks-sarif"
+expect_status 0 "non-blocking failing linters"
+expect_out "::warning::Lint step 'dprint' failed; see its log above. It doesn't fail the job" "non-blocking failing linters"
+grep -Fq '::error::' <<<"${out}" && fail "non-blocking failures must be warnings: ${out}"
+gitleaks_failed='{"gitleaks":{"outcome":"failure"},"trivy":{"outcome":"failure"}}'
+run report-results STEP_RESULTS="${gitleaks_failed}" JOB_STATUS=success BLOCKING_STEPS="gitleaks gitleaks-sarif"
+expect_status 1 "a failing gitleaks step"
+expect_out "::error::Lint step 'gitleaks' failed; see its log above." "a failing gitleaks step"
+expect_out "::warning::Lint step 'trivy' failed" "a failing gitleaks step"
+run report-results STEP_RESULTS="${passed}" JOB_STATUS=failure BLOCKING_STEPS="gitleaks gitleaks-sarif"
+expect_status 1 "a failed setup step with blocking steps"
 run report-results STEP_RESULTS="${passed}" JOB_STATUS=failure
 expect_status 1 "a failed setup step"
 expect_out "::error::A setup step failed before the linters could run" "a failed setup step"

@@ -77,7 +77,12 @@ workflow, so it calls `scripts/apm-materialize/` from its own checkout.
 
 Runs up to sixteen linters. By default, linter failures are reported without
 failing the workflow; set `lint-fail-on-error` to `true` to make lint failures
-fail the workflow. Toggle individual linters on/off with boolean inputs; all
+fail the workflow. gitleaks is the exception (after v5.3.0): a secret scan that
+fails, such as a pull request that adds a secret, gitleaks missing from the
+mise config or a gitleaks error, always fails the workflow. In single-job mode the other
+failed linters then show as warnings and in the job summary, and a failed setup
+step (checkout, mise install) also fails the workflow, since gitleaks couldn't
+run. Toggle individual linters on/off with boolean inputs; all
 linter toggles default to `true`.
 
 **Job layout (`lint-job-mode`).** Every job is billed at least one full minute,
@@ -331,7 +336,7 @@ every ignore.
 | `go-version-file`              | Go version file for setup-go. Default: `go.mod`.                       |
 | `psscriptanalyzer-version`     | PSScriptAnalyzer version; skips with a warning if unset. After v4.6.0. |
 | `lint-config-dir`              | Optional linter config directory. Default: `""`.                       |
-| `lint-fail-on-error`           | Fail when a linter fails. Default: `false`.                            |
+| `lint-fail-on-error`           | Fail when a linter fails (gitleaks always does). Default: `false`.     |
 | `lint-job-mode`                | `auto`, `single`, or `parallel` (see above). Default: `auto`. v3.3.0+. |
 | `upload-sarif`                 | Upload SARIF (checkov, trivy, zizmor, language linters). Default: on.  |
 | `upload-gitleaks-history`      | Upload the gitleaks history (see above). Default: on. After v5.2.1.    |

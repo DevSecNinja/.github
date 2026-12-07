@@ -30,7 +30,7 @@ on:
         type: string
         default: ""
       lint-fail-on-error:
-        description: "Fail the workflow when a linter fails"
+        description: "Fail the workflow when a linter fails. gitleaks always fails it, whatever this says"
         required: false
         type: boolean
         default: false
@@ -385,7 +385,8 @@ jobs:
     name: gitleaks
     if: ${{ inputs.lint-gitleaks && (inputs.lint-job-mode == 'parallel' || (inputs.lint-job-mode == 'auto' && !github.event.repository.private))
       }}
-    continue-on-error: ${{ ! inputs.lint-fail-on-error }}
+    # The secret scan always blocks, whatever lint-fail-on-error says: a secret
+    # added in a pull request or a failed scan must not pass as a lint warning.
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -1153,11 +1154,14 @@ jobs:
     # per-linter job above; tests/lint-job-modes-contract.sh fails when the
     # two `run:` lines drift.
     # Linter steps use continue-on-error so one failure does not hide the
-    # others; the final step reports every failure and fails the job.
+    # others; the final step reports every failure and fails the job. With
+    # lint-fail-on-error off, that step fails only on the gitleaks steps (the
+    # secret scan always blocks, as in its own job) or a failed setup step, so
+    # the job can't be continue-on-error when gitleaks runs.
     name: all linters
     if: ${{ !(inputs.lint-job-mode == 'parallel' || (inputs.lint-job-mode == 'auto' && !github.event.repository.private))
       }}
-    continue-on-error: ${{ ! inputs.lint-fail-on-error }}
+    continue-on-error: ${{ ! inputs.lint-fail-on-error && ! inputs.lint-gitleaks }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -1507,4 +1511,5 @@ jobs:
         env:
           STEP_RESULTS: ${{ toJSON(steps) }}
           JOB_STATUS: ${{ job.status }}
+          BLOCKING_STEPS: ${{ !inputs.lint-fail-on-error && inputs.lint-gitleaks && 'gitleaks gitleaks-sarif' || '' }}
         run: bash "${RUNNER_TEMP}/devsecninja-lint/scripts/lint/report-results.sh"
