@@ -186,9 +186,10 @@ on:
         type: boolean
         default: true
       gitleaks-history-blocking:
-        description: "Fail the full-history gitleaks scan of a private repository when it finds anything. Off by default:
-          findings are then only a warning, the job summary and a 5-day artifact. Turn it on in the Secret scan caller once
-          the existing findings are triaged (.gitleaksignore or rotated), so a new one fails the weekly run."
+        description: >-
+          Fail the full-history gitleaks scan of a private repository when it finds anything. Off by default: findings
+          are then only a warning, the job summary and a 5-day artifact. Turn it on in the Secret scan caller once the
+          existing findings are triaged (.gitleaksignore or rotated), so a new one fails the weekly run.
         required: false
         type: boolean
         default: false
