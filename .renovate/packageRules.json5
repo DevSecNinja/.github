@@ -232,6 +232,18 @@
       automerge: true,
     },
     {
+      // DevSecNinja/.github is our own repository: its releases (reusable
+      // workflows, composite actions) are written, reviewed and tested here, so
+      // the 14-day soak that guards against bad third-party releases only
+      // delays our own fixes across the fleet. Majors still need review:
+      // autoMerge.json5 never automerges them and labels.json5 marks them
+      // `merge: manual`. Kept after every soak rule above (major, mise,
+      // github-releases, docker) so it wins. See ADR 0004.
+      description: "DevSecNinja/.github releases skip the release-age soak; majors stay reviewed, non-automerged PRs",
+      matchPackageNames: ["DevSecNinja/.github"],
+      minimumReleaseAge: "0",
+    },
+    {
       // Renovate's apm manager refreshes apm.lock.yaml in the monthly lock file
       // maintenance branch, but that branch only ever carried stale content: a
       // lock re-resolved against the whole ai-toolkit package (agents, MCP

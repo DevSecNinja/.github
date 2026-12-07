@@ -1488,6 +1488,10 @@ can still assign Code Owners if an automerge PR cannot merge cleanly.
   `minimumReleaseAge: null` for `lockFileMaintenance`, so manager rules such as
   the mise 14-day soak can't hold the monthly branch. npm still enforces its own
   3-day minimum release age during the refresh.
+- **Our own releases skip the soak.** `DevSecNinja/.github` releases (reusable
+  workflows, composite actions) get `minimumReleaseAge: "0"`: they are our own,
+  reviewed and tested code, so the soak only delays fleet-wide fixes. Their
+  majors stay separate, manually merged PRs (ADR 0004).
 - **Abandonment exemptions** — Renovate flags packages without a release for a
   year as abandoned. Known-stable packages that trip this (for example
   `@testing-library/user-event`) are exempted by name in
