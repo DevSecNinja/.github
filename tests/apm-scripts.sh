@@ -116,6 +116,7 @@ touch "${calls}" "${tmp_dir}/repo/.agents/skills/a-skill/SKILL.md" \
     "${tmp_dir}/repo/.agents/skills/b-skill/SKILL.md" "${tmp_dir}/repo/.agents/skills/b-skill/NOTES.md" \
     "${tmp_dir}/repo/.agents/skills/d-skill/SKILL.md" \
     "${tmp_dir}/repo/.agents/skills/e-skill/a #1.md" "${tmp_dir}/repo/.agents/skills/e-skill/b #2.md" \
+    "${tmp_dir}/repo/.agents/skills/e-skill/caf\\u00e9.md" \
     "${tmp_dir}/repo/.github/instructions/a.instructions.md" "${tmp_dir}/outside" \
     "${tmp_dir}/external/c-skill/SKILL.md"
 ln -s "${tmp_dir}/external" "${tmp_dir}/repo/.agents/linked"
@@ -164,6 +165,7 @@ dependencies:
   deployed_files:
   - '.agents/skills/e-skill/a #1.md'
   - ".agents/skills/e-skill/b #2.md"
+  - ".agents/skills/e-skill/caf\u00e9.md"
 deployments:
 - kind: project-relative
   value: .github/instructions/a.instructions.md
@@ -189,6 +191,8 @@ expect_calls $'apm --version\napm install'
     fail "apm-materialize: a path behind a symlink inside the checkout must not be removed"
 [ ! -e "${tmp_dir}/repo/.agents/skills/e-skill/a #1.md" ] && [ ! -e "${tmp_dir}/repo/.agents/skills/e-skill/b #2.md" ] ||
     fail "apm-materialize: quoted lock paths must be decoded and removed"
+[ -f "${tmp_dir}/repo/.agents/skills/e-skill/caf\\u00e9.md" ] ||
+    fail "apm-materialize: a path with an unsupported YAML escape must be skipped, not taken literally"
 rm -rf "${tmp_dir}/outside" "${tmp_dir}/external"
 
 echo "✓ apm-sync and apm-materialize scripts behave as before."

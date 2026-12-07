@@ -47,16 +47,23 @@ inside_checkout() {
 }
 
 # Prints $1 with YAML scalar quoting removed: a path with ": " or " #" in it is
-# written quoted.
+# written quoted. A double-quoted path with an escape other than \" or \\ (for
+# example \u00e9) prints as an empty line, so it is skipped rather than decoded
+# to the wrong file.
 unquote() {
-    local s="$1" sq="'" dq='"' bs="\\"
+    local s="$1" sq="'" dq='"' bs="\\" mark=$'\x01' rest
     if [[ "${s}" == "${sq}"*"${sq}" && "${#s}" -ge 2 ]]; then
         s="${s:1:${#s}-2}"
         s="${s//"${sq}${sq}"/"${sq}"}"
     elif [[ "${s}" == "${dq}"*"${dq}" && "${#s}" -ge 2 ]]; then
         s="${s:1:${#s}-2}"
+        s="${s//"${bs}${bs}"/"${mark}"}"
         s="${s//"${bs}${dq}"/"${dq}"}"
-        s="${s//"${bs}${bs}"/"${bs}"}"
+        rest="${s//[^"${bs}"]/}"
+        if [[ -n "${rest}" ]]; then
+            s=""
+        fi
+        s="${s//"${mark}"/"${bs}"}"
     fi
     printf '%s\n' "${s}"
 }
