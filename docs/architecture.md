@@ -114,7 +114,14 @@ download. Releases up to v2.0.x installed only `uv pipx:<tool>` and fail for
 callers that configure Python; v2.1.0+ fixes this.
 
 **gitleaks.** gitleaks always runs with `--redact`, and what it scans depends
-on the event (v4.1.0+):
+on the event (v4.1.0+). Before either scan, a canary scan checks that the
+effective config (lint-config-dir's `.gitleaks.toml`, `GITLEAKS_CONFIG` or the
+repository's `.gitleaks.toml`) still detects a random fake GitHub token. A
+config without `[extend] useDefault = true` replaces gitleaks' built-in rules:
+with neither rules nor an `[extend]` of its own it detects nothing, so the
+step fails and names the fix. Any other config that misses the token, for
+example one that extends another rules file or allowlists GitHub tokens, gets
+a warning.
 
 - **Pull requests and merge queues** scan only their own commits: those
   reachable from the head but not from the base SHA or the base branch's

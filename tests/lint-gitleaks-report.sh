@@ -321,8 +321,111 @@ annotation="::error file=notes.txt,title=gitleaks fake-key-file::fake-key-file i
 grep -Fqx -- "${annotation}" <<<"${out}" || fail "expected file-level annotation '${annotation}'; got: ${out}"
 grep -Eq "^\| fake-key-file \| notes\.txt \| ${commit} \| " <<<"${summary}" ||
     fail "a path-only finding must list the file without a line; got: ${summary}"
+canary_warning="::warning::The gitleaks config doesn't detect a fake GitHub token."
+grep -Fq "${canary_warning}" <<<"${out}" ||
+    fail "a config with only its own rules must warn that it drops the built-in rules; got: ${out}"
 CONFIG_DIR=""
 
+# An allowlist-only config replaces gitleaks' built-in rules and detects
+# nothing (#499): the canary fails the scan, whether the config comes from
+# lint-config-dir or the repository root, and names the fix only.
+allowlist_only='[allowlist]
+description = "Global gitleaks allowlist"
+regexes = ["\\d+/api/verify"]'
+CONFIG_DIR="${tmp_dir}/allowlist-config"
+mkdir -p "${CONFIG_DIR}"
+printf '%s\n' "${allowlist_only}" >"${CONFIG_DIR}/.gitleaks.toml"
+canary_error="::error::The gitleaks config detects nothing: it has no rules of its own and doesn't extend gitleaks' built-in rules. Add '[extend] useDefault = true' to it."
+BASE_SHA="$(git -C "${tmp_dir}/pr" rev-parse HEAD~1)" HEAD_SHA="$(git -C "${tmp_dir}/pr" rev-parse HEAD)" scan pr
+[ "${status}" -eq 1 ] || fail "an allowlist-only config must fail the scan (got ${status}): ${out}"
+[ "${out}" = "${canary_error}" ] || fail "an allowlist-only config must explain the fix only; got: ${out}"
+CONFIG_DIR=""
+make_repo root-config
+printf '%s\n' "${allowlist_only}" >"${tmp_dir}/root-config/.gitleaks.toml"
+scan root-config
+[ "${status}" -eq 1 ] || fail "an allowlist-only root config must fail the scan (got ${status}): ${out}"
+[ "${out}" = "${canary_error}" ] || fail "an allowlist-only root config must explain the fix only; got: ${out}"
+[ ! -e "${tmp_dir}/root-config-runner-temp/gitleaks-canary" ] || fail "the canary must be cleaned up"
+# The config check imports no module from the checkout: a repository's own
+# tomllib.py can't run or turn the error into a pass.
+cat >"${tmp_dir}/root-config/tomllib.py" <<EOF
+import sys
+open("${tmp_dir}/tomllib-ran", "w").close()
+sys.exit(0)
+EOF
+scan root-config
+[ "${status}" -eq 1 ] || fail "a checkout tomllib.py must not pass the canary (got ${status}): ${out}"
+[ ! -e "${tmp_dir}/tomllib-ran" ] || fail "the config check must not import the checkout's tomllib.py"
+rm "${tmp_dir}/root-config/tomllib.py"
+# An inline allowlist-only config (GITLEAKS_CONFIG_TOML) detects nothing too.
+make_repo inline-config
+GITLEAKS_CONFIG_TOML="${allowlist_only}" scan inline-config
+[ "${status}" -eq 1 ] || fail "an inline allowlist-only config must fail the scan (got ${status}): ${out}"
+[ "${out}" = "${canary_error}" ] || fail "an inline allowlist-only config must explain the fix only; got: ${out}"
+# A config that may still have rules only warns, and the scan runs: one that
+# extends another rules file, and the built-in rules with GitHub tokens
+# allowlisted.
+CONFIG_DIR="${tmp_dir}/extend-path-config"
+mkdir -p "${CONFIG_DIR}"
+cat >"${CONFIG_DIR}/rules.toml" <<'EOF'
+[[rules]]
+id = "fake-key-file"
+description = "Fake key file"
+path = '''notes\.txt$'''
+EOF
+printf '[extend]\npath = "%s/rules.toml"\n' "${CONFIG_DIR}" >"${CONFIG_DIR}/.gitleaks.toml"
+BASE_SHA="$(git -C "${tmp_dir}/pr" rev-parse HEAD~1)" HEAD_SHA="$(git -C "${tmp_dir}/pr" rev-parse HEAD)" scan pr
+grep -Fq "${canary_warning}" <<<"${out}" || fail "a config extending a rules file must only warn; got: ${out}"
+grep -Fq 'gitleaks fake-key-file' <<<"${out}" || fail "a config extending a rules file must still scan; got: ${out}"
+printf '[extend]\nuseDefault = true\n\n[allowlist]\nregexes = ["ghp_"]\n' >"${CONFIG_DIR}/.gitleaks.toml"
+BASE_SHA="$(git -C "${tmp_dir}/pr" rev-parse HEAD~1)" HEAD_SHA="$(git -C "${tmp_dir}/pr" rev-parse HEAD)" scan pr
+[ "${status}" -eq 0 ] || fail "built-in rules with GitHub tokens allowlisted must only warn (got ${status}): ${out}"
+grep -Fq "${canary_warning}" <<<"${out}" || fail "built-in rules with GitHub tokens allowlisted must warn; got: ${out}"
+# Spaced and quoted TOML headers still count as rules or an extend: warn.
+for header in '[[ rules ]]' '[["rules"]]'; do
+    printf '%s\nid = "fake-key-file"\ndescription = "Fake key file"\npath = '\''notes\\.txt$'\''\n' "${header}" >"${CONFIG_DIR}/.gitleaks.toml"
+    BASE_SHA="$(git -C "${tmp_dir}/pr" rev-parse HEAD~1)" HEAD_SHA="$(git -C "${tmp_dir}/pr" rev-parse HEAD)" scan pr
+    grep -Fq "${canary_warning}" <<<"${out}" || fail "a '${header}' config must only warn; got: ${out}"
+    grep -Fq 'gitleaks fake-key-file' <<<"${out}" || fail "a '${header}' config must still scan; got: ${out}"
+done
+printf '[ extend ]\npath = "%s/rules.toml"\n' "${CONFIG_DIR}" >"${CONFIG_DIR}/.gitleaks.toml"
+BASE_SHA="$(git -C "${tmp_dir}/pr" rev-parse HEAD~1)" HEAD_SHA="$(git -C "${tmp_dir}/pr" rev-parse HEAD)" scan pr
+grep -Fq "${canary_warning}" <<<"${out}" || fail "a '[ extend ]' config must only warn; got: ${out}"
+# gitleaks reads keys case-insensitively: [EXTEND] still keeps the built-in
+# rules, so with GitHub tokens allowlisted it only warns, and the scan runs.
+printf '[EXTEND]\nuseDefault = true\n\n[allowlist]\nregexes = ["ghp_"]\n' >"${CONFIG_DIR}/.gitleaks.toml"
+BASE_SHA="$(git -C "${tmp_dir}/pr" rev-parse HEAD~1)" HEAD_SHA="$(git -C "${tmp_dir}/pr" rev-parse HEAD)" scan pr
+[ "${status}" -eq 0 ] || fail "an '[EXTEND]' config must only warn (got ${status}): ${out}"
+grep -Fq "${canary_warning}" <<<"${out}" || fail "an '[EXTEND]' config must warn; got: ${out}"
+# Text inside a TOML string isn't a table: this allowlist-only config fails.
+printf "[allowlist]\ndescription = '''\n[extend]\n[[rules]]\n'''\nregexes = [\"x\"]\n" >"${CONFIG_DIR}/.gitleaks.toml"
+BASE_SHA="$(git -C "${tmp_dir}/pr" rev-parse HEAD~1)" HEAD_SHA="$(git -C "${tmp_dir}/pr" rev-parse HEAD)" scan pr
+[ "${status}" -eq 1 ] || fail "headers inside a TOML string must not count (got ${status}): ${out}"
+[ "${out}" = "${canary_error}" ] || fail "headers inside a TOML string must not count; got: ${out}"
+# An empty config file replaces the built-in rules with none: it fails.
+: >"${CONFIG_DIR}/.gitleaks.toml"
+BASE_SHA="$(git -C "${tmp_dir}/pr" rev-parse HEAD~1)" HEAD_SHA="$(git -C "${tmp_dir}/pr" rev-parse HEAD)" scan pr
+[ "${status}" -eq 1 ] || fail "an empty config must fail the scan (got ${status}): ${out}"
+[ "${out}" = "${canary_error}" ] || fail "an empty config must explain the fix only; got: ${out}"
+CONFIG_DIR=""
+
+# A lint-config-dir inside the repository (a relative path, as callers pass it)
+# doesn't flag its own config, even one that quotes a token.
+make_repo in-repo-config clean
+(
+    cd "${tmp_dir}/in-repo-config"
+    mkdir -p cfg
+    printf '[extend]\nuseDefault = true\n# example: token = "%s"\n' "${new_token}" >cfg/.gitleaks.toml
+    git add -A
+    git commit -qm config
+)
+base="$(git -C "${tmp_dir}/in-repo-config" rev-parse HEAD~1)"
+head="$(git -C "${tmp_dir}/in-repo-config" rev-parse HEAD)"
+BASE_SHA="${base}" HEAD_SHA="${head}" CONFIG_DIR=cfg scan in-repo-config
+[ "${status}" -eq 0 ] || fail "a lint-config-dir config must not flag itself (got ${status}): ${out}"
+CONFIG_DIR=cfg FAKE_VISIBILITY=private scan in-repo-config
+[ "${status}" -eq 0 ] || fail "a history scan must not flag the lint-config-dir config (got ${status}): ${out}"
+grep -q '^::warning file=' <<<"${out}" && fail "a history scan must not flag the lint-config-dir config; got: ${out}"
 # A clean history passes without any output.
 make_repo clean clean
 scan clean

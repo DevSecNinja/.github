@@ -9,10 +9,78 @@
 set -eo pipefail
 
 bash "$(dirname "${BASH_SOURCE[0]}")/require-mise-tool.sh" gitleaks
+# Config paths stay relative to the workspace, as gitleaks is given them: it
+# skips a config file it scans when the file is named .gitleaks.toml or the
+# --config path matches the scanned one, which an absolute path wouldn't.
 config_args=()
+canary_args=()
+config_file=""
 if [ -n "${CONFIG_DIR}" ] && [ -f "${CONFIG_DIR}/.gitleaks.toml" ]; then
-    config_args=(--config "${CONFIG_DIR}/.gitleaks.toml")
+    config_file="${CONFIG_DIR}/.gitleaks.toml"
+    config_args=(--config "${config_file}")
+    canary_args=("${config_args[@]}")
+elif [ -n "${GITLEAKS_CONFIG:-}" ]; then
+    config_file="${GITLEAKS_CONFIG}"
+elif [ -z "${GITLEAKS_CONFIG_TOML:-}" ] && [ -f .gitleaks.toml ]; then
+    # The scans find it on their own; the canary scan reads another
+    # directory and needs it named.
+    config_file=.gitleaks.toml
+    canary_args=(--config "${config_file}")
 fi
+
+# Canary: the config must still detect a fake GitHub token. A config without
+# `[extend] useDefault = true` replaces gitleaks' built-in rules, so an
+# allowlist-only file detects nothing and every scan passes (#499). The token
+# is random, kept outside the workspace and redacted.
+canary_dir="${RUNNER_TEMP}/gitleaks-canary"
+mkdir -p "${canary_dir}/src"
+chars="$(head -c 4096 /dev/urandom | LC_ALL=C tr -dc 'A-Za-z0-9')"
+printf 'token = "ghp_%s"\n' "${chars:0:36}" >"${canary_dir}/src/canary.txt"
+canary_status=0
+mise exec -- gitleaks dir "${canary_dir}/src" --no-banner --redact --exit-code 42 \
+    --gitleaks-ignore-path "${canary_dir}/src" --report-format json \
+    --report-path "${canary_dir}/report.json" "${canary_args[@]}" >/dev/null 2>&1 || canary_status=$?
+rm -rf "${canary_dir}"
+if [ "${canary_status}" -eq 0 ]; then
+    # Without a selected config gitleaks uses its built-in rules. A selected
+    # one, even an empty file, replaces them.
+    config_selected=false
+    config_text=""
+    if [ -n "${config_file}" ]; then
+        config_selected=true
+        config_text="$(cat "${config_file}")"
+    elif [ -n "${GITLEAKS_CONFIG_TOML:-}" ]; then
+        config_selected=true
+        config_text="${GITLEAKS_CONFIG_TOML}"
+    fi
+    # Only a selected config with neither rules nor an extend (of the built-in
+    # rules or another file) provably has no rules. It is parsed as TOML, so
+    # text in strings doesn't count, and its top-level keys are compared
+    # case-insensitively, as gitleaks reads them. The runner's Python 3.11+
+    # has tomllib; -I keeps the checkout and PYTHON* variables off its import
+    # path, so a repository's tomllib.py can't stand in. Others may still
+    # detect other secrets, for example with GitHub tokens allowlisted, and a
+    # config Python can't parse may too: warn.
+    has_rules=0
+    if [ "${config_selected}" = true ]; then
+        /usr/bin/python3 -I -c '
+import sys, tomllib
+try:
+    keys = {key.lower() for key in tomllib.loads(sys.stdin.read())}
+except tomllib.TOMLDecodeError:
+    sys.exit(0)
+sys.exit(0 if keys & {"rules", "extend"} else 3)' <<<"${config_text}" || has_rules=$?
+    fi
+    if [ "${has_rules}" -eq 3 ]; then
+        echo "::error::The gitleaks config detects nothing: it has no rules of its own and doesn't extend gitleaks' built-in rules. Add '[extend] useDefault = true' to it."
+        exit 1
+    elif [ "${has_rules}" -ne 0 ]; then
+        echo "::error::Couldn't check the gitleaks config, which doesn't detect a fake GitHub token (python3 exit ${has_rules}): see the log above."
+        exit 1
+    fi
+    echo "::warning::The gitleaks config doesn't detect a fake GitHub token. Check that it extends gitleaks' built-in rules ('[extend] useDefault = true') and doesn't allowlist GitHub tokens."
+fi
+# Any other exit (a broken config) fails the scan below, which explains it.
 # --redact keeps the secret out of every report.
 report="${RUNNER_TEMP}/gitleaks-report.json"
 
