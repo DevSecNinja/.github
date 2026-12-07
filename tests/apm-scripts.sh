@@ -102,4 +102,51 @@ if run apm-materialize/install.sh yes APM_FAIL=install; then
     fail "apm-materialize: a failed apm install must fail the step"
 fi
 
+# apm-materialize/install.sh: removes the files of skill dependencies recorded
+# in apm.lock.yaml before apm install, so apm redeploys them without the
+# per-user deployment receipt a fresh runner lacks (#713). Other dependencies'
+# files and unsafe paths stay.
+rm -rf "${tmp_dir}/repo" "${calls}"
+mkdir -p "${tmp_dir}/repo/.agents/skills/a-skill/scripts" "${tmp_dir}/repo/.github/instructions"
+touch "${calls}" "${tmp_dir}/repo/.agents/skills/a-skill/SKILL.md" \
+    "${tmp_dir}/repo/.agents/skills/a-skill/scripts/run.py" \
+    "${tmp_dir}/repo/.github/instructions/a.instructions.md" "${tmp_dir}/outside"
+echo "dependencies: {}" >"${tmp_dir}/repo/apm.yml"
+cat >"${tmp_dir}/repo/apm.lock.yaml" <<'EOF'
+lockfile_version: '1'
+dependencies:
+- repo_url: owner/toolkit
+  name: toolkit-instruction
+  package_type: apm_package
+  deployed_files:
+  - .github/instructions/a.instructions.md
+  deployed_file_hashes:
+    .github/instructions/a.instructions.md: sha256:0
+- repo_url: owner/toolkit
+  name: toolkit-skill
+  package_type: claude_skill
+  deployed_files:
+  - .agents/skills/a-skill
+  - .agents/skills/a-skill/SKILL.md
+  - .agents/skills/a-skill/scripts/run.py
+  - ../outside
+  deployed_file_hashes:
+    .agents/skills/a-skill/SKILL.md: sha256:0
+deployments:
+- kind: project-relative
+  value: .github/instructions/a.instructions.md
+EOF
+(
+    cd "${tmp_dir}/repo"
+    env PATH="${bin}:${PATH}" CALLS="${calls}" HOME="${tmp_dir}/home" \
+        bash "${repo_root}/scripts/apm-materialize/install.sh" >"${tmp_dir}/log" 2>&1
+) || fail "apm-materialize: install.sh with a skill in the lock failed: $(cat "${tmp_dir}/log")"
+expect_calls $'apm --version\napm install'
+[ ! -e "${tmp_dir}/repo/.agents/skills/a-skill" ] ||
+    fail "apm-materialize: a locked skill must be removed before apm install redeploys it"
+[ -f "${tmp_dir}/repo/.github/instructions/a.instructions.md" ] ||
+    fail "apm-materialize: files of non-skill dependencies must stay"
+[ -f "${tmp_dir}/outside" ] || fail "apm-materialize: a lock path outside the repo must not be removed"
+rm -f "${tmp_dir}/outside"
+
 echo "✓ apm-sync and apm-materialize scripts behave as before."
