@@ -119,7 +119,10 @@ if [ -d "${repo_root}/${dest_dir}" ]; then
     for dest in "${repo_root}/${dest_dir}"/*.instructions.md; do
         [ -e "${dest}" ] || continue
         name="$(basename "${dest}" .instructions.md)"
-        case " ${instructions[*]} " in *" ${name} "*) continue ;; esac
+        case " ${instructions[*]} " in
+        *" ${name} "*) continue ;;
+        *) ;;
+        esac
         if [ "${mode}" = "check" ]; then
             echo "orphaned: ${dest_dir}/${name}.instructions.md" >&2
             drift=1
