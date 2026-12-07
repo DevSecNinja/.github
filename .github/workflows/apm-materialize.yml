@@ -65,21 +65,6 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
 
-      - name: Generate read-only App token for apm install
-        # apm resolves a new tag pin to a commit through the GitHub API.
-        # Unauthenticated calls share the runner IP's 60-per-hour limit; once it
-        # was used up, apm wrote the lock without resolved_commit and the
-        # config-sync refresh failed (run 47875768404). This token can only read
-        # the ai-toolkit repo that apm.yml pins.
-        id: apm-token
-        # renovate: datasource=github-releases depName=actions/create-github-app-token
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
-        with:
-          client-id: ${{ vars.AUTOMATION_APP_ID || vars.RELEASE_PLEASE_APP_ID }}
-          private-key: ${{ secrets.AUTOMATION_APP_PRIVATE_KEY || secrets.RELEASE_PLEASE_APP_PRIVATE_KEY }}
-          repositories: ai-toolkit
-          permission-contents: read
-
       - name: Checkout main
         # No persisted credentials: the open-pr step below commits through the
         # GitHub API with its github-token (commit-method: api), not `git push`.
@@ -101,8 +86,6 @@ jobs:
 
       - name: Materialize primitives (apm install)
         if: steps.precheck.outputs.skip != 'true'
-        env:
-          GITHUB_APM_PAT: ${{ steps.apm-token.outputs.token }}
         run: bash scripts/apm-materialize/install.sh
 
       - name: Refresh config-sync copies of the ai-toolkit instructions

@@ -42,6 +42,17 @@ cat >"${bin}/python3" <<'EOF'
 #!/usr/bin/env bash
 echo "python3 $*" >>"${CALLS}"
 EOF
+# GIT_LS_REMOTE: what `git ls-remote` prints (nothing by default).
+cat >"${bin}/git" <<'EOF'
+#!/usr/bin/env bash
+for arg in "$@"; do
+    if [ "${arg}" = ls-remote ]; then
+        printf '%s' "${GIT_LS_REMOTE:-}"
+        exit 0
+    fi
+done
+exit 1
+EOF
 chmod +x "${bin}"/*
 
 # Runs scripts/$1 in a fresh scratch directory (with apm.yml when $2 is "yes"),
@@ -233,28 +244,38 @@ EOF
 [ -x "${tmp_dir}/repo/.agents/skills/f-skill/run.sh" ] ||
     fail "apm-materialize: a redeployed executable file must stay executable"
 
-# apm-materialize/install.sh: fails when apm install leaves a dependency with a
-# resolved_ref but no resolved_commit (an unresolved ref, e.g. rate-limited).
+# apm-materialize/install.sh: a dependency apm left with a resolved_ref but no
+# resolved_commit (a rate-limited commits API) gets its commit from git
+# ls-remote, preferring a peeled annotated tag; without one the step fails.
 lock_with() {
     rm -rf "${tmp_dir}/repo" "${calls}"
     mkdir -p "${tmp_dir}/repo"
     touch "${calls}"
     echo "dependencies: {}" >"${tmp_dir}/repo/apm.yml"
     printf '%s\n' "lockfile_version: '1'" "dependencies:" "- repo_url: owner/toolkit" \
-        "  name: toolkit-instruction" "$@" "  version: 1.0.0" >"${tmp_dir}/repo/apm.lock.yaml"
+        "  name: toolkit-instruction" "  host: github.com" "$@" "  version: 1.0.0" >"${tmp_dir}/repo/apm.lock.yaml"
 }
 install_in_repo() {
     (
         cd "${tmp_dir}/repo"
-        env PATH="${bin}:${PATH}" CALLS="${calls}" HOME="${tmp_dir}/home" \
+        env PATH="${bin}:${PATH}" CALLS="${calls}" HOME="${tmp_dir}/home" "$@" \
             bash "${repo_root}/scripts/apm-materialize/install.sh" >"${tmp_dir}/log" 2>&1
     )
 }
+tag_sha=1111111111111111111111111111111111111111
+peeled_sha=2222222222222222222222222222222222222222
 lock_with "  resolved_ref: v1.2.3"
-if install_in_repo; then
+install_in_repo GIT_LS_REMOTE="${tag_sha}"$'\trefs/tags/v1.2.3\n'"${peeled_sha}"$'\trefs/tags/v1.2.3^{}\n' ||
+    fail "apm-materialize: a ref git ls-remote resolves must pass: $(cat "${tmp_dir}/log")"
+grep -Fxq "  resolved_commit: ${peeled_sha}" "${tmp_dir}/repo/apm.lock.yaml" ||
+    fail "apm-materialize: the peeled tag commit must be written to the lock: $(cat "${tmp_dir}/repo/apm.lock.yaml")"
+[ "$(grep -A1 "resolved_commit" "${tmp_dir}/repo/apm.lock.yaml" | tail -n1)" = "  resolved_ref: v1.2.3" ] ||
+    fail "apm-materialize: resolved_commit must be written right before resolved_ref"
+lock_with "  resolved_ref: v1.2.3"
+if install_in_repo GIT_LS_REMOTE=""; then
     fail "apm-materialize: a dependency without resolved_commit must fail the step"
 fi
-grep -Fq "toolkit-instruction (v1.2.3)" "${tmp_dir}/log" ||
+grep -Fq "1 github.com owner/toolkit v1.2.3" "${tmp_dir}/log" ||
     fail "apm-materialize: the unpinned dependency must be named: $(cat "${tmp_dir}/log")"
 lock_with "  resolved_commit: 0123456789abcdef0123456789abcdef01234567" "  resolved_ref: v1.2.3"
 install_in_repo || fail "apm-materialize: a pinned dependency must pass: $(cat "${tmp_dir}/log")"

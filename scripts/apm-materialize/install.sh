@@ -123,33 +123,76 @@ for path in "${plain[@]}"; do
     fi
 done
 
-# apm writes a dependency without resolved_commit when it can't resolve a new
-# ref to a commit (for example when the GitHub API rate-limits it), and still
-# exits 0. Fail instead of opening a materialize PR with an unpinned lock.
+# apm 0.35.0 resolves a new ref to a commit only through the GitHub commits API,
+# anonymously first, and a rate-limited answer is not retried with a token. It
+# then still exits 0 but writes the dependency without resolved_commit (run
+# 47875768404). apm 0.39.3 falls back to `git ls-remote`; do the same here, as
+# git's smart HTTP is not under the REST API rate limit. A ref that still has
+# no commit fails the step instead of opening a materialize PR with an unpinned
+# lock.
+
+# Prints "<n> <host> <repo_url> <resolved_ref>" for each dependency (n counts
+# from 1) that has a resolved_ref but no resolved_commit.
+unpinned_dependencies() {
+    awk '
+        function flush() {
+            if (n && ref != "" && commit == "") print n, (host == "" ? "github.com" : host), repo, ref
+            host = ""; repo = ""; ref = ""; commit = ""
+        }
+        /^[^[:space:]-]/ { flush(); in_deps = ($0 ~ /^dependencies:/); next }
+        !in_deps { next }
+        /^- / { flush(); n++ }
+        {
+            line = $0
+            sub(/^- /, "  ", line)
+            if (line ~ /^  repo_url: /) { repo = substr(line, 13) }
+            else if (line ~ /^  host: /) { host = substr(line, 9) }
+            else if (line ~ /^  resolved_ref: /) { ref = substr(line, 17) }
+            else if (line ~ /^  resolved_commit: /) { commit = substr(line, 20) }
+        }
+        END { flush() }
+    ' apm.lock.yaml
+}
+
+# Prints the commit that ref $3 of https://$1/$2 points to: a peeled annotated
+# tag, a tag, then a branch. Anonymous, never prompts for credentials.
+ref_commit() {
+    local listing
+    listing="$(GIT_TERMINAL_PROMPT=0 git -c credential.helper= ls-remote -- "https://$1/$2" \
+        "refs/tags/$3" "refs/tags/$3^{}" "refs/heads/$3")" || return 1
+    awk -v ref="$3" '
+        $2 == "refs/tags/" ref "^{}" { peeled = $1 }
+        $2 == "refs/tags/" ref { tag = $1 }
+        $2 == "refs/heads/" ref { branch = $1 }
+        END { print (peeled != "" ? peeled : (tag != "" ? tag : branch)) }
+    ' <<<"${listing}"
+}
+
 if [ -f apm.lock.yaml ]; then
-    unpinned="$(
-        awk '
-            function flush() {
-                if (ref != "" && commit == "") print name " (" ref ")"
-                name = ""; ref = ""; commit = ""
-            }
-            /^[^[:space:]-]/ { flush(); in_deps = ($0 ~ /^dependencies:/); next }
-            !in_deps { next }
-            /^- / { flush() }
-            {
-                line = $0
-                sub(/^- /, "  ", line)
-                if (line ~ /^  name: /) { name = substr(line, 9) }
-                else if (line ~ /^  resolved_ref: /) { ref = substr(line, 17) }
-                else if (line ~ /^  resolved_commit: /) { commit = substr(line, 20) }
-            }
-            END { flush() }
-        ' apm.lock.yaml
-    )"
+    fills=()
+    while read -r n host repo ref; do
+        sha="$(ref_commit "${host}" "${repo}" "${ref}")" || sha=""
+        if [[ "${sha}" =~ ^[0-9a-f]{40}$ ]]; then
+            fills+=("${n}" "${sha}")
+            echo "resolved_commit for ${repo}#${ref} from git ls-remote: ${sha}"
+        fi
+    done < <(unpinned_dependencies)
+    if [ "${#fills[@]}" -gt 0 ]; then
+        # apm writes resolved_commit right before resolved_ref.
+        awk -v fills="${fills[*]}" '
+            BEGIN { count = split(fills, f, " "); for (i = 1; i < count; i += 2) sha[f[i]] = f[i + 1] }
+            /^[^[:space:]-]/ { in_deps = ($0 ~ /^dependencies:/) }
+            in_deps && /^- / { n++ }
+            in_deps && /^  resolved_ref: / && (n in sha) { print "  resolved_commit: " sha[n] }
+            { print }
+        ' apm.lock.yaml >apm.lock.yaml.tmp
+        mv apm.lock.yaml.tmp apm.lock.yaml
+    fi
+    unpinned="$(unpinned_dependencies)"
     if [ -n "${unpinned}" ]; then
-        echo "error: apm install left these dependencies without resolved_commit:" >&2
+        echo "error: these dependencies have no resolved_commit after apm install and git ls-remote" >&2
+        echo "(<n> <host> <repo> <ref>):" >&2
         echo "${unpinned}" >&2
-        echo "Check the apm install output for GitHub API errors (rate limit, token) and re-run." >&2
         exit 1
     fi
 fi

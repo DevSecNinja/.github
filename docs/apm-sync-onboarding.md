@@ -161,14 +161,13 @@ copied the scripts need the updated `install.sh`.
 
 ### `… is not deployed by DevSecNinja/ai-toolkit at a resolved ref`
 
-`apm install` resolves a new tag pin to a commit through the GitHub API. When
-the call fails (unauthenticated calls share the runner IP's 60-per-hour limit),
-apm 0.35.0 still exits 0 but writes the dependency without `resolved_commit`,
-and the config-sync refresh then rejects the lock. The workflow now gives apm a
-read-only App token for the ai-toolkit repo (`GITHUB_APM_PAT`), and
-`install.sh` fails right after `apm install` when any dependency has a
-`resolved_ref` but no `resolved_commit`. A repo whose `apm.yml` pins packages
-from other repos needs those repos in that token's `repositories:`.
+`apm install` resolves a new tag pin to a commit through the GitHub commits
+API. apm 0.35.0 calls it anonymously first (the runner IP's 60-per-hour limit)
+and doesn't retry a rate-limited answer with a token; it still exits 0 but
+writes the dependency without `resolved_commit`, and the config-sync refresh
+then rejects the lock. `install.sh` therefore fills a missing `resolved_commit`
+from an anonymous `git ls-remote` (not under the REST API limit; apm 0.39.3
+does the same), and fails when a ref still has no commit.
 
 ---
 
