@@ -14,6 +14,8 @@
 
 set -euo pipefail
 
+root="$(pwd -P)"
+
 # Prints the deployed_files of every skill dependency in apm.lock.yaml.
 skill_files() {
     awk '
@@ -36,16 +38,30 @@ skill_files() {
     ' apm.lock.yaml
 }
 
+# True when $1 resolves to a path inside the checkout (symlinked parents
+# included), so nothing outside it is ever removed.
+inside_checkout() {
+    local resolved
+    resolved="$(realpath -m -- "$1")" || return 1
+    [[ "${resolved}" == "${root}/"* ]]
+}
+
 if [ -f apm.lock.yaml ]; then
-    while IFS= read -r path; do
-        case "${path}" in
-        "" | /* | *..*) continue ;;
-        esac
-        if [ -e "${path}" ]; then
-            rm -rf -- "${path}"
+    mapfile -t paths < <(skill_files)
+    # Only the regular files apm recorded: files apm didn't deploy stay, and
+    # symlinks are never followed.
+    for path in "${paths[@]}"; do
+        if [ -f "${path}" ] && [ ! -L "${path}" ] && inside_checkout "${path}"; then
+            rm -f -- "${path}"
             echo "removed for redeploy: ${path}"
         fi
-    done < <(skill_files)
+    done
+    # Then the empty directories left inside the recorded ones.
+    for path in "${paths[@]}"; do
+        if [ -d "${path}" ] && [ ! -L "${path}" ] && inside_checkout "${path}"; then
+            find "${path}" -depth -type d -empty -delete
+        fi
+    done
 fi
 
 apm --version
