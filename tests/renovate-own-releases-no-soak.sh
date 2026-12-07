@@ -33,13 +33,13 @@ rules="$(
 base="$(pyjson5 --as-json "${repo_root}/.renovate/base.json5" | jq -c '{minimumReleaseAge}')"
 jq -e '.minimumReleaseAge != null and .minimumReleaseAge != "0"' <<<"${base}" >/dev/null ||
     fail "base.json5 no longer sets a release-age soak; this test assumes one"
-soak="$(jq -r '.minimumReleaseAge' <<<"${base}")"
+soaked=".minimumReleaseAge == \"$(jq -r '.minimumReleaseAge' <<<"${base}")\""
 
 check() {
     local name="$1" dep="$2" expected="$3" result
     result="$(jq -c --argjson dep "${dep}" --argjson base "${base}" \
         -f "${repo_root}/tests/lib/renovate-effective.jq" <<<"${rules}")"
-    jq -e --arg soak "${soak}" "${expected}" <<<"${result}" >/dev/null || fail "${name}: unexpected effective settings ${result}"
+    jq -e "${expected}" <<<"${result}" >/dev/null || fail "${name}: unexpected effective settings ${result}"
 }
 
 dep() {
@@ -60,10 +60,10 @@ check "own reusable workflow major" "$(dep github-actions github-tags major DevS
 
 # Everything else keeps the soak; third-party majors stay reviewed too.
 check "third-party action minor" "$(dep github-actions github-tags minor actions/checkout v6.1.0)" \
-    '.minimumReleaseAge == $soak'
+    "${soaked}"
 check "third-party action major" "$(dep github-actions github-tags major actions/checkout v6.1.0)" \
-    ".minimumReleaseAge == \$soak and ${reviewed}"
+    "${soaked} and ${reviewed}"
 check "other DevSecNinja repository" "$(dep github-actions github-tags minor DevSecNinja/ai-toolkit v0.12.0)" \
-    '.minimumReleaseAge == $soak'
+    "${soaked}"
 
 echo "DevSecNinja/.github releases skip the soak: OK"
