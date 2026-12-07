@@ -78,8 +78,8 @@ workflow, so it calls `scripts/apm-materialize/` from its own checkout.
 Runs up to sixteen linters. By default, linter failures are reported without
 failing the workflow; set `lint-fail-on-error` to `true` to make lint failures
 fail the workflow. gitleaks is the exception (after v5.3.0): a secret scan that
-fails, such as a pull request that adds a secret or a gitleaks config that
-detects nothing, always fails the workflow. In single-job mode the other
+fails, such as a pull request that adds a secret, gitleaks missing from the
+mise config or a gitleaks error, always fails the workflow. In single-job mode the other
 failed linters then show as warnings and in the job summary, and a failed setup
 step (checkout, mise install) also fails the workflow, since gitleaks couldn't
 run. Toggle individual linters on/off with boolean inputs; all

@@ -370,8 +370,7 @@ jobs:
     if: ${{ inputs.lint-gitleaks && (inputs.lint-job-mode == 'parallel' || (inputs.lint-job-mode == 'auto' && !github.event.repository.private))
       }}
     # The secret scan always blocks, whatever lint-fail-on-error says: a secret
-    # added in a pull request, a gitleaks config that detects nothing or a
-    # failed scan must not pass as a lint warning.
+    # added in a pull request or a failed scan must not pass as a lint warning.
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
