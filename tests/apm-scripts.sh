@@ -271,6 +271,11 @@ grep -Fxq "  resolved_commit: ${peeled_sha}" "${tmp_dir}/repo/apm.lock.yaml" ||
     fail "apm-materialize: the peeled tag commit must be written to the lock: $(cat "${tmp_dir}/repo/apm.lock.yaml")"
 [ "$(grep -A1 "resolved_commit" "${tmp_dir}/repo/apm.lock.yaml" | tail -n1)" = "  resolved_ref: v1.2.3" ] ||
     fail "apm-materialize: resolved_commit must be written right before resolved_ref"
+lock_with "  resolved_ref: '1.0'"
+install_in_repo GIT_LS_REMOTE="${tag_sha}"$'\trefs/tags/1.0\n' ||
+    fail "apm-materialize: a quoted numeric ref must be unquoted before git ls-remote: $(cat "${tmp_dir}/log")"
+grep -Fxq "  resolved_commit: ${tag_sha}" "${tmp_dir}/repo/apm.lock.yaml" ||
+    fail "apm-materialize: the tag commit of a quoted ref must be written to the lock"
 lock_with "  resolved_ref: v1.2.3"
 if install_in_repo GIT_LS_REMOTE=""; then
     fail "apm-materialize: a dependency without resolved_commit must fail the step"

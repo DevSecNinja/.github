@@ -171,6 +171,10 @@ ref_commit() {
 if [ -f apm.lock.yaml ]; then
     fills=()
     while read -r n host repo ref; do
+        # A numeric tag such as 1.0 is written quoted ('1.0').
+        host="$(unquote "${host}")"
+        repo="$(unquote "${repo}")"
+        ref="$(unquote "${ref}")"
         sha="$(ref_commit "${host}" "${repo}" "${ref}")" || sha=""
         if [[ "${sha}" =~ ^[0-9a-f]{40}$ ]]; then
             fills+=("${n}" "${sha}")
