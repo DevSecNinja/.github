@@ -109,13 +109,17 @@ fi
 # symlinked parent) and unsafe paths stay.
 rm -rf "${tmp_dir}/repo" "${calls}" "${tmp_dir}/external"
 mkdir -p "${tmp_dir}/repo/.agents/skills/a-skill/scripts" "${tmp_dir}/repo/.agents/skills/b-skill" \
+    "${tmp_dir}/repo/.agents/skills/d-skill" "${tmp_dir}/repo/.agents/skills/e-skill" \
     "${tmp_dir}/repo/.github/instructions" "${tmp_dir}/external/c-skill"
 touch "${calls}" "${tmp_dir}/repo/.agents/skills/a-skill/SKILL.md" \
     "${tmp_dir}/repo/.agents/skills/a-skill/scripts/run.py" \
     "${tmp_dir}/repo/.agents/skills/b-skill/SKILL.md" "${tmp_dir}/repo/.agents/skills/b-skill/NOTES.md" \
+    "${tmp_dir}/repo/.agents/skills/d-skill/SKILL.md" \
+    "${tmp_dir}/repo/.agents/skills/e-skill/a #1.md" "${tmp_dir}/repo/.agents/skills/e-skill/b #2.md" \
     "${tmp_dir}/repo/.github/instructions/a.instructions.md" "${tmp_dir}/outside" \
     "${tmp_dir}/external/c-skill/SKILL.md"
 ln -s "${tmp_dir}/external" "${tmp_dir}/repo/.agents/linked"
+ln -s skills/d-skill "${tmp_dir}/repo/.agents/alias"
 echo "dependencies: {}" >"${tmp_dir}/repo/apm.yml"
 cat >"${tmp_dir}/repo/apm.lock.yaml" <<'EOF'
 lockfile_version: '1'
@@ -149,6 +153,17 @@ dependencies:
   deployed_files:
   - .agents/linked/c-skill
   - .agents/linked/c-skill/SKILL.md
+- repo_url: owner/toolkit
+  name: toolkit-skill-d
+  package_type: claude_skill
+  deployed_files:
+  - .agents/alias/SKILL.md
+- repo_url: owner/toolkit
+  name: toolkit-skill-e
+  package_type: claude_skill
+  deployed_files:
+  - '.agents/skills/e-skill/a #1.md'
+  - ".agents/skills/e-skill/b #2.md"
 deployments:
 - kind: project-relative
   value: .github/instructions/a.instructions.md
@@ -170,6 +185,10 @@ expect_calls $'apm --version\napm install'
 [ -f "${tmp_dir}/outside" ] || fail "apm-materialize: a lock path outside the repo must not be removed"
 [ -f "${tmp_dir}/external/c-skill/SKILL.md" ] ||
     fail "apm-materialize: a path behind a symlinked parent must not be removed"
+[ -f "${tmp_dir}/repo/.agents/skills/d-skill/SKILL.md" ] ||
+    fail "apm-materialize: a path behind a symlink inside the checkout must not be removed"
+[ ! -e "${tmp_dir}/repo/.agents/skills/e-skill/a #1.md" ] && [ ! -e "${tmp_dir}/repo/.agents/skills/e-skill/b #2.md" ] ||
+    fail "apm-materialize: quoted lock paths must be decoded and removed"
 rm -rf "${tmp_dir}/outside" "${tmp_dir}/external"
 
 echo "✓ apm-sync and apm-materialize scripts behave as before."

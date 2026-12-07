@@ -46,19 +46,47 @@ inside_checkout() {
     [[ "${resolved}" == "${root}/"* ]]
 }
 
+# Prints $1 with YAML scalar quoting removed: a path with ": " or " #" in it is
+# written quoted.
+unquote() {
+    local s="$1" sq="'" dq='"' bs="\\"
+    if [[ "${s}" == "${sq}"*"${sq}" && "${#s}" -ge 2 ]]; then
+        s="${s:1:${#s}-2}"
+        s="${s//"${sq}${sq}"/"${sq}"}"
+    elif [[ "${s}" == "${dq}"*"${dq}" && "${#s}" -ge 2 ]]; then
+        s="${s:1:${#s}-2}"
+        s="${s//"${bs}${dq}"/"${dq}"}"
+        s="${s//"${bs}${bs}"/"${bs}"}"
+    fi
+    printf '%s\n' "${s}"
+}
+
+# True when no component of $1 is a symlink, so the path is never reached
+# through a link, even one that points inside the checkout.
+no_symlinks() {
+    local current="$1"
+    while [ "${current}" != "." ] && [ "${current}" != "/" ]; do
+        [ ! -L "${current}" ] || return 1
+        current="$(dirname -- "${current}")"
+    done
+}
+
 if [ -f apm.lock.yaml ]; then
-    mapfile -t paths < <(skill_files)
+    paths=()
+    while IFS= read -r line; do
+        paths+=("$(unquote "${line}")")
+    done < <(skill_files)
     # Only the regular files apm recorded: files apm didn't deploy stay, and
-    # symlinks are never followed.
+    # no path through a symlink is touched.
     for path in "${paths[@]}"; do
-        if [ -f "${path}" ] && [ ! -L "${path}" ] && inside_checkout "${path}"; then
+        if [ -f "${path}" ] && no_symlinks "${path}" && inside_checkout "${path}"; then
             rm -f -- "${path}"
             echo "removed for redeploy: ${path}"
         fi
     done
     # Then the empty directories left inside the recorded ones.
     for path in "${paths[@]}"; do
-        if [ -d "${path}" ] && [ ! -L "${path}" ] && inside_checkout "${path}"; then
+        if [ -d "${path}" ] && no_symlinks "${path}" && inside_checkout "${path}"; then
             find "${path}" -depth -type d -empty -delete
         fi
     done
