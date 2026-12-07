@@ -142,6 +142,10 @@ on the event (v4.1.0+):
   which then logs the paths it can't fingerprint. Keep `upload-sarif: true` on
   public repositories, or the findings aren't published anywhere. Private
   repositories get the full log, annotations, summary and artifact instead.
+  These only warn, unless the caller sets `gitleaks-history-blocking: true`
+  (after v5.3.0): then a finding fails the scan. Turn it on in the
+  Secret scan caller once existing findings are triaged (rotated, or listed in
+  `.gitleaksignore`), so a new one fails the weekly run.
   Internal repositories, whose logs every enterprise member can read, and a
   failed visibility lookup count as public.
   Repositories whose Lint caller runs on pull requests only get the full-history
@@ -331,6 +335,7 @@ every ignore.
 | `lint-job-mode`                | `auto`, `single`, or `parallel` (see above). Default: `auto`. v3.3.0+. |
 | `upload-sarif`                 | Upload SARIF (checkov, trivy, zizmor, language linters). Default: on.  |
 | `upload-gitleaks-history`      | Upload the gitleaks history (see above). Default: on. After v5.2.1.    |
+| `gitleaks-history-blocking`    | Fail on private history findings (see above). Default: off. v5.3.0+.   |
 | `lint-dprint`                  | Markdown formatting (dprint). Default: `true`.                         |
 | `lint-yamlfmt`                 | YAML formatting (yamlfmt). Default: `true`.                            |
 | `lint-yamllint`                | YAML linting (yamllint). Default: `true`.                              |

@@ -178,6 +178,14 @@ grep -Fq '::warning::gitleaks found 2 finding(s) in the git history. See the job
 grep -Fq 'finding(s) in the git history' <<<"${summary}" || fail "expected a history summary; got: ${summary}"
 [ -s "${tmp_dir}/private-runner-temp/gitleaks-findings.json" ] || fail "private history findings must be uploadable"
 assert_redacted private
+# gitleaks-history-blocking fails the scan on private history findings,
+# after the same warning, annotations and summary.
+FAKE_VISIBILITY=private GITLEAKS_HISTORY_BLOCKING=true scan private
+[ "${status}" -eq 1 ] || fail "gitleaks-history-blocking must fail on findings (got ${status}): ${out}"
+grep -Fq '::error::gitleaks-history-blocking is on' <<<"${out}" || fail "expected the fail-on error; got: ${out}"
+[ "$(grep -c '^::warning file=' <<<"${out}")" -eq 2 ] || fail "the failing scan must still annotate; got: ${out}"
+grep -Fq 'finding(s) in the git history' <<<"${summary}" || fail "the failing scan must still summarise; got: ${summary}"
+assert_redacted private
 
 # Public history (also internal repositories and a failed visibility lookup):
 # SARIF and a count only. The
@@ -268,6 +276,10 @@ for visibility in public internal error; do
         fail "SARIF results must carry only the stable fingerprint, and their line in the message"
     assert_redacted public
 done
+# Public history findings are code scanning alerts: the private-only switch
+# doesn't fail them.
+GITLEAKS_HISTORY_BLOCKING=true scan public
+[ "${status}" -eq 0 ] || fail "gitleaks-history-blocking must not fail a public history scan (got ${status}): ${out}"
 UPLOAD_SARIF=false scan public
 grep -Fq 'upload-sarif is off, so they are not published' <<<"${out}" ||
     fail "without SARIF uploads the warning must say the findings are not published; got: ${out}"
