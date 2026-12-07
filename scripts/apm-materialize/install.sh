@@ -122,3 +122,34 @@ for path in "${plain[@]}"; do
         chmod a-x -- "${path}"
     fi
 done
+
+# apm writes a dependency without resolved_commit when it can't resolve a new
+# ref to a commit (for example when the GitHub API rate-limits it), and still
+# exits 0. Fail instead of opening a materialize PR with an unpinned lock.
+if [ -f apm.lock.yaml ]; then
+    unpinned="$(
+        awk '
+            function flush() {
+                if (ref != "" && commit == "") print name " (" ref ")"
+                name = ""; ref = ""; commit = ""
+            }
+            /^[^[:space:]-]/ { flush(); in_deps = ($0 ~ /^dependencies:/); next }
+            !in_deps { next }
+            /^- / { flush() }
+            {
+                line = $0
+                sub(/^- /, "  ", line)
+                if (line ~ /^  name: /) { name = substr(line, 9) }
+                else if (line ~ /^  resolved_ref: /) { ref = substr(line, 17) }
+                else if (line ~ /^  resolved_commit: /) { commit = substr(line, 20) }
+            }
+            END { flush() }
+        ' apm.lock.yaml
+    )"
+    if [ -n "${unpinned}" ]; then
+        echo "error: apm install left these dependencies without resolved_commit:" >&2
+        echo "${unpinned}" >&2
+        echo "Check the apm install output for GitHub API errors (rate limit, token) and re-run." >&2
+        exit 1
+    fi
+fi

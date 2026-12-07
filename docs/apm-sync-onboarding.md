@@ -159,6 +159,17 @@ install with "no trustworthy local deployment baseline" instead.
 from the pinned source. An unchanged skill comes back byte for byte. Repos that
 copied the scripts need the updated `install.sh`.
 
+### `… is not deployed by DevSecNinja/ai-toolkit at a resolved ref`
+
+`apm install` resolves a new tag pin to a commit through the GitHub API. When
+the call fails (unauthenticated calls share the runner IP's 60-per-hour limit),
+apm 0.35.0 still exits 0 but writes the dependency without `resolved_commit`,
+and the config-sync refresh then rejects the lock. The workflow now gives apm a
+read-only App token for the ai-toolkit repo (`GITHUB_APM_PAT`), and
+`install.sh` fails right after `apm install` when any dependency has a
+`resolved_ref` but no `resolved_commit`. A repo whose `apm.yml` pins packages
+from other repos needs those repos in that token's `repositories:`.
+
 ---
 
 ## Related docs

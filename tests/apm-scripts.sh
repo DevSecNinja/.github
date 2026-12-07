@@ -233,4 +233,30 @@ EOF
 [ -x "${tmp_dir}/repo/.agents/skills/f-skill/run.sh" ] ||
     fail "apm-materialize: a redeployed executable file must stay executable"
 
+# apm-materialize/install.sh: fails when apm install leaves a dependency with a
+# resolved_ref but no resolved_commit (an unresolved ref, e.g. rate-limited).
+lock_with() {
+    rm -rf "${tmp_dir}/repo" "${calls}"
+    mkdir -p "${tmp_dir}/repo"
+    touch "${calls}"
+    echo "dependencies: {}" >"${tmp_dir}/repo/apm.yml"
+    printf '%s\n' "lockfile_version: '1'" "dependencies:" "- repo_url: owner/toolkit" \
+        "  name: toolkit-instruction" "$@" "  version: 1.0.0" >"${tmp_dir}/repo/apm.lock.yaml"
+}
+install_in_repo() {
+    (
+        cd "${tmp_dir}/repo"
+        env PATH="${bin}:${PATH}" CALLS="${calls}" HOME="${tmp_dir}/home" \
+            bash "${repo_root}/scripts/apm-materialize/install.sh" >"${tmp_dir}/log" 2>&1
+    )
+}
+lock_with "  resolved_ref: v1.2.3"
+if install_in_repo; then
+    fail "apm-materialize: a dependency without resolved_commit must fail the step"
+fi
+grep -Fq "toolkit-instruction (v1.2.3)" "${tmp_dir}/log" ||
+    fail "apm-materialize: the unpinned dependency must be named: $(cat "${tmp_dir}/log")"
+lock_with "  resolved_commit: 0123456789abcdef0123456789abcdef01234567" "  resolved_ref: v1.2.3"
+install_in_repo || fail "apm-materialize: a pinned dependency must pass: $(cat "${tmp_dir}/log")"
+
 echo "✓ apm-sync and apm-materialize scripts behave as before."
