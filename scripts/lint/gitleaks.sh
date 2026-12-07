@@ -53,12 +53,22 @@ if [ "${canary_status}" -eq 0 ]; then
         config_text="${GITLEAKS_CONFIG_TOML}"
     fi
     # Only a selected config with neither rules nor an extend (of the built-in
-    # rules or another file) provably has no rules. Any `rules` or `extend`
-    # table header ([extend], [ extend ], [["rules"]], [extend.x]) or key
-    # (extend.useDefault, rules = [...]) counts. Others may still detect other
-    # secrets, for example with GitHub tokens allowlisted: warn.
-    rules_or_extend='^[[:space:]]*(\[\[?[[:space:]]*["'\'']?(rules|extend)["'\'']?[[:space:]]*[].]|["'\'']?(rules|extend)["'\'']?[[:space:]]*[.=])'
-    if [ "${config_selected}" = true ] && ! grep -Eq "${rules_or_extend}" <<<"${config_text}"; then
+    # rules or another file) provably has no rules. It is parsed as TOML, so
+    # text in strings doesn't count, and its top-level keys are compared
+    # case-insensitively, as gitleaks reads them. The runner's Python 3.11+
+    # has tomllib. Others may still detect other secrets, for example with
+    # GitHub tokens allowlisted, and a config Python can't parse may too: warn.
+    has_rules=0
+    if [ "${config_selected}" = true ]; then
+        /usr/bin/python3 -c '
+import sys, tomllib
+try:
+    keys = {key.lower() for key in tomllib.loads(sys.stdin.read())}
+except tomllib.TOMLDecodeError:
+    sys.exit(0)
+sys.exit(0 if keys & {"rules", "extend"} else 3)' <<<"${config_text}" || has_rules=$?
+    fi
+    if [ "${has_rules}" -eq 3 ]; then
         echo "::error::The gitleaks config detects nothing: it has no rules of its own and doesn't extend gitleaks' built-in rules. Add '[extend] useDefault = true' to it."
         exit 1
     fi

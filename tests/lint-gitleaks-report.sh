@@ -368,6 +368,17 @@ done
 printf '[ extend ]\npath = "%s/rules.toml"\n' "${CONFIG_DIR}" >"${CONFIG_DIR}/.gitleaks.toml"
 BASE_SHA="$(git -C "${tmp_dir}/pr" rev-parse HEAD~1)" HEAD_SHA="$(git -C "${tmp_dir}/pr" rev-parse HEAD)" scan pr
 grep -Fq "${canary_warning}" <<<"${out}" || fail "a '[ extend ]' config must only warn; got: ${out}"
+# gitleaks reads keys case-insensitively: [EXTEND] still keeps the built-in
+# rules, so with GitHub tokens allowlisted it only warns, and the scan runs.
+printf '[EXTEND]\nuseDefault = true\n\n[allowlist]\nregexes = ["ghp_"]\n' >"${CONFIG_DIR}/.gitleaks.toml"
+BASE_SHA="$(git -C "${tmp_dir}/pr" rev-parse HEAD~1)" HEAD_SHA="$(git -C "${tmp_dir}/pr" rev-parse HEAD)" scan pr
+[ "${status}" -eq 0 ] || fail "an '[EXTEND]' config must only warn (got ${status}): ${out}"
+grep -Fq "${canary_warning}" <<<"${out}" || fail "an '[EXTEND]' config must warn; got: ${out}"
+# Text inside a TOML string isn't a table: this allowlist-only config fails.
+printf "[allowlist]\ndescription = '''\n[extend]\n[[rules]]\n'''\nregexes = [\"x\"]\n" >"${CONFIG_DIR}/.gitleaks.toml"
+BASE_SHA="$(git -C "${tmp_dir}/pr" rev-parse HEAD~1)" HEAD_SHA="$(git -C "${tmp_dir}/pr" rev-parse HEAD)" scan pr
+[ "${status}" -eq 1 ] || fail "headers inside a TOML string must not count (got ${status}): ${out}"
+[ "${out}" = "${canary_error}" ] || fail "headers inside a TOML string must not count; got: ${out}"
 # An empty config file replaces the built-in rules with none: it fails.
 : >"${CONFIG_DIR}/.gitleaks.toml"
 BASE_SHA="$(git -C "${tmp_dir}/pr" rev-parse HEAD~1)" HEAD_SHA="$(git -C "${tmp_dir}/pr" rev-parse HEAD)" scan pr
