@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [6.0.1](https://github.com/DevSecNinja/.github/compare/v6.0.0...v6.0.1) (2026-12-07)
+
+
+### 🐛 Bug Fixes
+
+* **apm:** keep file modes when materialize redeploys skills ([#722](https://github.com/DevSecNinja/.github/issues/722)) ([2b22cda](https://github.com/DevSecNinja/.github/commit/2b22cdad9e93068ae536859feea42fdd7a2a0bdd))
+* **apm:** redeploy locked skills so materialize doesn't delete them ([#717](https://github.com/DevSecNinja/.github/issues/717)) ([b3b198e](https://github.com/DevSecNinja/.github/commit/b3b198ec59654e29b340a11be0edd63b6653a226))
+
 ## [6.0.0](https://github.com/DevSecNinja/.github/compare/v5.3.0...v6.0.0) (2026-12-07)
 
 
