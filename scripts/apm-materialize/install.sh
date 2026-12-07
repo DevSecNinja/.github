@@ -78,6 +78,8 @@ no_symlinks() {
     done
 }
 
+executable=()
+plain=()
 if [ -f apm.lock.yaml ]; then
     paths=()
     while IFS= read -r line; do
@@ -87,6 +89,11 @@ if [ -f apm.lock.yaml ]; then
     # no path through a symlink is touched.
     for path in "${paths[@]}"; do
         if [ -f "${path}" ] && no_symlinks "${path}" && inside_checkout "${path}"; then
+            if [ -x "${path}" ]; then
+                executable+=("${path}")
+            else
+                plain+=("${path}")
+            fi
             rm -f -- "${path}"
             echo "removed for redeploy: ${path}"
         fi
@@ -101,3 +108,17 @@ fi
 
 apm --version
 apm install
+
+# apm writes skill scripts as executable. Give each redeployed file back the
+# mode it had, so the materialize PR never carries a mode-only change, which
+# the open-pr action's signed API commit can't make.
+for path in "${executable[@]}"; do
+    if [ -f "${path}" ] && no_symlinks "${path}"; then
+        chmod a+x -- "${path}"
+    fi
+done
+for path in "${plain[@]}"; do
+    if [ -f "${path}" ] && no_symlinks "${path}"; then
+        chmod a-x -- "${path}"
+    fi
+done

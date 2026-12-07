@@ -22,6 +22,14 @@ mkdir -p "${bin}"
 cat >"${bin}/apm" <<'EOF'
 #!/usr/bin/env bash
 echo "apm $*" >>"${CALLS}"
+# APM_REDEPLOY: files "apm install" writes back, executable as apm does.
+if [ "$1" = install ] && [ -n "${APM_REDEPLOY:-}" ]; then
+    for file in ${APM_REDEPLOY}; do
+        mkdir -p "$(dirname "${file}")"
+        touch "${file}"
+        chmod 755 "${file}"
+    done
+fi
 [ "${APM_FAIL:-}" != "$1" ]
 EOF
 cat >"${bin}/curl" <<'EOF'
@@ -194,5 +202,35 @@ expect_calls $'apm --version\napm install'
 [ -f "${tmp_dir}/repo/.agents/skills/e-skill/caf\\u00e9.md" ] ||
     fail "apm-materialize: a path with an unsupported YAML escape must be skipped, not taken literally"
 rm -rf "${tmp_dir}/outside" "${tmp_dir}/external"
+
+# apm-materialize/install.sh: a redeployed file gets its old mode back (apm
+# writes skill scripts as 755), so the materialize PR has no mode-only change.
+rm -rf "${tmp_dir}/repo" "${calls}"
+mkdir -p "${tmp_dir}/repo/.agents/skills/f-skill"
+touch "${calls}" "${tmp_dir}/repo/.agents/skills/f-skill/tool.py" "${tmp_dir}/repo/.agents/skills/f-skill/run.sh"
+chmod 644 "${tmp_dir}/repo/.agents/skills/f-skill/tool.py"
+chmod 755 "${tmp_dir}/repo/.agents/skills/f-skill/run.sh"
+echo "dependencies: {}" >"${tmp_dir}/repo/apm.yml"
+cat >"${tmp_dir}/repo/apm.lock.yaml" <<'EOF'
+lockfile_version: '1'
+dependencies:
+- repo_url: owner/toolkit
+  name: toolkit-skill-f
+  package_type: claude_skill
+  deployed_files:
+  - .agents/skills/f-skill
+  - .agents/skills/f-skill/tool.py
+  - .agents/skills/f-skill/run.sh
+EOF
+(
+    cd "${tmp_dir}/repo"
+    env PATH="${bin}:${PATH}" CALLS="${calls}" HOME="${tmp_dir}/home" \
+        APM_REDEPLOY=".agents/skills/f-skill/tool.py .agents/skills/f-skill/run.sh" \
+        bash "${repo_root}/scripts/apm-materialize/install.sh" >"${tmp_dir}/log" 2>&1
+) || fail "apm-materialize: install.sh with a redeployed skill failed: $(cat "${tmp_dir}/log")"
+[ -f "${tmp_dir}/repo/.agents/skills/f-skill/tool.py" ] && [ ! -x "${tmp_dir}/repo/.agents/skills/f-skill/tool.py" ] ||
+    fail "apm-materialize: a redeployed file that wasn't executable must not become executable"
+[ -x "${tmp_dir}/repo/.agents/skills/f-skill/run.sh" ] ||
+    fail "apm-materialize: a redeployed executable file must stay executable"
 
 echo "✓ apm-sync and apm-materialize scripts behave as before."
