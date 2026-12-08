@@ -405,6 +405,54 @@ for name, context, expected in pages_scenarios:
     check("pages.yml", name, running_jobs(pages, context, PAGES_OUTPUTS), expected)
 
 
+def step_if(path: Path, job: str, step: str) -> str:
+    """The `if:` of step `step` in job `job`, with YAML line folding applied."""
+    lines = path.read_text(encoding="utf-8").splitlines()
+    start = lines.index(f"  {job}:")
+    for i in range(start + 1, len(lines)):
+        if re.match(r"^  \S", lines[i]):
+            break
+        if lines[i] == f"      - name: {step}":
+            for j in range(i + 1, len(lines)):
+                if lines[j].startswith("      - ") or re.match(r"^  \S", lines[j]):
+                    break
+                match = re.match(r"^        if:\s*(.*)$", lines[j])
+                if match:
+                    value = match.group(1).strip()
+                    parts = [] if value in (">-", ">", "|-", "|") else [value]
+                    k = j + 1
+                    while k < len(lines) and lines[k].startswith("          ") and lines[k].strip():
+                        parts.append(lines[k].strip())
+                        k += 1
+                    return " ".join(parts)
+    raise ValueError(f"no `if:` on step {step!r} of job {job!r} in {path}")
+
+
+# Cloudflare detection is a step of validate-inputs (DevSecNinja/.github#737):
+# its outputs gate every Cloudflare job, and it must not run where no
+# Cloudflare secret or preview can exist (bot and fork PRs), so a failure there
+# can't skip the tests. The job scenarios above can't see a step condition.
+detect_if = step_if(WORKFLOWS / "pages.yml", "validate-inputs", "Detect Cloudflare secrets")
+detect_scenarios = {
+    "push to main": True,
+    "push to main by renovate[bot] (branch automerge)": True,
+    "workflow_dispatch on main": True,
+    "human PR opened": True,
+    "human PR synchronize": True,
+    "human changes PR base branch": True,
+    "human PR closed": True,
+    "fork PR opened": False,
+    "Renovate PR synchronize": False,
+    "Renovate PR updated by a human": False,
+    "Dependabot PR opened": False,
+}
+pages_contexts = {name: context for name, context, _ in pages_scenarios}
+for name, want in detect_scenarios.items():
+    got = truthy(Evaluator(pages_contexts[name], True).evaluate(detect_if))
+    if got != want:
+        failures.append(f"pages.yml: {name}\n    Cloudflare detection step runs: expected {want}, actual {got}")
+
+
 def lint_context(*, mode="auto", private=False, has_repository=True, event_name="pull_request", **toggles):
     inputs = {
         f"lint-{name}": True
