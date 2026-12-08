@@ -279,17 +279,19 @@ jobs:
         run: bash "${RUNNER_TEMP}/devsecninja-pages/scripts/pages/validate-inputs.sh"
       - name: Detect Cloudflare secrets
         # On pull_request this only feeds the preview jobs, which never run for
-        # Renovate/Dependabot PRs, so skip it for those PRs: its outputs stay
-        # empty and every Cloudflare job skips. Never skipped on push,
-        # release, or workflow_dispatch: production deploys depend on it. A
-        # step here rather than its own job, which billed a full minute for a
-        # few seconds of work on every run.
+        # Renovate/Dependabot or fork PRs, so skip it for those PRs: its
+        # outputs stay empty and every Cloudflare job skips. A fork PR also
+        # has no Cloudflare secrets, so detection would fail validate-inputs
+        # and skip the tests. Never skipped on push, release, or
+        # workflow_dispatch: production deploys depend on it. A step here
+        # rather than its own job, which billed a full minute for a few seconds
+        # of work on every run.
         id: detect
         if: >-
-          github.event_name != 'pull_request' || github.event.action == 'closed'
-          || (github.event.pull_request.user.login != 'renovate[bot]'
+          github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository
+          && (github.event.action == 'closed' || (github.event.pull_request.user.login != 'renovate[bot]'
           && github.event.pull_request.user.login != 'dependabot[bot]' && github.actor != 'renovate[bot]'
-          && github.actor != 'dependabot[bot]')
+          && github.actor != 'dependabot[bot]')))
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
