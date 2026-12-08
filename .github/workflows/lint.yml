@@ -449,9 +449,8 @@ jobs:
           path: |-
             ~/.local/share/mise/installs
             ~/.local/share/mise/plugins
-          key: mise-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/mise.toml', '**/mise.*.toml', '**/.mise.toml',
-            '**/.mise.*.toml', '**/mise.lock', '**/.mise.lock', '**/.config/mise/config*.toml', '**/.tool-versions', '**/.python-version')
-            }}
+          key: mise-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.*', '.mise.*', 'mise/**', '.mise/**', '.config/mise.*',
+            '.config/mise/**', '.tool-versions', '.python-version') }}
           restore-keys: mise-tools-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Install mise
@@ -1317,9 +1316,8 @@ jobs:
           path: |-
             ~/.local/share/mise/installs
             ~/.local/share/mise/plugins
-          key: mise-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/mise.toml', '**/mise.*.toml', '**/.mise.toml',
-            '**/.mise.*.toml', '**/mise.lock', '**/.mise.lock', '**/.config/mise/config*.toml', '**/.tool-versions', '**/.python-version')
-            }}
+          key: mise-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.*', '.mise.*', 'mise/**', '.mise/**', '.config/mise.*',
+            '.config/mise/**', '.tool-versions', '.python-version') }}
           restore-keys: mise-tools-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Install mise

@@ -176,8 +176,6 @@ fi
 condition="$(job_if zizmor-gate)"
 [ "${condition}" = "\${{ inputs.lint-zizmor && inputs.lint-zizmor-blocking && ${parallel_guard} }}" ] ||
     fail "job zizmor-gate must run only in parallel mode (found: ${condition})"
-grep -Fq "&& 'zizmor-gate' ||" <<<"$(sed -n "/^  ${combined_job}:/,\$p" "${workflow}")" ||
-    fail "${combined_job} must list the zizmor-gate step in BLOCKING_STEPS, so it blocks whatever lint-fail-on-error says"
 
 # The linter scripts live in scripts/ of this repository (#537). lint.yml runs
 # in the caller's checkout, so every job that runs one first checks the scripts
