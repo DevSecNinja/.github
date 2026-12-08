@@ -1406,6 +1406,7 @@ by individual repositories via their `renovate.json5`.
 | `semanticCommits.json5`   | Commit types and scopes for Renovate PRs (see Commit types)        |
 | `go.json5`                | **Opt-in.** `go mod tidy` after Go module updates (Go source only) |
 | `typescript-eslint.json5` | **Opt-in.** Caps `typescript` to the typescript-eslint peer range  |
+| `private.json5`           | **Opt-in.** Private repos: majors wait for a Dashboard tick        |
 
 ### Batching and schedule
 
@@ -1417,7 +1418,9 @@ CI), Renovate batches its work
   ("all non-major dependencies"). It overrides the specific groups (go, mise, vite,
   postgres, chezmoi) for non-major updates, which therefore still land
   together; those groups keep their own PR for major updates only.
-- **Not batched:** major updates (separate, manual), pins (separate, no soak), dprint plugins (separate, soaked), vulnerability fixes
+- **Not batched:** major updates (separate, manual; in private repositories
+  that extend `private.json5`, only after a tick on the Dependency Dashboard,
+  so an unapproved major costs no CI), pins (separate, no soak), dprint plugins (separate, soaked), vulnerability fixes
   (separate, immediate), `docker-gated-` images (separate, so the
   [ADR 0005](design-decisions/0005-pr-age-cooldown-for-untrusted-timestamps.md)
   cooldown keeps working), and the dotfiles devcontainer image (branch
