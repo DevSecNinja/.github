@@ -159,6 +159,21 @@ install with "no trustworthy local deployment baseline" instead.
 from the pinned source. An unchanged skill comes back byte for byte. Repos that
 copied the scripts need the updated `install.sh`.
 
+### `… is not deployed by DevSecNinja/ai-toolkit at a resolved ref`
+
+`apm install` resolves a new tag pin to a commit through the GitHub commits
+API. apm 0.35.0 calls it anonymously first (the runner IP's 60-per-hour limit)
+and doesn't retry a rate-limited answer with a token; it still exits 0 but
+writes the dependency without `resolved_commit`, and the config-sync refresh
+then rejects the lock. `install.sh` therefore fills a missing `resolved_commit`
+from an anonymous `git ls-remote` (not under the REST API limit; apm 0.39.3
+does the same), and fails when a ref still has no commit.
+
+`install.sh` runs `apm install --no-frozen` when apm offers that flag: from
+apm 0.38, `apm install` is `--frozen` by default when `CI` is set, and refuses
+the out-of-sync lock this job exists to refresh. Older apm has no such flag and
+isn't frozen, so it gets a plain `apm install`.
+
 ---
 
 ## Related docs

@@ -21,6 +21,12 @@ calls="${tmp_dir}/calls"
 mkdir -p "${bin}"
 cat >"${bin}/apm" <<'EOF'
 #!/usr/bin/env bash
+# `apm install --help` isn't logged; it offers --no-frozen when APM_NO_FROZEN
+# is set, like apm 0.38.
+if [ "$1" = install ] && [ "${2:-}" = --help ]; then
+    [ -z "${APM_NO_FROZEN:-}" ] || echo "  --frozen / --no-frozen"
+    exit 0
+fi
 echo "apm $*" >>"${CALLS}"
 # APM_REDEPLOY: files "apm install" writes back, executable as apm does.
 if [ "$1" = install ] && [ -n "${APM_REDEPLOY:-}" ]; then
@@ -41,6 +47,17 @@ EOF
 cat >"${bin}/python3" <<'EOF'
 #!/usr/bin/env bash
 echo "python3 $*" >>"${CALLS}"
+EOF
+# GIT_LS_REMOTE: what `git ls-remote` prints (nothing by default).
+cat >"${bin}/git" <<'EOF'
+#!/usr/bin/env bash
+for arg in "$@"; do
+    if [ "${arg}" = ls-remote ]; then
+        printf '%s' "${GIT_LS_REMOTE:-}"
+        exit 0
+    fi
+done
+exit 1
 EOF
 chmod +x "${bin}"/*
 
@@ -103,9 +120,13 @@ expect_calls "python3 -m pip install --user apm-cli==0.35.0"
 [ "$(cat "${tmp_dir}/path")" = "${tmp_dir}/home/.local/bin" ] ||
     fail "apm-materialize: ~/.local/bin must be added to GITHUB_PATH"
 
-# apm-materialize/install.sh: logs the version, then installs.
+# apm-materialize/install.sh: logs the version, then installs, with
+# --no-frozen when apm offers it (apm 0.38 is frozen by default under CI).
 run apm-materialize/install.sh yes || fail "apm-materialize: install.sh failed: $(cat "${tmp_dir}/log")"
 expect_calls $'apm --version\napm install'
+run apm-materialize/install.sh yes APM_NO_FROZEN=1 ||
+    fail "apm-materialize: install.sh with --no-frozen failed: $(cat "${tmp_dir}/log")"
+expect_calls $'apm --version\napm install --no-frozen'
 if run apm-materialize/install.sh yes APM_FAIL=install; then
     fail "apm-materialize: a failed apm install must fail the step"
 fi
@@ -232,5 +253,46 @@ EOF
     fail "apm-materialize: a redeployed file that wasn't executable must not become executable"
 [ -x "${tmp_dir}/repo/.agents/skills/f-skill/run.sh" ] ||
     fail "apm-materialize: a redeployed executable file must stay executable"
+
+# apm-materialize/install.sh: a dependency apm left with a resolved_ref but no
+# resolved_commit (a rate-limited commits API) gets its commit from git
+# ls-remote, preferring a peeled annotated tag; without one the step fails.
+lock_with() {
+    rm -rf "${tmp_dir}/repo" "${calls}"
+    mkdir -p "${tmp_dir}/repo"
+    touch "${calls}"
+    echo "dependencies: {}" >"${tmp_dir}/repo/apm.yml"
+    printf '%s\n' "lockfile_version: '1'" "dependencies:" "- repo_url: owner/toolkit" \
+        "  name: toolkit-instruction" "  host: github.com" "$@" "  version: 1.0.0" >"${tmp_dir}/repo/apm.lock.yaml"
+}
+install_in_repo() {
+    (
+        cd "${tmp_dir}/repo"
+        env PATH="${bin}:${PATH}" CALLS="${calls}" HOME="${tmp_dir}/home" "$@" \
+            bash "${repo_root}/scripts/apm-materialize/install.sh" >"${tmp_dir}/log" 2>&1
+    )
+}
+tag_sha=1111111111111111111111111111111111111111
+peeled_sha=2222222222222222222222222222222222222222
+lock_with "  resolved_ref: v1.2.3"
+install_in_repo GIT_LS_REMOTE="${tag_sha}"$'\trefs/tags/v1.2.3\n'"${peeled_sha}"$'\trefs/tags/v1.2.3^{}\n' ||
+    fail "apm-materialize: a ref git ls-remote resolves must pass: $(cat "${tmp_dir}/log")"
+grep -Fxq "  resolved_commit: ${peeled_sha}" "${tmp_dir}/repo/apm.lock.yaml" ||
+    fail "apm-materialize: the peeled tag commit must be written to the lock: $(cat "${tmp_dir}/repo/apm.lock.yaml")"
+[ "$(grep -A1 "resolved_commit" "${tmp_dir}/repo/apm.lock.yaml" | tail -n1)" = "  resolved_ref: v1.2.3" ] ||
+    fail "apm-materialize: resolved_commit must be written right before resolved_ref"
+lock_with "  resolved_ref: '1.0'"
+install_in_repo GIT_LS_REMOTE="${tag_sha}"$'\trefs/tags/1.0\n' ||
+    fail "apm-materialize: a quoted numeric ref must be unquoted before git ls-remote: $(cat "${tmp_dir}/log")"
+grep -Fxq "  resolved_commit: ${tag_sha}" "${tmp_dir}/repo/apm.lock.yaml" ||
+    fail "apm-materialize: the tag commit of a quoted ref must be written to the lock"
+lock_with "  resolved_ref: v1.2.3"
+if install_in_repo GIT_LS_REMOTE=""; then
+    fail "apm-materialize: a dependency without resolved_commit must fail the step"
+fi
+grep -Fq "1 github.com owner/toolkit v1.2.3" "${tmp_dir}/log" ||
+    fail "apm-materialize: the unpinned dependency must be named: $(cat "${tmp_dir}/log")"
+lock_with "  resolved_commit: 0123456789abcdef0123456789abcdef01234567" "  resolved_ref: v1.2.3"
+install_in_repo || fail "apm-materialize: a pinned dependency must pass: $(cat "${tmp_dir}/log")"
 
 echo "✓ apm-sync and apm-materialize scripts behave as before."
