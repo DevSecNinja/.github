@@ -2,7 +2,8 @@
 #
 # Checks the Renovate custom manager for apm.yml tag pins: whole-package and
 # subpath pins must both resolve to the owner/repo that the github-tags
-# datasource looks up, and every pin in this repository's apm.yml must match.
+# datasource looks up, every tag pin in this repository's apm.yml must match,
+# and commit pins (Renovate's apm manager's) must not.
 
 set -euo pipefail
 
@@ -55,15 +56,23 @@ for line, want in cases.items():
         errors.append(f"{line.strip()}: want {want}, got {got}")
 
 with open(os.environ["APM_YML"], encoding="utf-8") as apm_yml:
-    pins = [line for line in apm_yml if "#v" in line]
-if not pins:
-    errors.append("apm.yml has no #vX.Y.Z pins")
-for line in pins:
+    deps = [line for line in apm_yml if re.match(r"^\s*-\s+[^\s#]+/[^\s#]+.*#", line)]
+if not deps:
+    errors.append("apm.yml has no pinned dependencies")
+# Tag pins (#vX.Y.Z) belong to this manager; commit pins (#<sha> # vX.Y.Z) to
+# Renovate's own apm manager, which writes them, so this one must skip them.
+for line in deps:
     match = pattern.search(line)
     ref = line.strip().removeprefix("- ").split("#")[0]
     owner_repo = "/".join(ref.split("/")[:2])
-    if not match or match["depName"] != owner_repo:
-        errors.append(f"apm.yml pin not tracked as {owner_repo}: {line.strip()}")
+    if "#v" in line:
+        if not match or match["depName"] != owner_repo:
+            errors.append(f"apm.yml pin not tracked as {owner_repo}: {line.strip()}")
+    elif re.search(r"#[0-9a-f]{40}\b", line):
+        if match:
+            errors.append(f"apm.yml commit pin matched by the tag-pin manager: {line.strip()}")
+    else:
+        errors.append(f"apm.yml pin is neither a #vX.Y.Z tag nor a full commit: {line.strip()}")
 
 if errors:
     print("error: apm.yml Renovate manager:\n  " + "\n  ".join(errors), file=sys.stderr)
