@@ -15,4 +15,19 @@
   pep723: {
     managerFilePatterns: ["/^tests/.+\\.py$/"],
   },
+  packageRules: [
+    {
+      // Owner decision 2026-12-08: keep the org-wide writing-style instruction
+      // at ai-toolkit v0.9.1. Later releases add a "Prose editing and
+      // Humanizer" section about ai-toolkit's humanizer skill, which fleet
+      // repos don't install, and config-sync would ship it to every repo.
+      // apm.yml pins it by commit (`#<sha> # v0.9.1`), which only Renovate's
+      // apm manager tracks; the apm.yml tag-pin custom manager skips it. Remove
+      // this rule to take a newer writing-style again.
+      description: "Hold the ai-toolkit writing-style instruction at v0.9.1 (owner decision 2026-12-08)",
+      matchManagers: ["apm"],
+      matchDepNames: ["DevSecNinja/ai-toolkit/.apm/instructions/writing-style.instructions.md"],
+      enabled: false,
+    },
+  ],
 }
