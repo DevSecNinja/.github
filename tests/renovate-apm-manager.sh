@@ -65,10 +65,13 @@ for line in deps:
     match = pattern.search(line)
     ref = line.strip().removeprefix("- ").split("#")[0]
     owner_repo = "/".join(ref.split("/")[:2])
-    if "#v" in line:
+    # The pin is the whole ref right after the dependency path, not anything in
+    # a trailing comment.
+    pin = re.match(r"^\s*-\s+[^\s#]+#(\S*)", line)[1]
+    if re.fullmatch(r"v[0-9]\S*", pin):
         if not match or match["depName"] != owner_repo:
             errors.append(f"apm.yml pin not tracked as {owner_repo}: {line.strip()}")
-    elif re.search(r"#[0-9a-f]{40}\b", line):
+    elif re.fullmatch(r"[0-9a-f]{40}", pin):
         if match:
             errors.append(f"apm.yml commit pin matched by the tag-pin manager: {line.strip()}")
     else:
