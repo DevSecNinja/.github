@@ -169,6 +169,11 @@ then rejects the lock. `install.sh` therefore fills a missing `resolved_commit`
 from an anonymous `git ls-remote` (not under the REST API limit; apm 0.39.3
 does the same), and fails when a ref still has no commit.
 
+`install.sh` runs `apm install --no-frozen`: from apm 0.38, `apm install` is
+`--frozen` by default when `CI` is set, and refuses the out-of-sync lock this
+job exists to refresh. apm 0.35 doesn't know `--no-frozen`, so repos that copy
+`install.sh` need apm-cli 0.38 or later in the workflow's `apm_cli_version`.
+
 ---
 
 ## Related docs
