@@ -21,6 +21,12 @@ calls="${tmp_dir}/calls"
 mkdir -p "${bin}"
 cat >"${bin}/apm" <<'EOF'
 #!/usr/bin/env bash
+# `apm install --help` isn't logged; it offers --no-frozen when APM_NO_FROZEN
+# is set, like apm 0.38.
+if [ "$1" = install ] && [ "${2:-}" = --help ]; then
+    [ -z "${APM_NO_FROZEN:-}" ] || echo "  --frozen / --no-frozen"
+    exit 0
+fi
 echo "apm $*" >>"${CALLS}"
 # APM_REDEPLOY: files "apm install" writes back, executable as apm does.
 if [ "$1" = install ] && [ -n "${APM_REDEPLOY:-}" ]; then
@@ -114,8 +120,12 @@ expect_calls "python3 -m pip install --user apm-cli==0.35.0"
 [ "$(cat "${tmp_dir}/path")" = "${tmp_dir}/home/.local/bin" ] ||
     fail "apm-materialize: ~/.local/bin must be added to GITHUB_PATH"
 
-# apm-materialize/install.sh: logs the version, then installs (never --frozen).
+# apm-materialize/install.sh: logs the version, then installs, with
+# --no-frozen when apm offers it (apm 0.38 is frozen by default under CI).
 run apm-materialize/install.sh yes || fail "apm-materialize: install.sh failed: $(cat "${tmp_dir}/log")"
+expect_calls $'apm --version\napm install'
+run apm-materialize/install.sh yes APM_NO_FROZEN=1 ||
+    fail "apm-materialize: install.sh with --no-frozen failed: $(cat "${tmp_dir}/log")"
 expect_calls $'apm --version\napm install --no-frozen'
 if run apm-materialize/install.sh yes APM_FAIL=install; then
     fail "apm-materialize: a failed apm install must fail the step"
@@ -194,7 +204,7 @@ EOF
     env PATH="${bin}:${PATH}" CALLS="${calls}" HOME="${tmp_dir}/home" \
         bash "${repo_root}/scripts/apm-materialize/install.sh" >"${tmp_dir}/log" 2>&1
 ) || fail "apm-materialize: install.sh with a skill in the lock failed: $(cat "${tmp_dir}/log")"
-expect_calls $'apm --version\napm install --no-frozen'
+expect_calls $'apm --version\napm install'
 [ ! -e "${tmp_dir}/repo/.agents/skills/a-skill" ] ||
     fail "apm-materialize: a locked skill must be removed before apm install redeploys it"
 [ ! -e "${tmp_dir}/repo/.agents/skills/b-skill/SKILL.md" ] ||

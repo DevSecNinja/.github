@@ -108,8 +108,14 @@ fi
 
 apm --version
 # apm 0.38 runs `apm install` as --frozen when CI is set and a lock exists;
-# refreshing the lock after an apm.yml change is this job's purpose.
-apm install --no-frozen
+# refreshing the lock after an apm.yml change is this job's purpose. Older apm
+# doesn't know --no-frozen (and is never frozen), so pass it only when offered.
+install_flags=()
+install_help="$(apm install --help 2>/dev/null || true)"
+if [[ "${install_help}" == *--no-frozen* ]]; then
+    install_flags+=(--no-frozen)
+fi
+apm install "${install_flags[@]}"
 
 # apm writes skill scripts as executable. Give each redeployed file back the
 # mode it had, so the materialize PR never carries a mode-only change, which
