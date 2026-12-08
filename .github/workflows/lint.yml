@@ -117,9 +117,10 @@ on:
         default: true
       lint-zizmor-blocking:
         description: >-
-          Also run the zizmor-gate job, which fails the workflow on high-severity, high-confidence zizmor findings
-          whatever lint-fail-on-error says. For repositories without code scanning (private ones on GitHub Free), where
-          no code scanning merge protection can block on zizmor's alerts.
+          Also run the zizmor gate, which fails the workflow on high-severity, high-confidence zizmor findings
+          whatever lint-fail-on-error says: a step of the `all linters` job in single-job mode, its own `zizmor gate`
+          job in parallel mode. For repositories without code scanning (private ones on GitHub Free), where no code
+          scanning merge protection can block on zizmor's alerts.
         required: false
         type: boolean
         default: false
@@ -438,11 +439,29 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Restore mise tools cache
+        # Same cache as the all-linters job: the secret scan of a private
+        # repository runs this job on the default branch (push and schedule),
+        # so it saves the tools its pull requests restore.
+        id: mise-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |-
+            ~/.local/share/mise/installs
+            ~/.local/share/mise/plugins
+          key: mise-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/mise.toml', '**/mise.*.toml', '**/.mise.toml',
+            '**/.mise.*.toml', '**/mise.lock', '**/.mise.lock', '**/.config/mise/config*.toml', '**/.tool-versions', '**/.python-version')
+            }}
+          restore-keys: mise-tools-${{ runner.os }}-${{ runner.arch }}-
+
       - name: Install mise
         uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
         with:
           install: true
           version: ${{ inputs.mise-version }}
+          # The step above restores the tools; mise-action's own cache key
+          # includes the mise version, which differs between callers.
+          cache: false
 
       - name: Run gitleaks
         id: gitleaks
@@ -483,6 +502,22 @@ jobs:
         with:
           sarif_file: ${{ runner.temp }}/gitleaks-history.sarif
           category: gitleaks/history
+
+      - name: Drop tool versions the mise config no longer selects
+        # After a partial restore, so the saved cache doesn't keep old versions.
+        if: ${{ success() && steps.mise-cache.outputs.cache-matched-key && steps.mise-cache.outputs.cache-hit != 'true' }}
+        continue-on-error: true
+        run: mise prune --tools
+
+      - name: Save mise tools cache
+        if: ${{ success() && steps.mise-cache.outputs.cache-hit != 'true' }}
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |-
+            ~/.local/share/mise/installs
+            ~/.local/share/mise/plugins
+          key: ${{ steps.mise-cache.outputs.cache-primary-key }}
   go:
     name: go
     if: ${{ inputs.lint-go && (inputs.lint-job-mode == 'parallel' || (inputs.lint-job-mode == 'auto' && !github.event.repository.private))
@@ -792,10 +827,13 @@ jobs:
 
   zizmor-gate:
     # Fails the workflow on high-severity, high-confidence zizmor findings
-    # (lint-zizmor-blocking). Its own job, in both lint modes, because the
-    # linter jobs continue on error unless lint-fail-on-error is set.
+    # (lint-zizmor-blocking) in parallel mode, where it is its own job because
+    # the linter jobs continue on error unless lint-fail-on-error is set. In
+    # single-job mode the `all linters` job runs the same script as a blocking
+    # step instead, which saves a billed job and a second mise install.
     name: zizmor gate
-    if: ${{ inputs.lint-zizmor && inputs.lint-zizmor-blocking }}
+    if: ${{ inputs.lint-zizmor && inputs.lint-zizmor-blocking && (inputs.lint-job-mode == 'parallel' || (inputs.lint-job-mode
+      == 'auto' && !github.event.repository.private)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -1175,12 +1213,14 @@ jobs:
     # Linter steps use continue-on-error so one failure does not hide the
     # others; the final step reports every failure and fails the job. With
     # lint-fail-on-error off, that step fails only on the gitleaks steps (the
-    # secret scan always blocks, as in its own job) or a failed setup step, so
-    # the job can't be continue-on-error when gitleaks runs.
+    # secret scan always blocks, as in its own job), the zizmor gate step (with
+    # lint-zizmor-blocking) or a failed setup step, so the job can't be
+    # continue-on-error when either of them runs.
     name: all linters
     if: ${{ !(inputs.lint-job-mode == 'parallel' || (inputs.lint-job-mode == 'auto' && !github.event.repository.private))
       }}
-    continue-on-error: ${{ ! inputs.lint-fail-on-error && ! inputs.lint-gitleaks }}
+    continue-on-error: ${{ ! inputs.lint-fail-on-error && ! inputs.lint-gitleaks && ! (inputs.lint-zizmor && inputs.lint-zizmor-blocking)
+      }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -1258,6 +1298,30 @@ jobs:
         if: ${{ inputs.lint-psscriptanalyzer }}
         run: bash "${RUNNER_TEMP}/devsecninja-lint/scripts/lint/detect-language.sh" powershell
 
+      - name: Restore mise tools cache
+        # The installed tools, keyed by the caller's mise config. A cache saved
+        # by a pull request is visible only to that pull request, so every new
+        # pull request used to install the whole toolset again (about 30 s,
+        # enough to bill this job a second minute). This cache is also saved on
+        # the default branch (by this job and by the gitleaks job of the secret
+        # scan), where every pull request can restore it. After a change to the
+        # mise config, restore-keys brings back the previous tools, so mise
+        # installs only what changed.
+        id: mise-cache
+        if: >-
+          ${{ inputs.lint-dprint || inputs.lint-yamlfmt || inputs.lint-yamllint || inputs.lint-actionlint || inputs.lint-gitleaks
+          || inputs.lint-shellcheck || inputs.lint-shfmt || inputs.lint-checkov || inputs.lint-trivy || inputs.lint-zizmor
+          || steps.python-files.outputs.found == 'true' || steps.web-files.outputs.found == 'true' }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |-
+            ~/.local/share/mise/installs
+            ~/.local/share/mise/plugins
+          key: mise-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/mise.toml', '**/mise.*.toml', '**/.mise.toml',
+            '**/.mise.*.toml', '**/mise.lock', '**/.mise.lock', '**/.config/mise/config*.toml', '**/.tool-versions', '**/.python-version')
+            }}
+          restore-keys: mise-tools-${{ runner.os }}-${{ runner.arch }}-
+
       - name: Install mise
         if: >-
           ${{ inputs.lint-dprint || inputs.lint-yamlfmt || inputs.lint-yamllint || inputs.lint-actionlint || inputs.lint-gitleaks
@@ -1267,6 +1331,9 @@ jobs:
         with:
           install: true
           version: ${{ inputs.mise-version }}
+          # The step above restores the tools; mise-action's own cache key
+          # includes the mise version, which differs between callers.
+          cache: false
 
       - name: Restore dprint plugin cache
         # Same cache as the dprint job.
@@ -1460,6 +1527,17 @@ jobs:
           sarif_file: ${{ runner.temp }}/zizmor.sarif
           category: zizmor
 
+      - name: Run zizmor gate
+        # lint-zizmor-blocking: a step here instead of the zizmor-gate job, so
+        # single-job mode doesn't pay for a second job and mise install. It
+        # always blocks (BLOCKING_STEPS below), whatever lint-fail-on-error says.
+        id: zizmor-gate
+        if: ${{ inputs.lint-zizmor && inputs.lint-zizmor-blocking }}
+        continue-on-error: true
+        env:
+          ZIZMOR_GATE: "true"
+        run: bash "${RUNNER_TEMP}/devsecninja-lint/scripts/lint/zizmor.sh"
+
       - name: Run ruff
         id: ruff
         if: ${{ steps.python-files.outputs.found == 'true' }}
@@ -1528,10 +1606,34 @@ jobs:
         # The runner's system Python ships PyYAML; a caller's mise Python may not.
         run: /usr/bin/python3 "${RUNNER_TEMP}/devsecninja-lint/scripts/lint-inline-scripts.py"
 
+      - name: Drop tool versions the mise config no longer selects
+        # After a partial restore, so the saved cache doesn't keep old versions.
+        # No id: like the cache steps, it isn't a linter and stays out of the
+        # results below.
+        if: ${{ success() && steps.mise-cache.outputs.cache-matched-key && steps.mise-cache.outputs.cache-hit != 'true' }}
+        continue-on-error: true
+        run: mise prune --tools
+
+      - name: Save mise tools cache
+        # Only when the exact key missed, and only after a clean install.
+        if: ${{ success() && steps.mise-cache.outcome == 'success' && steps.mise-cache.outputs.cache-hit != 'true' }}
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |-
+            ~/.local/share/mise/installs
+            ~/.local/share/mise/plugins
+          key: ${{ steps.mise-cache.outputs.cache-primary-key }}
+
       - name: Report linter results
         if: ${{ !cancelled() }}
         env:
           STEP_RESULTS: ${{ toJSON(steps) }}
           JOB_STATUS: ${{ job.status }}
-          BLOCKING_STEPS: ${{ !inputs.lint-fail-on-error && inputs.lint-gitleaks && 'gitleaks gitleaks-sarif' || '' }}
+          # With lint-fail-on-error off, only these steps fail the job: the
+          # secret scan and the zizmor gate always block.
+          BLOCKING_STEPS: >-
+            ${{ !inputs.lint-fail-on-error && (inputs.lint-gitleaks || (inputs.lint-zizmor && inputs.lint-zizmor-blocking))
+            && format('{0} {1}', inputs.lint-gitleaks && 'gitleaks gitleaks-sarif' || '', inputs.lint-zizmor && inputs.lint-zizmor-blocking
+            && 'zizmor-gate' || '') || '' }}
         run: bash "${RUNNER_TEMP}/devsecninja-lint/scripts/lint/report-results.sh"

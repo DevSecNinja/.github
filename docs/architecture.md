@@ -113,6 +113,18 @@ installs that Python first. Callers without a configured Python get no Python
 download. Releases up to v2.0.x installed only `uv pipx:<tool>` and fail for
 callers that configure Python; v2.1.0+ fixes this.
 
+**Tool cache.** The `all linters` and `gitleaks` jobs cache the installed
+tools (`~/.local/share/mise/installs` and `plugins`, not the mise binary) under
+a key made of the caller's mise config files, without the mise version (after
+v6.0.1). A pull request can't read another pull request's cache, but it can
+read the default branch's, so the default-branch runs of these jobs (a push, or
+the secret scan's push and schedule runs) save the tools every new pull request
+restores instead of installing them again. That keeps a typical single-job
+lint run under a minute, so it is billed one minute instead of two. After a
+change to the mise config, the previous tools are restored, mise installs only
+what changed, and `mise prune --tools` drops the old versions before the new
+cache is saved. The other jobs keep mise-action's own cache.
+
 **gitleaks.** gitleaks always runs with `--redact`, and what it scans depends
 on the event (v4.1.0+). Before either scan, a canary scan checks that the
 effective config (lint-config-dir's `.gitleaks.toml`, `GITLEAKS_CONFIG` or the
@@ -330,9 +342,11 @@ audits: `undocumented-permissions`, `anonymous-definition` and
 repository blocks on its alerts only once code scanning merge protection (a
 ruleset rule for the zizmor tool) is set up for its default branch. Without code
 scanning (private repositories on GitHub
-Free), `lint-zizmor-blocking: true` adds a `zizmor gate` job that fails the
-workflow on high-severity, high-confidence findings. That job doesn't continue
-on error, whatever `lint-fail-on-error` says. Waive a finding with an inline
+Free), `lint-zizmor-blocking: true` adds a zizmor gate that fails the
+workflow on high-severity, high-confidence findings, whatever
+`lint-fail-on-error` says: a `zizmor gate` job in parallel mode, and a blocking
+step of the `all linters` job in single-job mode (after v6.0.1), which saves a
+second billed job and mise install per run. Waive a finding with an inline
 `# zizmor: ignore[<audit>]` comment that gives the reason; repo-steward lists
 every ignore.
 
