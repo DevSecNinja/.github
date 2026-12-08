@@ -11,10 +11,10 @@ permissions:
 
 jobs:
   release:
-    uses: DevSecNinja/.github/.github/workflows/release.yml@a9e3a11178ccd6e76115d3d7b31616631305991f # v3.4.0
+    uses: DevSecNinja/.github/.github/workflows/release.yml@e28a49a14d4530962b165e0d35a8a331b2b42f23 # v3.7.1
     permissions:
       contents: write
     with:
       # renovate: datasource=github-releases depName=jdx/mise
-      mise-version: "2026.11.1"
+      mise-version: "2026.11.13"
       tag: ${{ github.ref_name }}

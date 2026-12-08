@@ -155,7 +155,7 @@ jobs:
       - name: Generate App token
         id: app-token
         if: steps.app.outputs.available == 'true'
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ inputs.app-id || vars.AUTOMATION_APP_ID }}
           private-key: ${{ secrets.app-private-key || secrets.AUTOMATION_APP_PRIVATE_KEY }}
@@ -193,7 +193,7 @@ jobs:
         run: bash "${RUNNER_TEMP}/devsecninja-config-sync/scripts/config-sync/ensure-label.sh"
       - name: Create PR if configs changed
         if: steps.pull.outputs.updated == '1'
-        uses: DevSecNinja/.github/actions/open-pr@5cee546e22e862a82f74e8dda800d439b9af537c # v4.1.0
+        uses: DevSecNinja/.github/actions/open-pr@660bafe52392fc9d8aa36a571ca8fbc3eb9895d7 # v4.12.2
         with:
           branch: chore/config-sync
           title: 'chore: sync config files from central repo'
