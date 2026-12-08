@@ -114,9 +114,9 @@ expect_calls "python3 -m pip install --user apm-cli==0.35.0"
 [ "$(cat "${tmp_dir}/path")" = "${tmp_dir}/home/.local/bin" ] ||
     fail "apm-materialize: ~/.local/bin must be added to GITHUB_PATH"
 
-# apm-materialize/install.sh: logs the version, then installs.
+# apm-materialize/install.sh: logs the version, then installs (never --frozen).
 run apm-materialize/install.sh yes || fail "apm-materialize: install.sh failed: $(cat "${tmp_dir}/log")"
-expect_calls $'apm --version\napm install'
+expect_calls $'apm --version\napm install --no-frozen'
 if run apm-materialize/install.sh yes APM_FAIL=install; then
     fail "apm-materialize: a failed apm install must fail the step"
 fi
@@ -194,7 +194,7 @@ EOF
     env PATH="${bin}:${PATH}" CALLS="${calls}" HOME="${tmp_dir}/home" \
         bash "${repo_root}/scripts/apm-materialize/install.sh" >"${tmp_dir}/log" 2>&1
 ) || fail "apm-materialize: install.sh with a skill in the lock failed: $(cat "${tmp_dir}/log")"
-expect_calls $'apm --version\napm install'
+expect_calls $'apm --version\napm install --no-frozen'
 [ ! -e "${tmp_dir}/repo/.agents/skills/a-skill" ] ||
     fail "apm-materialize: a locked skill must be removed before apm install redeploys it"
 [ ! -e "${tmp_dir}/repo/.agents/skills/b-skill/SKILL.md" ] ||

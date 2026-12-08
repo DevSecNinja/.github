@@ -107,7 +107,9 @@ if [ -f apm.lock.yaml ]; then
 fi
 
 apm --version
-apm install
+# apm 0.38 runs `apm install` as --frozen when CI is set and a lock exists;
+# refreshing the lock after an apm.yml change is this job's purpose.
+apm install --no-frozen
 
 # apm writes skill scripts as executable. Give each redeployed file back the
 # mode it had, so the materialize PR never carries a mode-only change, which
