@@ -49,11 +49,11 @@ assert_contains "${validation_script}" "cloudflare-manage-dns requires cloudflar
 assert_contains "${validation_script}" "cloudflare-manage-dns requires cloudflare-custom-domain."
 assert_contains "${validation_script}" "cloudflare-manage-dns requires cloudflare-dns-zone."
 assert_contains "${validation_script}" "cloudflare-custom-domain must equal cloudflare-dns-zone or be its subdomain."
-assert_contains "${workflow}" "needs.detect-cloudflare.outputs.deploy-production == 'true'"
+assert_contains "${workflow}" "needs.validate-inputs.outputs.deploy-production == 'true'"
 assert_contains "${workflow}" "needs.deploy-cloudflare.result"
 assert_contains "${workflow}" "== 'success'"
-assert_contains "${workflow}" 'cloudflare-pages-domain-${{ needs.detect-cloudflare.outputs.project-name }}-${{ inputs.cloudflare-custom-domain }}'
-assert_contains "${workflow}" 'PROJECT_NAME: ${{ needs.detect-cloudflare.outputs.project-name }}'
+assert_contains "${workflow}" 'cloudflare-pages-domain-${{ needs.validate-inputs.outputs.project-name }}-${{ inputs.cloudflare-custom-domain }}'
+assert_contains "${workflow}" 'PROJECT_NAME: ${{ needs.validate-inputs.outputs.project-name }}'
 assert_contains "${workflow}" 'cloudflare-custom-domain-dns-action:'
 assert_contains "${registration_script}" 'dns_action="unmanaged"'
 assert_contains "${registration_script}" "A conflicting DNS record already exists"
@@ -354,7 +354,7 @@ if run_registration "transport-error" "000" "${fixtures}/api-error.json" "false"
     fail "a curl transport failure must fail closed"
 fi
 
-assert_contains "${workflow}" "needs.detect-cloudflare.outputs.deploy-production == 'true'"
+assert_contains "${workflow}" "needs.validate-inputs.outputs.deploy-production == 'true'"
 assert_contains "${workflow}" "needs.deploy-cloudflare.result"
 assert_not_contains "${tmp_dir}/default-no-dns/curl.log" "/dns_records"
 

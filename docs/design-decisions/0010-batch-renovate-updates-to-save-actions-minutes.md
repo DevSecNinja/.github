@@ -100,7 +100,7 @@ bumping a pin (workflows) or automatically (Renovate presets are read from
   job needs, is skipped for `pull_request: edited` events that do not change
   the base branch, and for `closed` events where no preview can exist
   (Renovate/Dependabot PRs, fork PRs, previews disabled) — so those events
-  bill zero minutes. `detect-cloudflare` is skipped for Renovate/Dependabot PRs,
+  bill zero minutes. Cloudflare detection is skipped for Renovate/Dependabot PRs,
   which never get previews. Bot PRs are recognised by PR author as well as
   actor, so a human pressing "Update branch" on a Renovate PR deploys no
   preview either. The test job still runs on every bot PR.
@@ -147,7 +147,10 @@ and no TODO-to-issue runs for Renovate's automerge pushes.
   quick enough sequentially.
 - **Fold `validate-inputs` into another Pages job** to save one more minute per
   run. Rejected: every job needs it, and the gating above already removes it
-  from the runs that do not need it.
+  from the runs that do not need it. The reverse was adopted later (#737):
+  the former `detect-cloudflare` job is now a step of `validate-inputs`, which
+  every job already waits for, so its few seconds no longer bill a minute of
+  their own.
 
 ## Consequences
 

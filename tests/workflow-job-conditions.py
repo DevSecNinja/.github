@@ -352,12 +352,12 @@ def pages_context(
 
 
 PAGES_OUTPUTS = {
-    "detect-cloudflare": {"enabled": "true", "targets": "[]", "deploy-production": "false", "project-name": "site"}
+    "validate-inputs": {"enabled": "true", "targets": "[]", "deploy-production": "false", "project-name": "site"}
 }
-PRODUCTION = {"validate-inputs", "detect-cloudflare", "test", "deploy"}
-PREVIEW = {"validate-inputs", "detect-cloudflare", "test", "deploy-preview"}
+PRODUCTION = {"validate-inputs", "test", "deploy"}
+PREVIEW = {"validate-inputs", "test", "deploy-preview"}
 TEST_ONLY = {"validate-inputs", "test"}
-CLOSE = {"validate-inputs", "detect-cloudflare", "close-preview"}
+CLOSE = {"validate-inputs", "close-preview"}
 NOTHING: set[str] = set()
 
 pages = parse_jobs(WORKFLOWS / "pages.yml")
@@ -370,12 +370,12 @@ pages_scenarios = [
     (
         "human PR, previews disabled",
         pages_context("pull_request", action="opened", preview=False),
-        {"validate-inputs", "detect-cloudflare", "test"},
+        {"validate-inputs", "test"},
     ),
     (
         "fork PR opened",
         pages_context("pull_request", action="opened", fork=True),
-        {"validate-inputs", "detect-cloudflare", "test"},
+        {"validate-inputs", "test"},
     ),
     ("Renovate PR synchronize", pages_context("pull_request", action="synchronize", actor="renovate[bot]"), TEST_ONLY),
     (
