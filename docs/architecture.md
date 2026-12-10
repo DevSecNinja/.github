@@ -349,11 +349,11 @@ every ignore.
 | `upload-gitleaks-history`      | Upload the gitleaks history (see above). Default: on. After v5.2.1.    |
 | `gitleaks-history-blocking`    | Fail on private history findings (see above). Default: off. v5.3.0+.   |
 | `lint-dprint`                  | Markdown formatting (dprint). Default: `true`.                         |
-| `lint-dprint-exclude`          | More dprint excludes, one glob per line. Default: `""`. v6.0.0+.        |
+| `lint-dprint-exclude`          | More dprint excludes, one glob per line. Default: `""`. v6.0.0+.       |
 | `lint-yamlfmt`                 | YAML formatting (yamlfmt). Default: `true`.                            |
-| `lint-yamlfmt-exclude`         | Path globs yamlfmt skips, one per line. Default: `""`. v6.0.0+.         |
+| `lint-yamlfmt-exclude`         | Path globs yamlfmt skips, one per line. Default: `""`. v6.0.0+.        |
 | `lint-yamllint`                | YAML linting (yamllint). Default: `true`.                              |
-| `lint-yamllint-exclude`        | Path globs yamllint skips, one per line. Default: `""`. v6.0.0+.        |
+| `lint-yamllint-exclude`        | Path globs yamllint skips, one per line. Default: `""`. v6.0.0+.       |
 | `lint-actionlint`              | GitHub Actions linting. Default: `true`.                               |
 | `lint-gitleaks`                | Secret scanning (gitleaks). Default: `true`.                           |
 | `lint-go`                      | Go linting (golangci-lint). Default: `true`.                           |
@@ -978,7 +978,9 @@ jobs:
 The caller's `name:` must match its `!` pattern, so it never watches itself.
 Handlers can run out of order (overlapping runs, re-runs), so the script acts
 only when the triggering run is still the workflow's newest decisive run on the
-branch: an older green run never closes a newer failure's issue.
+branch: an older green run never closes a newer failure's issue. A successful
+rerun of the latest failure closes its issue, even if a newer run is still in
+progress.
 
 ### Link check (`links.yml`)
 

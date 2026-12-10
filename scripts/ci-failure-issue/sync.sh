@@ -83,13 +83,24 @@ ensure_label() {
 # nothing. Handlers can run out of order (overlapping runs, re-runs): an older run must not open, comment on
 # or close the issue after a newer one decided it.
 newest_run() {
-    local branch
+    local branch page runs id
     branch="$(jq -rn --arg b "${HEAD_BRANCH}" '$b | @uri')"
-    gh api "repos/${GH_REPO}/actions/workflows/${WORKFLOW_ID}/runs?branch=${branch}&status=completed&exclude_pull_requests=true&per_page=20" |
-        jq -r '[.workflow_runs[]
+    # GitHub's status=completed filter can omit a successful rerun, so filter here and page past unfinished runs.
+    for page in 1 2 3 4 5 6 7 8 9 10; do
+        runs="$(gh api "repos/${GH_REPO}/actions/workflows/${WORKFLOW_ID}/runs?branch=${branch}&exclude_pull_requests=true&per_page=100&page=${page}")"
+        id="$(jq -r '[.workflow_runs[]
+            | select(.status == "completed")
             | select(.event != "pull_request" and .event != "pull_request_target")
             | select(.conclusion as $c | ["cancelled", "skipped", "neutral", "action_required", "stale"] | index($c) | not)
-            ][0].id // empty'
+            ][0].id // empty' <<<"${runs}")"
+        if [[ -n "${id}" ]]; then
+            echo "${id}"
+            return
+        fi
+        if (("$(jq '.workflow_runs | length' <<<"${runs}")" < 100)); then
+            return
+        fi
+    done
 }
 
 if [[ -n "${WORKFLOW_ID:-}" && -n "${HEAD_BRANCH:-}" ]]; then
