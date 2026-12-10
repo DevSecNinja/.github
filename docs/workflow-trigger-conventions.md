@@ -57,6 +57,11 @@ zizmor (`dangerous-triggers`) flags every use. Label or greet with
 (`# zizmor: ignore[dangerous-triggers]`) with the reason next to it, and never
 checks out the PR head.
 
+The Pages preview callers are the documented exception: a `workflow_run` publisher and a
+`pull_request_target` cleanup that call central reusable workflows. They run trusted code only, read the
+pull request through the API, and treat the build artifact as data. See
+[Trusted Pages previews](pages-preview.md).
+
 **Don't subscribe to events that can't change the result.** Every job
 that starts is billed at least one full minute, and Renovate generates
 a lot of incidental events

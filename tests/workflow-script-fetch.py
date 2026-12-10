@@ -48,6 +48,8 @@ EXPECTED = {
     "label-sync.yml",
     "links.yml",
     "lint.yml",
+    "pages-preview-cleanup.yml",
+    "pages-preview-publish.yml",
     "pages.yml",
     "vendored-file-sync.yml",
 }

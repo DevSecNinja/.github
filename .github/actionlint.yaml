@@ -36,6 +36,14 @@ paths:
     ignore:
       # Same job.workflow_* gap as lint.yml above.
       - 'property "workflow_(repository|sha)" is not defined in object type'
+  .github/workflows/pages-preview-cleanup.yml:
+    ignore:
+      # Same job.workflow_* gap as lint.yml above.
+      - 'property "workflow_(repository|sha)" is not defined in object type'
+  .github/workflows/pages-preview-publish.yml:
+    ignore:
+      # Same job.workflow_* gap as lint.yml above.
+      - 'property "workflow_(repository|sha)" is not defined in object type'
   .github/workflows/vendored-file-sync.yml:
     ignore:
       - 'property "workflow_(repository|sha)" is not defined in object type'

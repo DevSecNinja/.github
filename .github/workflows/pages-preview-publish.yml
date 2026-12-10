@@ -1,0 +1,406 @@
+---
+name: Reusable — Pages preview publish
+# Publishes a prebuilt, untrusted static site from a completed pull request build as a
+# Cloudflare Pages preview, and keeps one bot-owned comment on the pull request current.
+#
+# Call this from a workflow that runs on `workflow_run` of the repository's own build
+# workflow and that lives on the default branch. The build runs the pull request's code
+# with a read-only token and no secrets; this workflow only ever treats its artifact as
+# data. See docs/pages-preview.md for the contract, the caller example and the threat model.
+on:
+  workflow_call:
+    inputs:
+      run-id:
+        description: "ID of the build run: `github.event.workflow_run.id`"
+        required: true
+        type: string
+      run-attempt:
+        description: "Attempt of the build run: `github.event.workflow_run.run_attempt`"
+        required: true
+        type: string
+      build-workflow-path:
+        description: >-
+          Path of the build workflow file, for example `.github/workflows/docs-build.yml`. The run must belong to
+          exactly this workflow, not just one with a matching name.
+        required: true
+        type: string
+      artifact-name:
+        description: >-
+          Name of the artifact the build uploaded. It holds the site with its root files (such as index.html) at the top
+          level of the archive.
+        required: true
+        type: string
+      cloudflare-project-name:
+        description: >-
+          The one Cloudflare Pages Direct Upload project previews are published to. The project is pinned and validated; any
+          other project is refused.
+        required: true
+        type: string
+      wrangler-version:
+        description: "Wrangler version used for the upload. Pin it exactly; the caller owns it (see ADR 0001)."
+        required: true
+        type: string
+      deployment-environment:
+        description: >-
+          Name of the trusted GitHub environment that holds CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID. Restrict
+          it to the default branch.
+        required: true
+        type: string
+      pull-request-number:
+        description: >-
+          Optional hint, for example `github.event.workflow_run.pull_requests[0].number`. It is never trusted: the pull
+          request must still be found from the run and its head commit through the API.
+        required: false
+        type: string
+        default: ""
+      preview-comment-marker:
+        description: >-
+          First line of the bot comment, an HTML comment of 1 to 64 letters, digits, dots, underscores, colons or hyphens.
+          Use a different marker for each preview in a pull request.
+        required: false
+        type: string
+        default: "<!-- pages-preview -->"
+      comment-title:
+        description: "Heading of the comment"
+        required: false
+        type: string
+        default: "Preview"
+      comment-author-login:
+        description: >-
+          Login of the account that owns the comment. Comments with the marker from any other account are ignored and never
+          edited.
+        required: false
+        type: string
+        default: "github-actions[bot]"
+      skip-authors:
+        description: "Comma-separated logins of pull request authors and actors that get no preview"
+        required: false
+        type: string
+        default: "renovate[bot],dependabot[bot]"
+      required-files:
+        description: "Newline-separated files that must exist in the site, relative to its root"
+        required: false
+        type: string
+        default: "index.html"
+      max-files:
+        description: "Most files a site may hold (Cloudflare Pages allows 20,000)"
+        required: false
+        type: string
+        default: "20000"
+      max-file-bytes:
+        description: "Largest file in bytes (Cloudflare Pages allows 25 MiB)"
+        required: false
+        type: string
+        default: "26214400"
+      max-total-bytes:
+        description: "Largest unpacked site in bytes"
+        required: false
+        type: string
+        default: "524288000"
+      max-artifact-bytes:
+        description: "Largest artifact download in bytes"
+        required: false
+        type: string
+        default: "262144000"
+      verify-spec:
+        description: >-
+          JSON checks the live preview must pass before a ready comment is written: pages, expected content, links,
+          assets and retries. Supports the placeholders {sha}, {short_sha} and {pr}. See docs/pages-preview.md.
+        required: false
+        type: string
+        default: '{"pages":[{"path":"/"}]}'
+    secrets:
+      CLOUDFLARE_API_TOKEN:
+        description: >-
+          Normally left unset: the deploy job reads it from the deployment environment. Do not pass a repository-level secret.
+        required: false
+      CLOUDFLARE_ACCOUNT_ID:
+        description: "Normally left unset: the deploy job reads it from the deployment environment"
+        required: false
+    outputs:
+      result:
+        description: "What the build run turned out to be: publish, build-failed, unavailable or skip"
+        value: ${{ jobs.resolve.outputs.result }}
+      state:
+        description: >-
+          What the pull request comment shows: ready, failed, build-failed, unavailable, closed, superseded or none (nothing
+          written)
+        value: ${{ jobs.comment.outputs.state }}
+      preview-url:
+        description: "Immutable deployment URL; set only when the comment advertises a verified preview"
+        value: ${{ jobs.comment.outputs.preview-url }}
+      deployment-id:
+        description: "Cloudflare deployment ID, when a deployment was made"
+        value: ${{ jobs.deploy.outputs.deployment-id }}
+      head-sha:
+        description: "Full commit SHA of the pull request head that was built"
+        value: ${{ jobs.resolve.outputs.head-sha }}
+      pr-number:
+        description: "Number of the pull request, as resolved through the API"
+        value: ${{ jobs.resolve.outputs.pr-number }}
+permissions: {}
+jobs:
+  resolve:
+    name: Resolve the build run
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      result: ${{ steps.resolve.outputs.result }}
+      reason: ${{ steps.resolve.outputs.reason }}
+      pr-number: ${{ steps.resolve.outputs.pr-number }}
+      head-sha: ${{ steps.resolve.outputs.head-sha }}
+      run-url: ${{ steps.resolve.outputs.run-url }}
+      artifact-id: ${{ steps.resolve.outputs.artifact-id }}
+      artifact-digest: ${{ steps.resolve.outputs.artifact-digest }}
+      artifact-size: ${{ steps.resolve.outputs.artifact-size }}
+    steps:
+      - name: Checkout pages scripts
+        # The scripts ship with this reusable workflow: fetch them from the same
+        # commit of DevSecNinja/.github that the caller pinned.
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .devsecninja-pages
+          sparse-checkout: |-
+            scripts/pages/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Move pages scripts out of the workspace
+        run: mv .devsecninja-pages "${RUNNER_TEMP}/devsecninja-pages"
+      - name: Resolve the build run, pull request and artifact
+        id: resolve
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+          GITHUB_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run-id }}
+          RUN_ATTEMPT: ${{ inputs.run-attempt }}
+          BUILD_WORKFLOW_PATH: ${{ inputs.build-workflow-path }}
+          ARTIFACT_NAME: ${{ inputs.artifact-name }}
+          PR_NUMBER_HINT: ${{ inputs.pull-request-number }}
+          SKIP_AUTHORS: ${{ inputs.skip-authors }}
+          MAX_ARTIFACT_BYTES: ${{ inputs.max-artifact-bytes }}
+        run: python3 "${RUNNER_TEMP}/devsecninja-pages/scripts/pages/preview/main.py" resolve
+  stage:
+    name: Stage the site
+    # Handles the untrusted archive with trusted code and no secrets.
+    needs: resolve
+    if: ${{ needs.resolve.outputs.result == 'publish' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Checkout pages scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .devsecninja-pages
+          sparse-checkout: |-
+            scripts/pages/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Move pages scripts out of the workspace
+        run: mv .devsecninja-pages "${RUNNER_TEMP}/devsecninja-pages"
+      - name: Download and unpack the build artifact
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+          GITHUB_TOKEN: ${{ github.token }}
+          STAGE_DIR: ${{ runner.temp }}/preview-stage
+          RUN_ID: ${{ inputs.run-id }}
+          RUN_ATTEMPT: ${{ inputs.run-attempt }}
+          ARTIFACT_ID: ${{ needs.resolve.outputs.artifact-id }}
+          ARTIFACT_DIGEST: ${{ needs.resolve.outputs.artifact-digest }}
+          ARTIFACT_SIZE: ${{ needs.resolve.outputs.artifact-size }}
+          HEAD_SHA: ${{ needs.resolve.outputs.head-sha }}
+          PR_NUMBER: ${{ needs.resolve.outputs.pr-number }}
+          REQUIRED_FILES: ${{ inputs.required-files }}
+          MAX_FILES: ${{ inputs.max-files }}
+          MAX_FILE_BYTES: ${{ inputs.max-file-bytes }}
+          MAX_TOTAL_BYTES: ${{ inputs.max-total-bytes }}
+        run: python3 "${RUNNER_TEMP}/devsecninja-pages/scripts/pages/preview/main.py" stage
+      - name: Upload the staged site
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pages-preview-staged
+          path: ${{ runner.temp }}/preview-stage
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 1
+  deploy:
+    name: Deploy the preview
+    needs:
+      - resolve
+      - stage
+    if: ${{ needs.resolve.outputs.result == 'publish' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # The one job that holds Cloudflare credentials. One deployment per pull request
+    # and project at a time; a queued run replaces an older queued one, and every job
+    # re-checks the pull request, so the order converges on the newest head.
+    concurrency:
+      group: pages-preview-${{ inputs.cloudflare-project-name }}-pr-${{ needs.resolve.outputs.pr-number }}
+      cancel-in-progress: false
+    environment: ${{ inputs.deployment-environment }}
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      outcome: ${{ steps.confirm.outputs.outcome || steps.preflight.outputs.outcome }}
+      deployment-id: ${{ steps.confirm.outputs.deployment-id }}
+      deployment-url: ${{ steps.confirm.outputs.deployment-url }}
+    steps:
+      - name: Checkout pages scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .devsecninja-pages
+          sparse-checkout: |-
+            scripts/pages/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Move pages scripts out of the workspace
+        # The workspace stays empty so Wrangler finds no Functions, config or lockfile.
+        run: mv .devsecninja-pages "${RUNNER_TEMP}/devsecninja-pages"
+      - name: Download the staged site
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pages-preview-staged
+          path: ${{ runner.temp }}/preview-stage
+      - name: Check the staged site, project and pull request
+        id: preflight
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+          GITHUB_TOKEN: ${{ github.token }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_PROJECT_NAME: ${{ inputs.cloudflare-project-name }}
+          STAGE_DIR: ${{ runner.temp }}/preview-stage
+          RUN_ID: ${{ inputs.run-id }}
+          RUN_ATTEMPT: ${{ inputs.run-attempt }}
+          ARTIFACT_ID: ${{ needs.resolve.outputs.artifact-id }}
+          ARTIFACT_DIGEST: ${{ needs.resolve.outputs.artifact-digest }}
+          HEAD_SHA: ${{ needs.resolve.outputs.head-sha }}
+          PR_NUMBER: ${{ needs.resolve.outputs.pr-number }}
+          REQUIRED_FILES: ${{ inputs.required-files }}
+          MAX_FILES: ${{ inputs.max-files }}
+          MAX_FILE_BYTES: ${{ inputs.max-file-bytes }}
+          MAX_TOTAL_BYTES: ${{ inputs.max-total-bytes }}
+        run: python3 "${RUNNER_TEMP}/devsecninja-pages/scripts/pages/preview/main.py" preflight
+      - name: Upload to Cloudflare Pages
+        id: wrangler
+        if: ${{ steps.preflight.outputs.proceed == 'true' }}
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+        with:
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          command: >-
+            pages deploy ${{ runner.temp }}/preview-stage/site --project-name=${{ inputs.cloudflare-project-name }} --branch=pr-${{
+            needs.resolve.outputs.pr-number }} --commit-hash=${{ needs.resolve.outputs.head-sha }} --commit-dirty=false
+          wranglerVersion: ${{ inputs.wrangler-version }}
+      - name: Confirm the deployment through the API
+        id: confirm
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+          PREFLIGHT_PROCEED: ${{ steps.preflight.outputs.proceed }}
+          GITHUB_TOKEN: ${{ github.token }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_PROJECT_NAME: ${{ inputs.cloudflare-project-name }}
+          DEPLOYMENT_URL_HINT: ${{ steps.wrangler.outputs.deployment-url }}
+          RUN_ID: ${{ inputs.run-id }}
+          RUN_ATTEMPT: ${{ inputs.run-attempt }}
+          ARTIFACT_ID: ${{ needs.resolve.outputs.artifact-id }}
+          ARTIFACT_DIGEST: ${{ needs.resolve.outputs.artifact-digest }}
+          HEAD_SHA: ${{ needs.resolve.outputs.head-sha }}
+          PR_NUMBER: ${{ needs.resolve.outputs.pr-number }}
+        run: python3 "${RUNNER_TEMP}/devsecninja-pages/scripts/pages/preview/main.py" confirm
+  verify:
+    name: Verify the live preview
+    # Plain anonymous requests with no credentials, as a browser visiting the preview would send.
+    needs:
+      - resolve
+      - deploy
+    if: ${{ needs.deploy.outputs.outcome == 'deployed' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout pages scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .devsecninja-pages
+          sparse-checkout: |-
+            scripts/pages/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Move pages scripts out of the workspace
+        run: mv .devsecninja-pages "${RUNNER_TEMP}/devsecninja-pages"
+      - name: Verify the preview
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+          PREVIEW_URL: ${{ needs.deploy.outputs.deployment-url }}
+          VERIFY_SPEC: ${{ inputs.verify-spec }}
+          HEAD_SHA: ${{ needs.resolve.outputs.head-sha }}
+          PR_NUMBER: ${{ needs.resolve.outputs.pr-number }}
+        run: python3 "${RUNNER_TEMP}/devsecninja-pages/scripts/pages/preview/main.py" verify
+  comment:
+    name: Update the pull request comment
+    needs:
+      - resolve
+      - stage
+      - deploy
+      - verify
+    if: ${{ !cancelled() && needs.resolve.result == 'success' && needs.resolve.outputs.result != 'skip' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    concurrency:
+      group: pages-preview-comment-${{ inputs.cloudflare-project-name }}-pr-${{ needs.resolve.outputs.pr-number }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pull-requests: write
+    outputs:
+      state: ${{ steps.comment.outputs.state }}
+      preview-url: ${{ steps.comment.outputs.preview-url }}
+    steps:
+      - name: Checkout pages scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .devsecninja-pages
+          sparse-checkout: |-
+            scripts/pages/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Move pages scripts out of the workspace
+        run: mv .devsecninja-pages "${RUNNER_TEMP}/devsecninja-pages"
+      - name: Write the comment
+        id: comment
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ needs.resolve.outputs.pr-number }}
+          HEAD_SHA: ${{ needs.resolve.outputs.head-sha }}
+          BUILD_URL: ${{ needs.resolve.outputs.run-url }}
+          RESOLVE_RESULT: ${{ needs.resolve.outputs.result }}
+          STAGE_RESULT: ${{ needs.stage.result }}
+          DEPLOY_RESULT: ${{ needs.deploy.result }}
+          VERIFY_RESULT: ${{ needs.verify.result }}
+          DEPLOY_OUTCOME: ${{ needs.deploy.outputs.outcome }}
+          PREVIEW_URL: ${{ needs.deploy.outputs.deployment-url }}
+          PREVIEW_COMMENT_MARKER: ${{ inputs.preview-comment-marker }}
+          COMMENT_AUTHOR_LOGIN: ${{ inputs.comment-author-login }}
+          COMMENT_TITLE: ${{ inputs.comment-title }}
+        run: python3 "${RUNNER_TEMP}/devsecninja-pages/scripts/pages/preview/main.py" comment
