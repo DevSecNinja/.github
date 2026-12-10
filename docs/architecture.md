@@ -575,7 +575,8 @@ workflow skips whole runs that cannot change anything (v3.3.0+; see
 - `closed` events are skipped when there is no preview to clean up:
   Renovate/Dependabot PRs, fork PRs, or `cloudflare-preview: false`.
 - Renovate/Dependabot PRs (matched on PR author as well as actor) run the
-  tests but never `detect-cloudflare` or a preview deploy, even when a human
+  tests but never the Cloudflare detection step or a
+  preview deploy, even when a human
   updates the branch.
 
 Production deploys on push, release, and `workflow_dispatch` are never
