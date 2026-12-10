@@ -94,6 +94,8 @@ own Renovate settings live in the same file, below the `extends` entry:
     "github>DevSecNinja/.github//.renovate/default.json5",
     // Opt-in presets, e.g. for repos that use typescript-eslint:
     "github>DevSecNinja/.github//.renovate/typescript-eslint.json5",
+    // Private repos: major updates wait for a Dependency Dashboard tick.
+    "github>DevSecNinja/.github//.renovate/private.json5",
   ],
   packageRules: [
     {
