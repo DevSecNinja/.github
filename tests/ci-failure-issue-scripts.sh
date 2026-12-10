@@ -35,6 +35,10 @@ case "$*" in
     # The server-side filter can omit a completed rerun.
     jq '.workflow_runs |= map(select(.status == "completed" and (.run_attempt // 1) == 1))' <<<"${GH_RUNS}"
     exit ;;
+"api repos/"*"/actions/workflows/"*"/runs?"*"&page=2")
+    if [ -n "${GH_RUNS_PAGE2:-}" ]; then printf '%s\n' "${GH_RUNS_PAGE2}"; else echo '{"workflow_runs":[]}'; fi
+    exit 0 ;;
+"api repos/"*"/actions/workflows/"*"/runs?"*"&page="[3-9]*) echo '{"workflow_runs":[]}'; exit 0 ;;
 "api repos/"*"/actions/workflows/"*"/runs?"*) printf '%s\n' "${GH_RUNS}"; exit 0 ;;
 "api repos/"*"/labels/"*) [ "${GH_LABEL_EXISTS}" = 1 ] || [ -e "${GH_CALLS}.label" ]; exit ;;
 "label create"*)
@@ -127,6 +131,12 @@ run success "${MARKED}" 1 "${NEWER}"
 grep -Fq "superseded by run 43" "${case_dir}/stdout" || fail "a superseded run must say so"
 run failure '[]' 1 "${NEWER}"
 [ ! -s "${case_dir}/calls" ] || fail "a superseded failure must not open:"$'\n'"$(cat "${case_dir}/calls")"
+
+# A full page of unfinished runs doesn't hide a newer failure on the next page.
+GH_RUNS_PAGE2="${NEWER/\"success\"/\"failure\"}" run success "${MARKED}" 1 \
+    "$(jq -nc '{workflow_runs: [range(100) | {id: (200 - .), status: "queued", conclusion: null, event: "push"}]}')"
+[ ! -s "${case_dir}/calls" ] || fail "a success superseded past the first page must not close:"$'\n'"$(cat "${case_dir}/calls")"
+grep -Fq "superseded by run 43" "${case_dir}/stdout" || fail "a run superseded past the first page must say so"
 
 # Another handler creating the label first is fine.
 GH_LABEL_RACE=1 run failure '[]' 0
