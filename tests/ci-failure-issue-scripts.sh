@@ -31,6 +31,10 @@ cat >"${stub_bin}/gh" <<'EOF'
 case "$*" in
 "api --paginate repos/"*"/issues?"*) printf '%s\n' "${GH_ISSUES}"; exit 0 ;;
 "api --paginate repos/"*"/jobs?"*) printf '%s\n' "${GH_JOBS}"; exit 0 ;;
+"api repos/"*"/actions/workflows/"*"/runs?"*"status=completed"*)
+    # The server-side filter can omit a completed rerun.
+    jq '.workflow_runs |= map(select(.status == "completed" and (.run_attempt // 1) == 1))' <<<"${GH_RUNS}"
+    exit ;;
 "api repos/"*"/actions/workflows/"*"/runs?"*) printf '%s\n' "${GH_RUNS}"; exit 0 ;;
 "api repos/"*"/labels/"*) [ "${GH_LABEL_EXISTS}" = 1 ] || [ -e "${GH_CALLS}.label" ]; exit ;;
 "label create"*)
@@ -58,8 +62,8 @@ JOBS='{"jobs":[{"name":"test","conclusion":"failure","steps":[{"name":"Setup","c
 MARKED='[{"number":4,"body":"<!-- ci-failure workflow=.github/workflows/ci.yml -->\nx"}]'
 OTHER='[{"number":5,"body":"<!-- ci-failure workflow=.github/workflows/docs.yml -->"},{"number":6,"pull_request":{},"body":"<!-- ci-failure workflow=.github/workflows/ci.yml -->"}]'
 # This run (42) is the workflow's newest decisive run; a cancelled newer one doesn't count.
-LATEST='{"workflow_runs":[{"id":44,"conclusion":"cancelled","event":"push"},{"id":42,"conclusion":"failure","event":"push"}]}'
-NEWER='{"workflow_runs":[{"id":43,"conclusion":"success","event":"push"},{"id":42,"conclusion":"failure","event":"push"}]}'
+LATEST='{"workflow_runs":[{"id":44,"status":"completed","conclusion":"cancelled","event":"push"},{"id":42,"status":"completed","conclusion":"failure","event":"push"}]}'
+NEWER='{"workflow_runs":[{"id":43,"status":"completed","conclusion":"success","event":"push"},{"id":42,"status":"completed","conclusion":"failure","event":"push"}]}'
 
 # Runs sync.sh with conclusion $1, open issues $2 (JSON), label existence $3
 # and the workflow's runs $4 (default: this run is the newest). Sets $case_dir.
@@ -104,6 +108,14 @@ has "The run failed to start, so no job ran."
 hasnt "Failed jobs:"
 
 run success "${MARKED}" 1
+has "issue|close|4|--reason|completed|--comment|Recovered: [run 42]"
+
+# The successful second attempt closes its issue despite a newer run still in progress.
+run success "${MARKED}" 1 '{"workflow_runs":[
+    {"id":43,"status":"in_progress","conclusion":null,"event":"push"},
+    {"id":42,"run_attempt":2,"status":"completed","conclusion":"success","event":"push"},
+    {"id":41,"status":"completed","conclusion":"failure","event":"workflow_dispatch"}
+]}'
 has "issue|close|4|--reason|completed|--comment|Recovered: [run 42]"
 
 run success "${OTHER}" 1

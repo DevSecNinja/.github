@@ -85,8 +85,10 @@ ensure_label() {
 newest_run() {
     local branch
     branch="$(jq -rn --arg b "${HEAD_BRANCH}" '$b | @uri')"
-    gh api "repos/${GH_REPO}/actions/workflows/${WORKFLOW_ID}/runs?branch=${branch}&status=completed&exclude_pull_requests=true&per_page=20" |
+    # GitHub's status=completed filter can omit a successful rerun.
+    gh api "repos/${GH_REPO}/actions/workflows/${WORKFLOW_ID}/runs?branch=${branch}&exclude_pull_requests=true&per_page=20" |
         jq -r '[.workflow_runs[]
+            | select(.status == "completed")
             | select(.event != "pull_request" and .event != "pull_request_target")
             | select(.conclusion as $c | ["cancelled", "skipped", "neutral", "action_required", "stale"] | index($c) | not)
             ][0].id // empty'
