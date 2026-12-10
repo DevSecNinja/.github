@@ -30,16 +30,25 @@ RUN_URL_RE = re.compile(
 )
 META_RE = re.compile(r"^<!-- preview-meta sha=([0-9a-f]{40}|none) state=([a-z-]{1,20}) -->$")
 
-STATES = ("ready", "pending", "build-failed", "failed", "unavailable", "closed", "cleanup-failed")
+STATES = ("ready", "pending", "build-failed", "failed", "unavailable", "closed", "removed", "cleanup-failed")
 # Only a finished, verified preview may start a comment; every other state only updates one.
 CREATE_STATES = ("ready",)
+# `closed` only says that no preview is advertised. Only a verified cleanup writes `removed`
+# or `cleanup-failed`, and a publisher that merely observes the closed pull request never
+# replaces those two.
+CLOSED_STATES = ("closed", "removed", "cleanup-failed")
+CLEANUP_RESULT_STATES = ("removed", "cleanup-failed")
+# What a cleanup run reports to the comment job; a hostile value never reaches a comment.
+REMOVED_URL_RE = re.compile(r"^https://[A-Za-z0-9][A-Za-z0-9.-]{0,200}\.pages\.dev$")
+READY_LINE_RE = re.compile(r"^\*\*Preview ready:\*\* (\S+)$", re.MULTILINE)
 
 MESSAGES = {
     "pending": "A preview for the latest commit is being built. No earlier preview is advertised in the meantime.",
     "build-failed": "The build for this commit failed, so there is no preview to show.",
     "failed": "A preview could not be published for this commit. The publishing run has the details.",
     "unavailable": "The build artifact for this commit is missing or has expired. Re-run the build to get a preview.",
-    "closed": "This pull request is closed and its preview deployment was removed.",
+    "closed": "This pull request is closed, so no preview is advertised for it.",
+    "removed": "This pull request is closed and its preview deployment was removed.",
     "cleanup-failed": "This pull request is closed, but removing its preview deployment did not complete. The cleanup run has the details.",
 }
 
@@ -94,6 +103,24 @@ def parse_meta(body: str) -> tuple[str, str]:
     return "", ""
 
 
+def parse_ready_url(body: str) -> str:
+    """The preview URL an owned comment advertises, or an empty string."""
+    found = READY_LINE_RE.search(body)
+    if found and READY_URL_RE.fullmatch(found.group(1)):
+        return found.group(1)
+    return ""
+
+
+def parse_removed_urls(raw: str) -> list[str]:
+    """Validated, normalized URLs from a cleanup run's whitespace-separated list."""
+    urls = []
+    for item in raw.split()[:200]:
+        url = item.rstrip("/")
+        if REMOVED_URL_RE.fullmatch(url) and url not in urls:
+            urls.append(url)
+    return urls
+
+
 class CommentConfig:
     def __init__(self, marker: str, author: str, title: str):
         self.marker = require_match(MARKER_RE, marker, "preview-comment-marker")
@@ -144,6 +171,12 @@ def upsert(gh: GitHub, repo: str, number: int, cfg: CommentConfig, body: str, cr
     return "created"
 
 
+def stored_state(gh: GitHub, repo: str, number: int, cfg: CommentConfig) -> str:
+    """The state of the owned comment that an update would replace, or an empty string."""
+    owned = owned_comments(gh, repo, number, cfg)
+    return parse_meta(str(owned[0].get("body") or ""))[1] if owned else ""
+
+
 def update_comment(
     gh: GitHub,
     repo: str,
@@ -154,55 +187,99 @@ def update_comment(
     preview_url: str = "",
     build_url: str = "",
     publish_url: str = "",
-) -> str:
+) -> tuple[str, str]:
     """Write one state for the commit `sha`, re-checking the pull request before and after.
 
-    A publisher for a commit that is no longer the head never advertises its
-    result. It only withdraws an older advertised preview so the comment does
-    not claim a stale build is current.
+    Returns (action, effective state): the state the comment ended up in because of this
+    call, which differs from `state` when the pull request closed or the head moved on.
+    A publisher for a commit that is no longer the head never advertises its result. It
+    only withdraws an older advertised preview so the comment does not claim a stale build
+    is current. The effective state is `superseded` then, and `none` when nothing was written.
     """
     tracks_commit = state in ("ready", "failed", "build-failed", "unavailable")
     status, head_sha = pr_status(gh, repo, number, sha if tracks_commit else "")
-    if state in ("closed", "cleanup-failed"):
+    if state in CLOSED_STATES:
         if status != "closed":
             notice("The pull request is open again; the closed comment was not written.")
-            return "skipped"
+            return "skipped", "none"
     elif status == "closed":
-        return write_final(gh, repo, number, cfg, "closed", "", build_url, publish_url, create=False, reason="closed")
+        return write_closed(gh, repo, number, cfg, "closed", build_url, publish_url), "closed"
     elif status == "moved":
-        return withdraw_stale(gh, repo, number, cfg, head_sha, build_url, publish_url)
+        return withdraw_stale(gh, repo, number, cfg, head_sha, build_url, publish_url), "superseded"
     elif state == "pending" and not SHA_RE.fullmatch(sha):
         sha = head_sha
+    if state == "closed" and stored_state(gh, repo, number, cfg) in CLEANUP_RESULT_STATES:
+        notice("The comment already reports the cleanup result; it was left as it is.")
+        return "unchanged", "closed"
     body = build_body(cfg.marker, cfg.title, state, sha, preview_url, build_url, publish_url)
     outcome = upsert(gh, repo, number, cfg, body, create=state in CREATE_STATES)
     notice(f"Preview comment for pull request #{number}: {outcome} ({state}).")
     if tracks_commit:
         again, newer = pr_status(gh, repo, number, sha)
         if again == "closed":
-            return write_final(
-                gh, repo, number, cfg, "closed", "", build_url, publish_url, create=False, reason="closed"
-            )
+            return write_closed(gh, repo, number, cfg, "closed", build_url, publish_url), "closed"
         if again == "moved":
-            return withdraw_stale(gh, repo, number, cfg, newer, build_url, publish_url)
-    return outcome
+            return withdraw_stale(gh, repo, number, cfg, newer, build_url, publish_url), "superseded"
+    return outcome, state if outcome != "skipped" else "none"
 
 
-def write_final(
-    gh: GitHub,
-    repo: str,
-    number: int,
-    cfg: CommentConfig,
-    state: str,
-    sha: str,
-    build_url: str,
-    publish_url: str,
-    create: bool,
-    reason: str,
+def write_closed(
+    gh: GitHub, repo: str, number: int, cfg: CommentConfig, state: str, build_url: str, publish_url: str
 ) -> str:
-    body = build_body(cfg.marker, cfg.title, state, sha, "", build_url, publish_url)
-    outcome = upsert(gh, repo, number, cfg, body, create)
-    notice(f"Preview comment for pull request #{number}: {outcome} ({state}, {reason}).")
+    """Record a closed pull request. `removed` is only for a verified cleanup, never inferred here."""
+    if state == "closed" and stored_state(gh, repo, number, cfg) in CLEANUP_RESULT_STATES:
+        notice("The comment already reports the cleanup result; it was left as it is.")
+        return "unchanged"
+    body = build_body(cfg.marker, cfg.title, state, "", "", build_url, publish_url)
+    outcome = upsert(gh, repo, number, cfg, body, create=False)
+    notice(f"Preview comment for pull request #{number}: {outcome} ({state}).")
     return outcome
+
+
+def reopen_comment(gh: GitHub, repo: str, number: int, cfg: CommentConfig, publish_url: str) -> tuple[str, str]:
+    """After a reopen: replace a closed-pull-request note with a pending one, nothing else.
+
+    A comment in any other state was written by a publisher after the pull request closed
+    (the comment jobs of one pull request run one at a time), so it is newer than this
+    reopen and stays. The head SHA alone cannot tell, because a deployment from before the
+    close can share it.
+    """
+    status, head_sha = pr_status(gh, repo, number, "")
+    if status != "open":
+        notice("The pull request is closed again; the reopen comment was not written.")
+        return "skipped", "none"
+    current = stored_state(gh, repo, number, cfg)
+    if current not in CLOSED_STATES:
+        notice("A publisher already updated the comment after the pull request closed; it was left as it is.")
+        return "unchanged", "none"
+    body = build_body(cfg.marker, cfg.title, "pending", head_sha, "", "", publish_url)
+    outcome = upsert(gh, repo, number, cfg, body, create=False)
+    notice(f"The pull request reopened; the preview comment now says a build is pending ({outcome}).")
+    return outcome, "pending"
+
+
+def retract_removed(
+    gh: GitHub, repo: str, number: int, cfg: CommentConfig, removed_urls: list[str], publish_url: str
+) -> tuple[str, str]:
+    """The pull request reopened while its cleanup ran: stop advertising a preview that was deleted.
+
+    Only a ready comment whose exact (immutable) URL was among the deleted deployments is
+    replaced. A newer ready comment points at a different deployment and stays.
+    """
+    status, head_sha = pr_status(gh, repo, number, "")
+    if status != "open":
+        return "skipped", "none"
+    owned = owned_comments(gh, repo, number, cfg)
+    if not owned:
+        return "skipped", "none"
+    body = str(owned[0].get("body") or "")
+    url = parse_ready_url(body)
+    if parse_meta(body)[1] != "ready" or url not in removed_urls:
+        return "unchanged", "none"
+    pending = build_body(cfg.marker, cfg.title, "pending", head_sha, "", "", publish_url)
+    outcome = upsert(gh, repo, number, cfg, pending, create=False)
+    notice(f"The advertised preview was removed by a cleanup that overlapped a reopen ({outcome}).")
+    return outcome, "pending"
 
 
 def withdraw_stale(
@@ -223,15 +300,35 @@ def withdraw_stale(
 
 
 def settle_skipped(
-    gh: GitHub, repo: str, number: int, cfg: CommentConfig, sha: str, build_url: str, publish_url: str
+    gh: GitHub,
+    repo: str,
+    number: int,
+    cfg: CommentConfig,
+    sha: str,
+    build_url: str,
+    publish_url: str,
+    cleaned: bool = False,
 ) -> str:
-    """A run that published nothing because the pull request changed: keep the comment honest."""
+    """A run that published nothing because the pull request changed: keep the comment honest.
+
+    `cleaned` means this run itself removed and verified every preview deployment.
+    """
     status, head_sha = pr_status(gh, repo, number, sha)
     if status == "closed":
-        return write_final(gh, repo, number, cfg, "closed", "", build_url, publish_url, create=False, reason="closed")
+        return write_closed(gh, repo, number, cfg, "removed" if cleaned else "closed", build_url, publish_url)
     if status == "moved":
         return withdraw_stale(gh, repo, number, cfg, head_sha, build_url, publish_url)
     return "unchanged"
+
+
+def settle_cleanup_failed(
+    gh: GitHub, repo: str, number: int, cfg: CommentConfig, build_url: str, publish_url: str
+) -> str:
+    """The publisher found the pull request closed but could not remove its preview deployments."""
+    status, _head = pr_status(gh, repo, number, "")
+    if status != "closed":
+        return "skipped"
+    return write_closed(gh, repo, number, cfg, "cleanup-failed", build_url, publish_url)
 
 
 def derive_state(results: dict[str, str], preview_url: str) -> str | None:

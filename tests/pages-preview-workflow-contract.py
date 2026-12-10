@@ -208,9 +208,35 @@ def deploy_job_problems(name: str, workflow: dict) -> list[str]:
         names = [s.get("name", "") for s in deploy["steps"]]
         if not any(n.startswith("Check the staged") for n in names):
             found.append(f"{name}: the deploy job must check the staged site before uploading")
+        found += staged_artifact_problems(name, jobs)
         for job_id in ("stage", "verify", "resolve"):
             if "concurrency" in jobs[job_id]:
                 found.append(f"{name}: only deploy and comment serialize ('{job_id}' must not)")
+    return found
+
+
+def staged_artifact_problems(name: str, jobs: dict) -> list[str]:
+    """The staged site is exchanged by artifact ID under a name scoped to the project and source artifact."""
+    found: list[str] = []
+    uploads = [s for s in jobs["stage"]["steps"] if str(s.get("uses", "")).startswith("actions/upload-artifact@")]
+    downloads = [s for s in jobs["deploy"]["steps"] if str(s.get("uses", "")).startswith("actions/download-artifact@")]
+    if len(uploads) != 1 or len(downloads) != 1:
+        return [f"{name}: stage uploads and deploy downloads exactly one staged artifact"]
+    upload, download = uploads[0], downloads[0]
+    artifact_name = (upload.get("with") or {}).get("name", "")
+    if (
+        "inputs.cloudflare-project-name" not in artifact_name
+        or "needs.resolve.outputs.artifact-id" not in artifact_name
+    ):
+        found.append(f"{name}: the staged artifact name must carry the project and the source artifact ID")
+    if (upload.get("with") or {}).get("overwrite"):
+        found.append(f"{name}: the staged artifact must never be overwritten")
+    output = (jobs["stage"].get("outputs") or {}).get("staged-artifact-id", "")
+    if not upload.get("id") or f"steps.{upload.get('id')}.outputs.artifact-id" not in output:
+        found.append(f"{name}: stage must publish the uploaded artifact ID")
+    options = download.get("with") or {}
+    if options.get("artifact-ids") != "${{ needs.stage.outputs.staged-artifact-id }}" or "name" in options:
+        found.append(f"{name}: deploy must download the staged artifact by the ID that stage uploaded")
     return found
 
 
@@ -293,6 +319,20 @@ if len(loaded) == 2:
             ].update({"gitHubToken": "${{ github.token }}"}),
         ),
         "missing output": (publish, lambda w: w["jobs"]["resolve"]["outputs"].pop("head-sha")),
+        "download by name": (
+            publish,
+            lambda w: next(
+                s
+                for s in w["jobs"]["deploy"]["steps"]
+                if str(s.get("uses", "")).startswith("actions/download-artifact@")
+            )["with"].update({"name": "pages-preview-staged"}),
+        ),
+        "unscoped staged name": (
+            publish,
+            lambda w: next(
+                s for s in w["jobs"]["stage"]["steps"] if str(s.get("uses", "")).startswith("actions/upload-artifact@")
+            )["with"].update({"name": "pages-preview-staged"}),
+        ),
         "split concurrency": (
             CLEANUP,
             lambda w: w["jobs"]["cleanup"]["concurrency"].update({"group": "pages-preview-other"}),

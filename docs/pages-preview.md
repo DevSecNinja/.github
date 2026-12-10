@@ -91,6 +91,8 @@ The build workflow belongs to the caller and must:
 - run on a GitHub-hosted runner,
 - upload exactly one artifact named like the `artifact-name` input, with the site root files (such as
   `index.html`) at the top level of the archive,
+- check out the pull request head commit (`github.event.pull_request.head.sha`), not the default merge
+  commit: the publisher only advertises a preview whose build ran on the head commit it deploys,
 - not restore caches that a privileged job could also read.
 
 ```yaml
@@ -108,6 +110,8 @@ jobs:
     steps:
       - uses: actions/checkout@<sha> # vX.Y.Z
         with:
+          # The exact pull request head, not the default merge commit.
+          ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
       # Install pinned tooling and build the site into ./site.
       - uses: actions/upload-artifact@<sha> # vX.Y.Z
@@ -186,14 +190,14 @@ one.
 
 ### Outputs
 
-| Output          | Value                                                                                           |
-| --------------- | ----------------------------------------------------------------------------------------------- |
-| `result`        | `publish`, `build-failed`, `unavailable` or `skip`: what the build run turned out to be         |
-| `state`         | Comment state: `ready`, `failed`, `build-failed`, `unavailable`, `closed`, `superseded`, `none` |
-| `preview-url`   | Immutable `https://<hash>.<project>.pages.dev` URL; set only for a verified, ready comment      |
-| `deployment-id` | Cloudflare deployment ID, when a deployment was made                                            |
-| `head-sha`      | Full SHA of the pull request head that was built                                                |
-| `pr-number`     | Pull request number, resolved through the API                                                   |
+| Output          | Value                                                                                                              |
+| --------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `result`        | `publish`, `build-failed`, `unavailable` or `skip`: what the build run turned out to be                            |
+| `state`         | What the comment says after this run: a [comment state](#the-comment), `superseded` (the head moved on), or `none` |
+| `preview-url`   | Immutable `https://<hash>.<project>.pages.dev` URL; set only when `state` is `ready`                               |
+| `deployment-id` | Cloudflare deployment ID, when a deployment was made                                                               |
+| `head-sha`      | Full SHA of the pull request head that was built                                                                   |
+| `pr-number`     | Pull request number, resolved through the API                                                                      |
 
 ### Job permissions
 
@@ -267,14 +271,17 @@ redirect target gets no credentials. Extraction is bounded and rejects:
   files under a top-level `functions/` directory.
 
 The site is staged with a manifest of file sizes and SHA-256 hashes, and `deploy` re-checks the tree
-against it before uploading.
+against it before uploading. The staged tree travels between jobs as an artifact named
+`pages-preview-staged-<project>-<source artifact ID>` and is downloaded by its exact artifact ID, so two
+calls in one workflow run never collide and the deploy job cannot pick up a different artifact.
 
 **`deploy`** pins the project (name, Direct Upload with no Git source, `pages.dev` domains only), re-checks
 that the pull request is still open and at the same head commit, uploads the staged site, then asks the
 Cloudflare API for the deployment instead of trusting the action output. If the pull request closed in the
-meantime, its previews are deleted. If the head commit moved on, the deployment is kept but never
-advertised, and the newer build publishes its own. The deployment URL must be the immutable
-`https://<hash>.<project>.pages.dev` form.
+meantime, its previews are deleted and checked again; the comment says they were removed only when that
+check found none left, and otherwise reports `cleanup-failed` and the run fails. If the head commit moved
+on, the deployment is kept but never advertised, and the newer build publishes its own. The deployment URL
+must be the immutable `https://<hash>.<project>.pages.dev` form.
 
 The upload carries `--commit-dirty=false` and the full commit SHA, and the job holds no Git credentials or
 workspace files, so Wrangler finds no Functions, configuration or lockfile to read.
@@ -322,18 +329,27 @@ One comment per pull request and marker holds the preview. The helper:
 - only creates a comment for a verified `ready` preview, and only edits an existing one for other states;
 - records the full source SHA, the build link and the immutable preview URL.
 
-| State            | Meaning                                                         |
-| ---------------- | --------------------------------------------------------------- |
-| `ready`          | Deployed, verified, and the head commit is still current        |
-| `pending`        | A newer commit arrived; its preview is being built              |
-| `build-failed`   | The build did not succeed, so no preview exists for this commit |
-| `failed`         | The build succeeded but the publish or verification did not     |
-| `unavailable`    | The artifact was missing, expired or not eligible               |
-| `closed`         | The pull request is closed and its previews were removed        |
-| `cleanup-failed` | The pull request is closed but removal failed; the run fails    |
+| State            | Meaning                                                                               |
+| ---------------- | ------------------------------------------------------------------------------------- |
+| `ready`          | Deployed, verified, and the head commit is still current                              |
+| `pending`        | A newer commit arrived or the pull request reopened; its preview is being built       |
+| `build-failed`   | The build did not succeed, so no preview exists for this commit                       |
+| `failed`         | The build succeeded but the publish or verification did not                           |
+| `unavailable`    | The artifact was missing, expired or not eligible                                     |
+| `closed`         | The pull request is closed, so no preview is advertised; removal is not claimed       |
+| `removed`        | The pull request is closed and a cleanup verified that no preview deployment remains  |
+| `cleanup-failed` | The pull request is closed but removal failed or could not be verified; the run fails |
 
 An old preview is never advertised as current: when a newer head commit or a closed pull request is
-detected, the comment is rewritten with the matching state and no URL.
+detected, the comment is rewritten with the matching state and no URL. Only a verified cleanup writes
+`removed` or `cleanup-failed`, and a publisher that merely sees the closed pull request writes `closed`
+without replacing either of them.
+
+A reopen only replaces a `closed`, `removed` or `cleanup-failed` comment with `pending`. A comment in any
+other state was written by a publisher after the pull request closed, so it is newer and stays, even when
+a deployment from before the close shares its commit SHA. When a cleanup finishes after the pull request
+reopened, the comment is withdrawn to `pending` only if it advertises one of the exact deployment URLs that
+cleanup deleted.
 
 ## Ordering and retries
 
@@ -352,8 +368,10 @@ detected, the comment is rewritten with the matching state and no URL.
 
 A closed pull request removes every preview deployment of its exact branch name (`pr-<number>`) in the
 approved project, checks the list again, and probes that the immutable URLs no longer answer. Other pull
-requests, other branches and production are not touched. A reopened pull request keeps its previews and
-the comment returns to `pending` until the next build publishes it.
+requests, other branches and production are not touched. The cleanup reads the pull request state first, so a
+reopened pull request keeps its previews. Its closed-pull-request comment returns to `pending` until the
+next build publishes it. A cleanup that cannot delete every deployment, or still lists one afterwards,
+fails the run and writes `cleanup-failed`.
 
 The Cloudflare API behaviour for deleting deployments could not be exercised against a real account while
 writing this. The helper reports an error instead of assuming success. Verify the first real removal.

@@ -898,10 +898,16 @@ class CommentTests(Base):
         return comment.CommentConfig(**values)
 
     def ready(self, sha=SHA, **extra):
+        return self.ready_full(sha)[0]
+
+    def ready_full(self, sha=SHA):
         return comment.update_comment(
             GitHub("t", self.url), REPO, 12, self.cfg(), "ready", sha, f"https://1234abcd.{SUBDOMAIN}",
             f"https://github.com/{REPO}/actions/runs/555/attempts/1", f"https://github.com/{REPO}/actions/runs/9000",
         )  # fmt: skip
+
+    def update(self, state, sha="", **extra):
+        return comment.update_comment(GitHub("t", self.url), REPO, 12, self.cfg(), state, sha, **extra)
 
     def meta(self, item):
         return comment.parse_meta(item["body"])
@@ -990,12 +996,11 @@ class CommentTests(Base):
         self.assertEqual(second["body"], MARKER + "\nb")
 
     def test_non_ready_states_only_update_an_existing_comment(self):
-        client, cfg = GitHub("t", self.url), self.cfg()
         for state in ("failed", "build-failed", "unavailable", "pending"):
-            self.assertEqual(comment.update_comment(client, REPO, 12, cfg, state, SHA), "skipped", state)
+            self.assertEqual(self.update(state, SHA), ("skipped", "none"), state)
         self.assertEqual(self.world.comments, [])
         self.ready()
-        comment.update_comment(client, REPO, 12, cfg, "build-failed", SHA)
+        self.update("build-failed", SHA)
         self.assertEqual(self.meta(self.world.comments[0]), (SHA, "build-failed"))
         self.assertNotIn("pages.dev", self.world.comments[0]["body"])
 
@@ -1051,15 +1056,82 @@ class CommentTests(Base):
         self.assertEqual(len([r for r in self.world.requests if r[0] == "POST"]), 1)
 
     def test_closed_and_reopened_notes(self):
-        client, cfg = GitHub("t", self.url), self.cfg()
         self.ready()
-        self.assertEqual(comment.update_comment(client, REPO, 12, cfg, "closed", ""), "skipped")
+        self.assertEqual(self.update("closed"), ("skipped", "none"))
         self.world.pulls[12]["state"] = "closed"
-        self.assertEqual(comment.update_comment(client, REPO, 12, cfg, "cleanup-failed", ""), "updated")
+        self.assertEqual(self.update("cleanup-failed"), ("updated", "cleanup-failed"))
         self.assertEqual(self.meta(self.world.comments[0]), ("none", "cleanup-failed"))
         self.world.pulls[12]["state"] = "open"
-        self.assertEqual(comment.update_comment(client, REPO, 12, cfg, "pending", ""), "updated")
+        self.assertEqual(self.update("pending"), ("updated", "pending"))
         self.assertEqual(self.meta(self.world.comments[0]), (SHA, "pending"))
+
+    def test_the_effective_state_says_what_the_comment_ended_up_as(self):
+        self.assertEqual(self.ready_full(), ("created", "ready"))
+        self.assertEqual(self.ready_full(), ("unchanged", "ready"))
+        self.world.pulls[12]["head"]["sha"] = NEW_SHA
+        self.assertEqual(self.ready_full(), ("updated", "superseded"))
+        self.world.pulls[12]["state"] = "closed"
+        self.assertEqual(self.ready_full(NEW_SHA), ("updated", "closed"))
+        self.assertEqual(self.update("pending")[1], "closed")
+
+    def test_closing_while_writing_reports_a_closed_result_not_ready(self):
+        def close():
+            self.world.after_comment_write = None
+            self.world.pulls[12]["state"] = "closed"
+
+        self.world.after_comment_write = close
+        self.assertEqual(self.ready_full(), ("updated", "closed"))
+        self.assertNotIn("pages.dev", self.world.comments[0]["body"])
+
+    def test_a_publisher_that_only_sees_the_closed_pull_request_never_claims_removal(self):
+        self.ready()
+        self.world.pulls[12]["state"] = "closed"
+        self.assertEqual(self.ready_full(), ("updated", "closed"))
+        self.assertEqual(self.meta(self.world.comments[0]), ("none", "closed"))
+        self.assertNotIn("removed", self.world.comments[0]["body"])
+
+    def test_a_publisher_never_replaces_a_cleanup_result(self):
+        self.ready()
+        self.world.pulls[12]["state"] = "closed"
+        for result in ("cleanup-failed", "removed"):
+            self.update(result)
+            self.assertEqual(self.ready_full(), ("unchanged", "closed"))
+            self.assertEqual(self.update("closed"), ("unchanged", "closed"))
+            self.assertEqual(self.meta(self.world.comments[0]), ("none", result))
+        self.assertIn("was removed", self.world.comments[0]["body"])
+
+    def test_a_reopen_only_replaces_a_closed_note(self):
+        client, cfg = GitHub("t", self.url), self.cfg()
+        self.ready()
+        self.world.pulls[12]["state"] = "closed"
+        self.update("cleanup-failed")
+        self.world.pulls[12]["state"] = "open"
+        self.assertEqual(comment.reopen_comment(client, REPO, 12, cfg, ""), ("updated", "pending"))
+        self.assertEqual(self.meta(self.world.comments[0]), (SHA, "pending"))
+        self.assertEqual(self.ready(), "updated")
+        self.assertEqual(comment.reopen_comment(client, REPO, 12, cfg, ""), ("unchanged", "none"))
+        self.assertEqual(self.meta(self.world.comments[0]), (SHA, "ready"))
+        self.world.pulls[12]["state"] = "closed"
+        self.assertEqual(comment.reopen_comment(client, REPO, 12, cfg, ""), ("skipped", "none"))
+
+    def test_a_cleanup_that_overlapped_a_reopen_withdraws_only_the_deleted_preview(self):
+        client, cfg = GitHub("t", self.url), self.cfg()
+        gone = [f"https://1234abcd.{SUBDOMAIN}"]
+        self.assertEqual(comment.retract_removed(client, REPO, 12, cfg, gone, ""), ("skipped", "none"))
+        self.ready()
+        self.assertEqual(comment.retract_removed(client, REPO, 12, cfg, [f"https://ffffffff.{SUBDOMAIN}"], ""),
+                         ("unchanged", "none"))  # fmt: skip
+        self.assertEqual(self.meta(self.world.comments[0]), (SHA, "ready"))
+        self.assertEqual(comment.retract_removed(client, REPO, 12, cfg, gone, ""), ("updated", "pending"))
+        self.assertEqual(self.meta(self.world.comments[0]), (SHA, "pending"))
+        self.assertNotIn("pages.dev", self.world.comments[0]["body"])
+
+    def test_removed_url_lists_are_validated(self):
+        parsed = comment.parse_removed_urls(
+            f"https://1234abcd.{SUBDOMAIN}/ https://1234abcd.{SUBDOMAIN} http://x.pages.dev https://evil.example.com"
+            " javascript:alert(1)"
+        )
+        self.assertEqual(parsed, [f"https://1234abcd.{SUBDOMAIN}"])
 
     def test_job_results_map_to_comment_states(self):
         ok = {"resolve": "publish", "stage": "success", "deploy": "success", "verify": "success"}
@@ -1104,6 +1176,26 @@ class CommentTests(Base):
         out = self.ok("comment", **self.comment_env(DEPLOY_RESULT="cancelled"))
         self.assertEqual(out["state"], "none")
 
+    def test_comment_command_exports_what_the_comment_ended_up_as(self):
+        self.world.pulls[12]["head"]["sha"] = NEW_SHA
+        out = self.ok("comment", **self.comment_env())
+        self.assertEqual(out["state"], "superseded")
+        self.assertNotIn("preview-url", out)
+        self.assertEqual(self.world.comments, [])
+        self.world.pulls[12]["head"]["sha"] = SHA
+        out = self.ok("comment", **self.comment_env(HEAD_SHA=SHA))
+        self.assertEqual((out["state"], out["preview-url"]), ("ready", f"https://1234abcd.{SUBDOMAIN}"))
+        self.world.pulls[12]["head"]["sha"] = NEW_SHA
+        out = self.ok("comment", **self.comment_env())
+        self.assertEqual(out["state"], "superseded")
+        self.assertNotIn("preview-url", out)
+        self.assertEqual(self.meta(self.world.comments[0]), (NEW_SHA, "pending"))
+        self.world.pulls[12]["head"]["sha"] = SHA
+        self.world.pulls[12]["state"] = "closed"
+        out = self.ok("comment", **self.comment_env())
+        self.assertEqual(out["state"], "closed")
+        self.assertNotIn("preview-url", out)
+
     def test_comment_command_keeps_the_comment_honest_when_nothing_was_deployed(self):
         self.ok("comment", **self.comment_env())
         self.world.pulls[12]["head"]["sha"] = NEW_SHA
@@ -1111,7 +1203,19 @@ class CommentTests(Base):
         self.assertEqual(self.meta(self.world.comments[0]), (NEW_SHA, "pending"))
         self.world.pulls[12]["state"] = "closed"
         self.ok("comment", **self.comment_env(DEPLOY_OUTCOME="closed", PREVIEW_URL="", VERIFY_RESULT="skipped"))
-        self.assertEqual(self.meta(self.world.comments[0]), ("none", "closed"))
+        self.assertEqual(self.meta(self.world.comments[0]), ("none", "removed"))
+
+    def test_comment_command_reports_a_failed_cleanup_and_fails_the_run(self):
+        self.ok("comment", **self.comment_env())
+        self.world.pulls[12]["state"] = "closed"
+        skipped = self.comment_env(DEPLOY_OUTCOME="cleanup-failed", PREVIEW_URL="", VERIFY_RESULT="skipped")
+        out, _ = self.fails("comment", "could not all be removed", **skipped)
+        self.assertEqual(out["state"], "cleanup-failed")
+        self.assertEqual(self.meta(self.world.comments[0]), ("none", "cleanup-failed"))
+        self.assertNotIn("pages.dev", self.world.comments[0]["body"])
+        self.world.pulls[12]["state"] = "open"
+        out, _ = self.fails("comment", "could not all be removed", **skipped)
+        self.assertEqual(out["state"], "none")
 
     def test_finalize_comment_command(self):
         env = {"PR_NUMBER": "12", "PREVIEW_COMMENT_MARKER": MARKER}
@@ -1120,7 +1224,7 @@ class CommentTests(Base):
         self.ok("finalize-comment", CLEANUP_ACTION="closed", CLEANUP_RESULT="failure", **env)
         self.assertEqual(self.meta(self.world.comments[0])[1], "cleanup-failed")
         self.ok("finalize-comment", CLEANUP_ACTION="closed", CLEANUP_RESULT="success", CLEANUP_OUTCOME="removed", **env)
-        self.assertEqual(self.meta(self.world.comments[0]), ("none", "closed"))
+        self.assertEqual(self.meta(self.world.comments[0]), ("none", "removed"))
         self.world.pulls[12]["state"] = "open"
         self.ok("finalize-comment", CLEANUP_ACTION="reopened", CLEANUP_RESULT="skipped", **env)
         self.assertEqual(self.meta(self.world.comments[0]), (SHA, "pending"))
@@ -1130,6 +1234,28 @@ class CommentTests(Base):
             "finalize-comment", CLEANUP_ACTION="closed", CLEANUP_RESULT="success", CLEANUP_OUTCOME="reopened", **env
         )
         self.assertEqual(self.world.comments[0]["body"], before)
+
+    def test_a_delayed_reopen_job_keeps_a_newer_ready_comment(self):
+        env = {"PR_NUMBER": "12", "PREVIEW_COMMENT_MARKER": MARKER, "CLEANUP_ACTION": "reopened"}
+        self.ok("comment", **self.comment_env())
+        self.ok("finalize-comment", **env)
+        self.assertEqual(self.meta(self.world.comments[0]), (SHA, "ready"))
+        self.assertIn("pages.dev", self.world.comments[0]["body"])
+
+    def test_a_cleanup_that_finishes_after_a_reopen_withdraws_the_deleted_preview(self):
+        env = {"PR_NUMBER": "12", "PREVIEW_COMMENT_MARKER": MARKER, "CLEANUP_ACTION": "closed"}
+        self.ok("comment", **self.comment_env())
+        gone = f"https://1234abcd.{SUBDOMAIN} https://pr-12.{SUBDOMAIN}"
+        self.ok(
+            "finalize-comment", CLEANUP_RESULT="success", CLEANUP_OUTCOME="removed", CLEANUP_REMOVED_URLS=gone, **env
+        )
+        self.assertEqual(self.meta(self.world.comments[0]), (SHA, "pending"))
+        self.ok("comment", **self.comment_env(PREVIEW_URL=f"https://5678abcd.{SUBDOMAIN}"))
+        self.ok(
+            "finalize-comment", CLEANUP_RESULT="success", CLEANUP_OUTCOME="removed", CLEANUP_REMOVED_URLS=gone, **env
+        )
+        self.assertEqual(self.meta(self.world.comments[0]), (SHA, "ready"))
+        self.assertIn("5678abcd", self.world.comments[0]["body"])
 
 
 class LifecycleTests(Base):
@@ -1177,6 +1303,16 @@ class LifecycleTests(Base):
         self.assertEqual((out["proceed"], out["outcome"]), ("false", "closed"))
         self.assertEqual(self.world.deployments, [])
 
+    def test_a_failed_removal_on_the_closed_paths_is_reported_as_cleanup_failed(self):
+        self.world.add_deployment(7, "pr-12", SHA)
+        self.world.fail_delete.add(uid(7))
+        self.world.pulls[12]["state"] = "closed"
+        out = self.ok("preflight", **self.source)
+        self.assertEqual((out["proceed"], out["outcome"]), ("false", "cleanup-failed"))
+        out = self.ok("confirm", PREFLIGHT_PROCEED="true", **self.source)
+        self.assertEqual(out["outcome"], "cleanup-failed")
+        self.assertEqual(len(self.world.deployments), 1)
+
     def test_confirm_reports_the_deployment_and_settles_races(self):
         deployment = self.world.add_deployment(9, "pr-12", SHA, hash8="1234abcd")
         proceed = dict(self.source, PREFLIGHT_PROCEED="true")
@@ -1212,7 +1348,7 @@ class LifecycleTests(Base):
         return dict({"PR_NUMBER": "12"}, **extra)
 
     def test_cleanup_removes_previews_of_a_closed_pull_request_and_keeps_other_pull_requests(self):
-        self.world.add_deployment(1, "pr-12", SHA)
+        self.world.add_deployment(1, "pr-12", SHA, aliases=[f"https://pr-12.{SUBDOMAIN}"])
         self.world.add_deployment(2, "pr-12", NEW_SHA)
         self.world.add_deployment(3, "pr-13", SHA)
         self.world.add_deployment(4, "main", SHA, env="production")
@@ -1220,7 +1356,12 @@ class LifecycleTests(Base):
         out = self.ok("cleanup", **self.cleanup_env())
         self.assertEqual(out["outcome"], "removed")
         self.assertEqual({d["id"] for d in self.world.deployments}, {uid(3), uid(4)})
-        self.assertEqual(self.ok("cleanup", **self.cleanup_env())["outcome"], "removed")
+        self.assertEqual(
+            sorted(out["removed-urls"].split()),
+            sorted([f"https://00000001.{SUBDOMAIN}", f"https://00000002.{SUBDOMAIN}", f"https://pr-12.{SUBDOMAIN}"]),
+        )
+        again = self.ok("cleanup", **self.cleanup_env())
+        self.assertEqual((again["outcome"], again.get("removed-urls", "")), ("removed", ""))
 
     def test_cleanup_keeps_the_preview_of_a_reopened_pull_request(self):
         self.world.add_deployment(1, "pr-12", SHA)

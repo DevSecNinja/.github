@@ -102,6 +102,20 @@ def cmd_stage() -> None:
     notice(f"Staged {len(entries)} files ({sum(entry['size'] for entry in entries)} bytes).")
 
 
+def remove_previews(
+    client: cloudflare.Cloudflare, project: cloudflare.Project, pr_number: int
+) -> tuple[bool, list[str]]:
+    """Delete every preview of the pull request's branch. True only when none remain listed."""
+    summary = client.cleanup_branch(project, pr_number)
+    cloudflare.probe_gone(summary["urls"])
+    clean = not summary["failed"] and not summary["remaining"]
+    if not clean:
+        error(
+            f"{summary['failed']} deletion(s) failed and {summary['remaining']} deployment(s) remain for pr-{pr_number}"
+        )
+    return clean, summary["urls"]
+
+
 def cmd_preflight() -> None:
     """Deploy job gate: staged tree, pinned project and pull request must all still be right."""
     source = source_from_env()
@@ -117,8 +131,8 @@ def cmd_preflight() -> None:
     set_output("proceed", "false")
     if status == "closed":
         notice("The pull request closed before deployment; removing any preview of it instead.")
-        client.cleanup_branch(project, source["pr_number"])
-        set_output("outcome", "closed")
+        clean, _urls = remove_previews(client, project, source["pr_number"])
+        set_output("outcome", "closed" if clean else "cleanup-failed")
     else:
         notice("The pull request head moved on before deployment; a newer build will publish.")
         set_output("outcome", "superseded")
@@ -142,8 +156,8 @@ def cmd_confirm() -> None:
     deployment = client.confirm_deployment(project, source["pr_number"], source["head_sha"], hint)
     status, _head = comment.pr_status(GitHub.from_env(), source["repository"], source["pr_number"], source["head_sha"])
     if status == "closed":
-        client.cleanup_branch(project, source["pr_number"])
-        set_output("outcome", "closed")
+        clean, _urls = remove_previews(client, project, source["pr_number"])
+        set_output("outcome", "closed" if clean else "cleanup-failed")
         return
     if status == "moved":
         notice("The pull request head moved on during deployment; this preview is not advertised.")
@@ -177,8 +191,13 @@ def cmd_comment() -> None:
     outcome = env("DEPLOY_OUTCOME")
     cfg = comment_config()
     build_url, own_url = env("BUILD_URL"), publish_url()
-    if results["resolve"] == "publish" and outcome in ("closed", "superseded") and results["deploy"] == "success":
-        comment.settle_skipped(client, repo, number, cfg, sha, build_url, own_url)
+    published = results["resolve"] == "publish" and results["deploy"] == "success"
+    if published and outcome == "cleanup-failed":
+        written = comment.settle_cleanup_failed(client, repo, number, cfg, build_url, own_url)
+        set_output("state", "cleanup-failed" if written in ("created", "updated", "unchanged") else "none")
+        raise PreviewError("the pull request closed and its preview deployments could not all be removed")
+    if published and outcome in ("closed", "superseded"):
+        comment.settle_skipped(client, repo, number, cfg, sha, build_url, own_url, cleaned=outcome == "closed")
         set_output("state", outcome)
         return
     state = comment.derive_state(results, preview_url)
@@ -186,9 +205,10 @@ def cmd_comment() -> None:
         notice("Nothing to write to the pull request comment for this run.")
         set_output("state", "none")
         return
-    action = comment.update_comment(client, repo, number, cfg, state, sha, preview_url, build_url, own_url)
-    set_output("state", state if action != "skipped" else "none")
-    if state == "ready" and action != "skipped":
+    _action, effective = comment.update_comment(client, repo, number, cfg, state, sha, preview_url, build_url, own_url)
+    # The comment may end up closed or pending for a newer head, so the outputs report what it says.
+    set_output("state", effective)
+    if effective == "ready":
         set_output("preview-url", preview_url)
     if state in ("failed", "unavailable"):
         raise PreviewError(f"the preview was not published ({state})")
@@ -207,14 +227,12 @@ def cmd_cleanup() -> None:
         return
     client = cloudflare.Cloudflare.from_env()
     project = client.check_project(number)
-    summary = client.cleanup_branch(project, number)
-    cloudflare.probe_gone(summary["urls"])
-    if summary["failed"] or summary["remaining"]:
-        set_output("outcome", "failed")
-        raise PreviewError(
-            f"{summary['failed']} deletion(s) failed and {summary['remaining']} deployment(s) remain for pr-{number}"
-        )
-    set_output("outcome", "removed")
+    clean, urls = remove_previews(client, project, number)
+    # Lets the comment job retract a ready comment that advertises one of these deployments.
+    set_output("removed-urls", " ".join(comment.parse_removed_urls(" ".join(urls))))
+    set_output("outcome", "removed" if clean else "failed")
+    if not clean:
+        raise PreviewError(f"not every preview deployment of pr-{number} could be removed")
 
 
 def cmd_finalize_comment() -> None:
@@ -225,19 +243,22 @@ def cmd_finalize_comment() -> None:
     cfg = comment_config()
     own_url = publish_url()
     if action == "reopened":
-        comment.update_comment(client, repo, number, cfg, "pending", "", "", "", own_url)
+        comment.reopen_comment(client, repo, number, cfg, own_url)
         return
     if action != "closed":
         raise PreviewError("the cleanup action must be closed or reopened")
     result, outcome = env("CLEANUP_RESULT"), env("CLEANUP_OUTCOME")
     if result == "success" and outcome == "removed":
-        state = "closed"
+        state = "removed"
     elif result in ("failure", "timed_out") or outcome == "failed":
         state = "cleanup-failed"
     else:
         notice("The preview was not removed in this run, so the comment is left alone.")
         return
-    comment.update_comment(client, repo, number, cfg, state, "", "", "", own_url)
+    written, _effective = comment.update_comment(client, repo, number, cfg, state, "", "", "", own_url)
+    removed = comment.parse_removed_urls(env("CLEANUP_REMOVED_URLS"))
+    if written == "skipped" and removed:
+        comment.retract_removed(client, repo, number, cfg, removed, own_url)
 
 
 COMMANDS: dict[str, Callable[[], None]] = {

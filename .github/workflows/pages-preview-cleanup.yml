@@ -69,6 +69,7 @@ jobs:
       pull-requests: read
     outputs:
       outcome: ${{ steps.cleanup.outputs.outcome }}
+      removed-urls: ${{ steps.cleanup.outputs.removed-urls }}
     steps:
       - name: Checkout pages scripts
         # The scripts ship with this reusable workflow: fetch them from the same
@@ -127,6 +128,7 @@ jobs:
           CLEANUP_ACTION: ${{ inputs.action }}
           CLEANUP_RESULT: ${{ needs.cleanup.result }}
           CLEANUP_OUTCOME: ${{ needs.cleanup.outputs.outcome }}
+          CLEANUP_REMOVED_URLS: ${{ needs.cleanup.outputs.removed-urls }}
           PREVIEW_COMMENT_MARKER: ${{ inputs.preview-comment-marker }}
           COMMENT_AUTHOR_LOGIN: ${{ inputs.comment-author-login }}
           COMMENT_TITLE: ${{ inputs.comment-title }}

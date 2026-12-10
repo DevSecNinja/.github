@@ -195,6 +195,8 @@ jobs:
     permissions:
       actions: read
       contents: read
+    outputs:
+      staged-artifact-id: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - name: Checkout pages scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -226,9 +228,11 @@ jobs:
           MAX_TOTAL_BYTES: ${{ inputs.max-total-bytes }}
         run: python3 "${RUNNER_TEMP}/devsecninja-pages/scripts/pages/preview/main.py" stage
       - name: Upload the staged site
+        id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: pages-preview-staged
+          # Scoped to the project and the source artifact so two calls in one workflow run never collide.
+          name: pages-preview-staged-${{ inputs.cloudflare-project-name }}-${{ needs.resolve.outputs.artifact-id }}
           path: ${{ runner.temp }}/preview-stage
           if-no-files-found: error
           include-hidden-files: true
@@ -272,7 +276,7 @@ jobs:
       - name: Download the staged site
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: pages-preview-staged
+          artifact-ids: ${{ needs.stage.outputs.staged-artifact-id }}
           path: ${{ runner.temp }}/preview-stage
       - name: Check the staged site, project and pull request
         id: preflight
