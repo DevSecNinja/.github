@@ -42,19 +42,27 @@ class GitHub:
         max_pages: int = 50,
     ) -> list[dict[str, Any]]:
         """Every item of a paginated list. Fails rather than truncating after max_pages."""
-        items: list[dict[str, Any]] = []
         per_page = 100
-        for page in range(1, max_pages + 1):
+
+        def fetch(page: int) -> list[dict[str, Any]]:
             query = dict(params or {})
             query.update({"per_page": per_page, "page": page})
             data = self.get(path, query)
             batch = data.get(key) if key else data
             if not isinstance(batch, list):
                 raise PreviewError(f"unexpected list response from {path}")
+            return batch
+
+        items: list[dict[str, Any]] = []
+        for page in range(1, max_pages + 1):
+            batch = fetch(page)
             items.extend(batch)
             if len(batch) < per_page:
                 return items
-        raise PreviewError(f"{path} has more than {max_pages * per_page} items")
+        # Every permitted page was full: that only overflows when one more page still has items.
+        if fetch(max_pages + 1):
+            raise PreviewError(f"{path} has more than {max_pages * per_page} items")
+        return items
 
     def send(self, method: str, path: str, body: dict[str, Any]) -> Any:
         # Creating is not retried: a timed-out POST may have succeeded.

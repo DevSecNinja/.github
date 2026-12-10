@@ -242,9 +242,14 @@ def write_manifest(stage_dir: str, entries: list[dict[str, Any]], source: dict[s
         "total_bytes": sum(entry["size"] for entry in entries),
         "files": entries,
     }
-    with open(os.path.join(stage_dir, "manifest.json"), "w", encoding="utf-8", newline="\n") as handle:
-        json.dump(manifest, handle, sort_keys=True, indent=1)
-        handle.write("\n")
+    rendered = json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode("utf-8") + b"\n"
+    # The deploy job refuses a larger manifest, so refuse it here rather than stage a site that cannot deploy.
+    if len(rendered) > MAX_MANIFEST_BYTES:
+        raise PreviewError(
+            f"the site's file listing is larger than {MAX_MANIFEST_BYTES} bytes; use fewer or shorter paths"
+        )
+    with open(os.path.join(stage_dir, "manifest.json"), "wb") as handle:
+        handle.write(rendered)
 
 
 def check_stage(stage_dir: str, limits: Limits, source: dict[str, Any]) -> dict[str, Any]:

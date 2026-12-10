@@ -28,7 +28,7 @@ ARTIFACT_NAME_RE = re.compile(r"^[A-Za-z0-9._-]{1,100}$")
 DIGEST_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 TITLE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._,:()/-]{0,79}$")
 
-LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "[::1]")
+LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
 USER_AGENT = "devsecninja-pages-preview"
 
 
@@ -186,11 +186,15 @@ def request(
     retries: int = 4,
     max_bytes: int = 16 * 1024 * 1024,
     sink: str | None = None,
+    deadline_seconds: float | None = None,
 ) -> Response:
     """One HTTP request without following redirects.
 
     Retries network errors and 429/5xx answers. With `sink`, a 200 body is
     streamed to that file (at most `max_bytes`) and hashed instead of kept.
+    `timeout` limits each socket operation. `deadline_seconds`, when set, also
+    limits the whole attempt including the body, checked between reads. A body
+    shorter than its declared length is a network error, so it is retried.
     """
     check_url(url)
     request_headers = {"User-Agent": USER_AGENT}
@@ -198,6 +202,7 @@ def request(
     attempt = 0
     while True:
         attempt += 1
+        deadline = None if deadline_seconds is None else time.monotonic() + deadline_seconds
         req = urllib.request.Request(url, data=data, method=method, headers=request_headers)  # noqa: S310
         try:
             try:
@@ -208,9 +213,9 @@ def request(
                 status = int(reply.status if hasattr(reply, "status") else reply.code)
                 reply_headers = {key.lower(): value for key, value in reply.headers.items()}
                 if sink is not None and status == 200:
-                    digest, size = _copy_to_file(reply, sink, max_bytes)
+                    digest, size = _copy_to_file(reply, sink, max_bytes, deadline)
                     return Response(status, reply_headers, b"", digest, size)
-                body = _read_bounded(reply, max_bytes)
+                body = _read_bounded(reply, max_bytes, deadline)
         except PreviewError:
             raise
         except (urllib.error.URLError, http.client.HTTPException, OSError) as exc:
@@ -224,32 +229,48 @@ def request(
         return Response(status, reply_headers, body)
 
 
-def _read_bounded(reply: Any, max_bytes: int) -> bytes:
+def _check_deadline(deadline: float | None) -> None:
+    if deadline is not None and time.monotonic() >= deadline:
+        raise TimeoutError("the response took longer than the request deadline")
+
+
+def _check_complete(reply: Any) -> None:
+    """Fail when the connection ended before the declared Content-Length arrived."""
+    remaining = getattr(reply, "length", None)
+    if remaining:
+        raise http.client.IncompleteRead(b"", remaining)
+
+
+def _read_bounded(reply: Any, max_bytes: int, deadline: float | None = None) -> bytes:
     chunks: list[bytes] = []
     total = 0
     while True:
         chunk = reply.read(65536)
         if not chunk:
+            _check_complete(reply)
             return b"".join(chunks)
         total += len(chunk)
         if total > max_bytes:
             raise PreviewError(f"response is larger than {max_bytes} bytes")
         chunks.append(chunk)
+        _check_deadline(deadline)
 
 
-def _copy_to_file(reply: Any, path: str, max_bytes: int) -> tuple[str, int]:
+def _copy_to_file(reply: Any, path: str, max_bytes: int, deadline: float | None = None) -> tuple[str, int]:
     digest = hashlib.sha256()
     total = 0
     with open(path, "wb") as handle:
         while True:
             chunk = reply.read(65536)
             if not chunk:
+                _check_complete(reply)
                 break
             total += len(chunk)
             if total > max_bytes:
                 raise PreviewError(f"download is larger than {max_bytes} bytes")
             digest.update(chunk)
             handle.write(chunk)
+            _check_deadline(deadline)
     return digest.hexdigest(), total
 
 

@@ -271,7 +271,8 @@ redirect target gets no credentials. Extraction is bounded and rejects:
   files under a top-level `functions/` directory.
 
 The site is staged with a manifest of file sizes and SHA-256 hashes, and `deploy` re-checks the tree
-against it before uploading. The staged tree travels between jobs as an artifact named
+against it before uploading. `stage` fails when the compact manifest would exceed 16 MiB (for example, 20000
+files with very long paths), because `deploy` refuses a larger one. The staged tree travels between jobs as an artifact named
 `pages-preview-staged-<project>-<source artifact ID>` and is downloaded by its exact artifact ID, so two
 calls in one workflow run never collide and the deploy job cannot pick up a different artifact.
 
@@ -297,26 +298,29 @@ A JSON object. Unknown keys are rejected.
 | `pages`          |         | 1 to 50 page checks (required)                        |
 | `retries`        | 6       | Attempts per page while the edge catches up (1 to 20) |
 | `retry_delay`    | 5       | Seconds between attempts (0 to 30)                    |
-| `timeout`        | 20      | Seconds per request (1 to 60)                         |
+| `timeout`        | 20      | Seconds per request, body included (1 to 60)          |
 | `max_body_bytes` | 5 MiB   | Largest body read (1 KiB to 20 MiB)                   |
 | `max_assets`     | 500     | Most referenced assets checked (1 to 2000)            |
 
 Each page takes:
 
-| Key            | Meaning                                                                                 |
-| -------------- | --------------------------------------------------------------------------------------- |
-| `path`         | Required; starts with `/`, no spaces or fragment                                        |
-| `status`       | Expected status, default `200`                                                          |
-| `content_type` | Substring the `Content-Type` must contain                                               |
-| `contains`     | Strings that must appear in the body                                                    |
-| `not_contains` | Strings that must not appear                                                            |
-| `matches`      | `[{"pattern": "...", "min": 1, "max": 38}]`: regular expression counts                  |
-| `links`        | Same-origin paths that must resolve                                                     |
-| `check_assets` | `true` also fetches the same-origin stylesheets, scripts and images the page references |
-| `json`         | `[{"path": "a.b", "equals": ...}]` for JSON documents                                   |
+| Key            | Meaning                                                                                                      |
+| -------------- | ------------------------------------------------------------------------------------------------------------ |
+| `path`         | Required; starts with `/`, no spaces or fragment                                                             |
+| `status`       | Expected status, default `200`                                                                               |
+| `content_type` | Substring the `Content-Type` must contain                                                                    |
+| `contains`     | Strings that must appear in the body                                                                         |
+| `not_contains` | Strings that must not appear                                                                                 |
+| `matches`      | `[{"pattern": "...", "min": 1, "max": 38}]`: regular expression counts                                       |
+| `links`        | Same-origin paths that must resolve                                                                          |
+| `check_assets` | `true` also fetches the same-origin stylesheets, scripts and images (`src` and `srcset`) the page references |
+| `json`         | `[{"path": "a.b", "equals": ...}]` for JSON documents                                                        |
 
 The placeholders `{sha}`, `{short_sha}` and `{pr}` are replaced in every string, which lets a caller assert
 that a page names the exact commit it was built from. Redirects off the preview origin fail the check.
+Relative links and assets resolve against the page's first `<base href>` when it has one. The per-request
+timeout covers reading the body (checked between reads), and a body shorter than its declared length counts
+as a network error and is retried.
 
 ## The comment
 

@@ -38,7 +38,8 @@ sys.path.insert(0, str(ROOT / "scripts" / "pages" / "preview"))
 PINNED = re.compile(r"^[\w.-]+/[\w./-]+@[0-9a-f]{40}$")
 OUTPUT_REF = re.compile(r"needs\.([\w-]+)\.outputs\.([\w-]+)")
 JOB_OUTPUT_REF = re.compile(r"jobs\.([\w-]+)\.outputs\.([\w-]+)")
-COMMAND = re.compile(r"devsecninja-pages/scripts/pages/preview/main\.py\"? ([\w-]+)$")
+HELPER_STEP = re.compile(r'python3 "\$\{RUNNER_TEMP\}/devsecninja-pages/scripts/pages/preview/main\.py" ([\w-]+)')
+MOVE_STEP = re.compile(r'mv \.devsecninja-pages "\$\{RUNNER_TEMP\}/devsecninja-pages"')
 INSTALL = re.compile(r"\b(npm|npx|pnpm|yarn|pip3?|uv|apt(-get)?|brew|curl|wget|gh)\b")
 PULL_REQUEST_REF = re.compile(
     r"github\.(head_ref|base_ref)|pull_request\.head|workflow_run\.(head_|pull_requests)|refs/pull/", re.IGNORECASE
@@ -168,8 +169,10 @@ def problems(name: str, workflow: dict, known_commands: set) -> list[str]:
                 found.append(f"{label}: no toolchain setup or cache restoration")
             run = step.get("run")
             if run:
-                match = COMMAND.search(run)
-                if not match and not run.startswith("mv .devsecninja-pages "):
+                # The whole step must be exactly the move or one helper call, so no extra command can ride along.
+                command = run.strip()
+                match = HELPER_STEP.fullmatch(command)
+                if not match and not MOVE_STEP.fullmatch(command):
                     found.append(f"{label}: run steps may only move the scripts or call the helper: {run!r}")
                 if match and match.group(1) not in known_commands:
                     found.append(f"{label}: unknown helper command '{match.group(1)}'")
@@ -205,6 +208,8 @@ def deploy_job_problems(name: str, workflow: dict) -> list[str]:
                 found.append(f"{name}: the wrangler command must be a clean `pages deploy`")
             if not options.get("wranglerVersion", "").startswith("${{ inputs.wrangler-version"):
                 found.append(f"{name}: wrangler must be pinned by the caller's wrangler-version")
+            if wrangler[0].get("if") != "${{ steps.preflight.outputs.proceed == 'true' }}":
+                found.append(f"{name}: the wrangler step must run only when the preflight says to proceed")
         names = [s.get("name", "") for s in deploy["steps"]]
         if not any(n.startswith("Check the staged") for n in names):
             found.append(f"{name}: the deploy job must check the staged site before uploading")
@@ -319,6 +324,30 @@ if len(loaded) == 2:
             ].update({"gitHubToken": "${{ github.token }}"}),
         ),
         "missing output": (publish, lambda w: w["jobs"]["resolve"]["outputs"].pop("head-sha")),
+        "helper call with a trailing command": (
+            publish,
+            lambda w: w["jobs"]["stage"]["steps"][-2].update(
+                {"run": w["jobs"]["stage"]["steps"][-2]["run"] + "; echo extra"}
+            ),
+        ),
+        "command before the helper call": (
+            publish,
+            lambda w: w["jobs"]["stage"]["steps"][-2].update(
+                {"run": "echo extra; " + w["jobs"]["stage"]["steps"][-2]["run"]}
+            ),
+        ),
+        "move with a trailing command": (
+            publish,
+            lambda w: w["jobs"]["stage"]["steps"][1].update(
+                {"run": w["jobs"]["stage"]["steps"][1]["run"] + " && echo x"}
+            ),
+        ),
+        "ungated wrangler": (
+            publish,
+            lambda w: next(
+                s for s in w["jobs"]["deploy"]["steps"] if str(s.get("uses", "")).startswith("cloudflare/")
+            ).pop("if"),
+        ),
         "download by name": (
             publish,
             lambda w: next(

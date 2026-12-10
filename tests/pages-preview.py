@@ -270,7 +270,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_response(status)
         for key, value in headers.items():
             self.send_header(key, value)
-        self.send_header("Content-Length", str(len(payload)))
+        declared = headers.get("Content-Length")
+        if declared is None:
+            self.send_header("Content-Length", str(len(payload)))
+        elif declared != str(len(payload)):
+            self.close_connection = True
         self.end_headers()
         self.wfile.write(payload)
 
@@ -356,7 +360,37 @@ class UtilTests(Base):
                 util.check_url(bad)
         util.check_url("https://example.com/x")
         util.check_url("http://127.0.0.1:5/x")
+        util.check_url("http://localhost:5/x")
+        util.check_url("http://[::1]:5/x")
+        for bad in ("http://[::2]:5/x", "http://127.0.0.1.example.com/x"):
+            with self.assertRaises(util.PreviewError, msg=bad):
+                util.check_url(bad)
         self.assertEqual(util.url_label("https://h/p?token=secret#f"), "https://h/p")
+
+    def test_a_body_shorter_than_its_declared_length_is_a_network_error_and_is_retried(self):
+        calls = []
+
+        def short(world):
+            calls.append(1)
+            return (200, {"Content-Length": "10"}, b"ok") if len(calls) < 3 else (200, {}, b"0123456789")
+
+        self.world.site["/short"] = short
+        response = util.request("GET", self.url + "/short")
+        self.assertEqual((response.body, len(calls)), (b"0123456789", 3))
+        self.world.site["/always-short"] = (200, {"Content-Length": "10"}, b"ok")
+        with self.assertRaises(util.PreviewError) as caught:
+            util.request("GET", self.url + "/always-short", retries=2)
+        self.assertIn("IncompleteRead", str(caught.exception))
+        sink = self.dir / "sunk.bin"
+        with self.assertRaises(util.PreviewError):
+            util.request("GET", self.url + "/always-short", retries=1, sink=str(sink))
+
+    def test_a_response_that_outlasts_the_request_deadline_is_a_network_error(self):
+        self.world.site["/slow"] = (200, {}, b"x" * 100)
+        with self.assertRaises(util.PreviewError) as caught:
+            util.request("GET", self.url + "/slow", retries=1, deadline_seconds=0)
+        self.assertIn("TimeoutError", str(caught.exception))
+        self.assertEqual(util.request("GET", self.url + "/slow", deadline_seconds=30).body, b"x" * 100)
 
     def test_requests_retry_transient_statuses_and_honour_retry_after(self):
         calls = []
@@ -380,6 +414,15 @@ class UtilTests(Base):
             self.world.add_comment(f"c{number}")
         client = GitHub("t", self.url)
         self.assertEqual(len(client.comments(REPO, 12)), 250)
+        with self.assertRaises(util.PreviewError):
+            client.paginate(f"/repos/{REPO}/issues/12/comments", max_pages=2)
+
+    def test_a_full_final_page_is_complete_and_only_a_further_page_is_an_overflow(self):
+        for number in range(200):
+            self.world.add_comment(f"c{number}")
+        client = GitHub("t", self.url)
+        self.assertEqual(len(client.paginate(f"/repos/{REPO}/issues/12/comments", max_pages=2)), 200)
+        self.world.add_comment("one more")
         with self.assertRaises(util.PreviewError):
             client.paginate(f"/repos/{REPO}/issues/12/comments", max_pages=2)
 
@@ -584,6 +627,13 @@ class ArchiveTests(Base):
         archive.write_manifest(str(self.dir), entries, {"x": 1})
         manifest = json.loads((self.dir / "manifest.json").read_text())
         self.assertEqual((manifest["file_count"], manifest["source"]), (2, {"x": 1}))
+
+    def test_a_file_listing_too_large_for_the_deploy_check_fails_when_staging(self):
+        entries = [{"path": f"{number:08d}/" + "a" * 900, "size": 0, "sha256": "0" * 64} for number in range(20000)]
+        with self.assertRaises(util.PreviewError) as caught:
+            archive.write_manifest(str(self.dir), entries, {})
+        self.assertIn("file listing", str(caught.exception))
+        self.assertFalse((self.dir / "manifest.json").exists())
 
     def test_rejects_unsafe_paths(self):
         for name in (
@@ -889,6 +939,24 @@ class CloudflareTests(Base):
 
     def test_removed_urls_are_probed_without_failing_the_run(self):
         self.assertEqual(cloudflare.probe_gone(["https://example.com", f"{self.url}/x"]), 0)
+
+    def test_the_probe_requests_eligible_urls_and_survives_errors(self):
+        eligible = [f"https://1234abcd.{SUBDOMAIN}", f"https://pr-12.{SUBDOMAIN}", f"https://5678abcd.{SUBDOMAIN}"]
+        seen = []
+
+        def answer(method, url, **kwargs):
+            seen.append(url)
+            if url.startswith("https://1234abcd"):
+                return util.Response(200, {}, b"")
+            if url.startswith("https://pr-12"):
+                raise util.PreviewError("network error")
+            return util.Response(404, {}, b"")
+
+        with mock.patch.object(util, "request", answer), contextlib.redirect_stdout(io.StringIO()) as out:
+            still = cloudflare.probe_gone(["https://example.com", "http://x.pages.dev", *eligible])
+        self.assertEqual(seen, eligible)
+        self.assertEqual(still, 1)
+        self.assertIn("still answers", out.getvalue())
 
 
 class CommentTests(Base):
@@ -1435,6 +1503,28 @@ class VerifyTests(Base):
             )
         )
 
+    def test_checks_image_srcset_candidates(self):
+        self.world.site["/"] = self.html('<img src="/a.png" srcset="/a.png 1x, /a@2x.png 2x">')
+        self.world.site["/a.png"] = (200, {}, b"1")
+        with self.assertRaises(util.PreviewError), contextlib.redirect_stdout(io.StringIO()) as out:
+            self.check(self.spec(check_assets=True))
+        self.assertIn("a@2x.png answered 404", out.getvalue())
+        self.world.site["/a@2x.png"] = (200, {}, b"2")
+        self.check(self.spec(check_assets=True))
+
+    def test_relative_references_follow_the_base_element(self):
+        self.world.site["/docs/"] = self.html(
+            '<base href="/site/"><base href="/ignored/"><link rel="stylesheet" href="app.css"><a href="page/">p</a>'
+        )
+        self.world.site["/site/app.css"] = (200, {}, b"body{}")
+        self.world.site["/site/page/"] = (200, {}, b"x")
+        self.check(self.spec(path="/docs/", check_assets=True, links=["/site/page/"]))
+        with self.assertRaises(util.PreviewError):
+            self.check(self.spec(path="/docs/", links=["/docs/page/"]))
+        del self.world.site["/site/app.css"]
+        with self.assertRaises(util.PreviewError):
+            self.check(self.spec(path="/docs/", check_assets=True))
+
     def test_reports_failed_expectations(self):
         self.world.site["/"] = self.html('<link href="/missing.css"><p>old</p><a href="/other/">x</a>')
         failing = {
@@ -1481,9 +1571,13 @@ class VerifyTests(Base):
         self.world.site["/old"] = (301, {"Location": "/new"}, b"")
         self.world.site["/new"] = self.html("moved")
         self.check(self.spec(path="/old", contains=["moved"]))
-        self.world.site["/away"] = (302, {"Location": "http://127.0.0.1:1/elsewhere"}, b"")
-        with self.assertRaises(util.PreviewError):
+        elsewhere = self.url.replace("127.0.0.1", "localhost") + "/elsewhere"
+        self.world.site["/elsewhere"] = self.html("reachable if followed")
+        self.world.site["/away"] = (302, {"Location": elsewhere}, b"")
+        with self.assertRaises(util.PreviewError), contextlib.redirect_stdout(io.StringIO()) as out:
             self.check(self.spec(path="/away"))
+        self.assertIn("redirects away from the preview origin", out.getvalue())
+        self.assertFalse([1 for _, path, _ in self.world.requests if path == "/elsewhere"])
         self.world.site["/loop"] = (302, {"Location": "/loop"}, b"")
         with self.assertRaises(util.PreviewError):
             self.check(self.spec(path="/loop"))

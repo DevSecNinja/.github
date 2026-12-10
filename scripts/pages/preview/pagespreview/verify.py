@@ -24,7 +24,14 @@ PAGES_DEV_URL_RE = re.compile(r"^https://[0-9a-f]{8}\.[a-z0-9][a-z0-9-]{0,62}\.p
 
 TOP_KEYS = {"pages", "retries", "retry_delay", "timeout", "max_body_bytes", "max_assets"}
 PAGE_KEYS = {"path", "status", "content_type", "contains", "not_contains", "matches", "links", "check_assets", "json"}
-ASSET_ATTRS = (("link", "href"), ("script", "src"), ("img", "src"), ("source", "src"), ("source", "srcset"))
+ASSET_ATTRS = (
+    ("link", "href"),
+    ("script", "src"),
+    ("img", "src"),
+    ("img", "srcset"),
+    ("source", "src"),
+    ("source", "srcset"),
+)
 
 
 class Spec:
@@ -129,9 +136,12 @@ class _References(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.assets: list[str] = []
         self.anchors: list[str] = []
+        self.base: str | None = None
 
     def handle_starttag(self, tag: str, attrs: Any) -> None:
         values = {name: value for name, value in attrs if value}
+        if tag == "base" and self.base is None and "href" in values:
+            self.base = values["href"]
         for asset_tag, attribute in ASSET_ATTRS:
             if tag == asset_tag and attribute in values:
                 if attribute == "srcset":
@@ -155,7 +165,9 @@ def fetch(origin: str, path: str, spec: Spec, as_text: bool = True) -> tuple[int
     """GET a path of the preview, following same-origin redirects only; returns status, headers, final URL, body."""
     url = origin + path
     for _ in range(MAX_REDIRECTS + 1):
-        response = request("GET", url, timeout=spec.timeout, retries=2, max_bytes=spec.max_body_bytes)
+        response = request(
+            "GET", url, timeout=spec.timeout, retries=2, max_bytes=spec.max_body_bytes, deadline_seconds=spec.timeout
+        )
         if response.status in (301, 302, 303, 307, 308):
             target = urllib.parse.urljoin(url, response.headers.get("location", ""))
             target = urllib.parse.urldefrag(target)[0]
@@ -228,7 +240,11 @@ def check_references(origin: str, page: dict[str, Any], final_url: str, body: st
     parser.close()
     problems: list[str] = []
     wanted: set[str] = set()
-    anchors = {target for target in (resolve_same_origin(origin, final_url, item) for item in parser.anchors) if target}
+    # A browser resolves relative references against the first <base href>, falling back to the page URL.
+    document_base = urllib.parse.urljoin(final_url, parser.base) if parser.base else final_url
+    anchors = {
+        target for target in (resolve_same_origin(origin, document_base, item) for item in parser.anchors) if target
+    }
     for expected in page["links"]:
         target = urllib.parse.urldefrag(urllib.parse.urljoin(origin + "/", expected))[0]
         if target not in anchors and target.rstrip("/") not in {item.rstrip("/") for item in anchors}:
@@ -236,7 +252,7 @@ def check_references(origin: str, page: dict[str, Any], final_url: str, body: st
         wanted.add(target)
     if page["check_assets"]:
         wanted.update(
-            target for target in (resolve_same_origin(origin, final_url, item) for item in parser.assets) if target
+            target for target in (resolve_same_origin(origin, document_base, item) for item in parser.assets) if target
         )
     if len(wanted) > spec.max_assets:
         problems.append(f"{safe(page['path'])} references more than {spec.max_assets} local resources")
