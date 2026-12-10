@@ -1,37 +1,35 @@
 lockfile_version: '1'
-generated_at: '2026-11-11T19:56:50.660070+00:00'
+generated_at: '2026-12-07T13:08:21.298544+00:00'
 apm_version: 0.35.0
 dependencies:
 - repo_url: devsecninja/ai-toolkit
   materialization_repo_url: DevSecNinja/ai-toolkit
   name: ai-toolkit-devsecninja-conventions
   host: github.com
-  resolved_commit: 446c325d4124d71db9746eb45e2af432f3cf3f3c
-  resolved_ref: v0.9.1
+  resolved_commit: 5eabeb964ededc08dcc3d8125e6f926b967c8cfa
+  resolved_ref: v0.13.0
   version: 1.0.0
   virtual_path: .apm/instructions/devsecninja-conventions.instructions.md
   is_virtual: true
-  package_type: apm_package
   deployed_files:
   - .github/instructions/devsecninja-conventions.instructions.md
   deployed_file_hashes:
-    .github/instructions/devsecninja-conventions.instructions.md: sha256:8ced62d8d79f3bd41fdb2378dc1c38a04292039148c46b39df30f4adf8a628a5
-  content_hash: sha256:e54e54c918b1b50190fc76aec1c08425cac433cb5c48c51df77d918eec356ff2
+    .github/instructions/devsecninja-conventions.instructions.md: sha256:8bb55d7f4a28b39bed989aae129464a57cdfc0d612c55797fd2f80854484d731
+  content_hash: sha256:0d2d717b89b09769370e5451f0944025adf32d74dda7c4d3c72f79e0babd6ceb
 - repo_url: devsecninja/ai-toolkit
   materialization_repo_url: DevSecNinja/ai-toolkit
   name: ai-toolkit-untrusted-repositories
   host: github.com
-  resolved_commit: 446c325d4124d71db9746eb45e2af432f3cf3f3c
-  resolved_ref: v0.9.1
+  resolved_commit: 5eabeb964ededc08dcc3d8125e6f926b967c8cfa
+  resolved_ref: v0.13.0
   version: 1.0.0
   virtual_path: .apm/instructions/untrusted-repositories.instructions.md
   is_virtual: true
-  package_type: apm_package
   deployed_files:
   - .github/instructions/untrusted-repositories.instructions.md
   deployed_file_hashes:
-    .github/instructions/untrusted-repositories.instructions.md: sha256:894e27a4dcac80182d0f08506ce73631aaa0ed23f047185425592c21b32cd581
-  content_hash: sha256:2abda9eef8b93185ba1f1dd7ecb123a83ee7ee27b7cf6ecb319c96796353058e
+    .github/instructions/untrusted-repositories.instructions.md: sha256:e0f6c340dbeb6c254fa69e56f9394aa3e832897e3aec8565789412b0912be6cb
+  content_hash: sha256:59d29eee597ff77e34ef2ecee3ec7249fa054ccb9605d3fd1a5e1fafb8c72e18
 - repo_url: devsecninja/ai-toolkit
   materialization_repo_url: DevSecNinja/ai-toolkit
   name: ai-toolkit-writing-style
@@ -57,86 +55,8 @@ dependencies:
   virtual_path: .apm/skills/renovate-triage-and-merge
   is_virtual: true
   package_type: claude_skill
-  deployed_files:
-  - .agents/skills/renovate-triage-and-merge
-  - .agents/skills/renovate-triage-and-merge/SKILL.md
-  - .agents/skills/renovate-triage-and-merge/references/dashboard.md
-  - .agents/skills/renovate-triage-and-merge/references/handoff.md
-  - .agents/skills/renovate-triage-and-merge/references/processing-order.md
-  - .agents/skills/renovate-triage-and-merge/references/testing.md
-  - .agents/skills/renovate-triage-and-merge/scripts/renovate_prs.py
-  deployed_file_hashes:
-    .agents/skills/renovate-triage-and-merge/SKILL.md: sha256:e9de7093d511a2320f48cce13c8717919dbd7856533d71876672eba8eb8de057
-    .agents/skills/renovate-triage-and-merge/references/dashboard.md: sha256:d9bf9f37ed711a6fa9d1dbe7af160cdaf432294cf343939e9134f1820a7fa976
-    .agents/skills/renovate-triage-and-merge/references/handoff.md: sha256:070f6a08eec8cfcc531df231b244a1ad4507b479f99763787360f12fb1df3f35
-    .agents/skills/renovate-triage-and-merge/references/processing-order.md: sha256:7fd21952556551ce957ddba53ec0d2e4e560068fde9877b2dbb22dfbbad46857
-    .agents/skills/renovate-triage-and-merge/references/testing.md: sha256:1b91d6596dde5d65643efb78b30ebc308ac77984c4b1a94e8188d05b4b0e901f
-    .agents/skills/renovate-triage-and-merge/scripts/renovate_prs.py: sha256:724dbda09f1cdb491a3e8e7700429e48b3ecdbb986b7885278944850e8779fbc
   content_hash: sha256:8e402686c02d7df870c7128da7f3ae2659eda8e8ca6d4753d330c1b52e74e2c9
 deployments:
-- kind: project-relative
-  target: copilot
-  value: .agents/skills/renovate-triage-and-merge
-  runtime: null
-  scope: project
-  owners:
-  - devsecninja/ai-toolkit/.apm/skills/renovate-triage-and-merge
-  active_owner: devsecninja/ai-toolkit/.apm/skills/renovate-triage-and-merge
-  content_hash: null
-- kind: project-relative
-  target: copilot
-  value: .agents/skills/renovate-triage-and-merge/SKILL.md
-  runtime: null
-  scope: project
-  owners:
-  - devsecninja/ai-toolkit/.apm/skills/renovate-triage-and-merge
-  active_owner: devsecninja/ai-toolkit/.apm/skills/renovate-triage-and-merge
-  content_hash: sha256:e9de7093d511a2320f48cce13c8717919dbd7856533d71876672eba8eb8de057
-- kind: project-relative
-  target: copilot
-  value: .agents/skills/renovate-triage-and-merge/references/dashboard.md
-  runtime: null
-  scope: project
-  owners:
-  - devsecninja/ai-toolkit/.apm/skills/renovate-triage-and-merge
-  active_owner: devsecninja/ai-toolkit/.apm/skills/renovate-triage-and-merge
-  content_hash: sha256:d9bf9f37ed711a6fa9d1dbe7af160cdaf432294cf343939e9134f1820a7fa976
-- kind: project-relative
-  target: copilot
-  value: .agents/skills/renovate-triage-and-merge/references/handoff.md
-  runtime: null
-  scope: project
-  owners:
-  - devsecninja/ai-toolkit/.apm/skills/renovate-triage-and-merge
-  active_owner: devsecninja/ai-toolkit/.apm/skills/renovate-triage-and-merge
-  content_hash: sha256:070f6a08eec8cfcc531df231b244a1ad4507b479f99763787360f12fb1df3f35
-- kind: project-relative
-  target: copilot
-  value: .agents/skills/renovate-triage-and-merge/references/processing-order.md
-  runtime: null
-  scope: project
-  owners:
-  - devsecninja/ai-toolkit/.apm/skills/renovate-triage-and-merge
-  active_owner: devsecninja/ai-toolkit/.apm/skills/renovate-triage-and-merge
-  content_hash: sha256:7fd21952556551ce957ddba53ec0d2e4e560068fde9877b2dbb22dfbbad46857
-- kind: project-relative
-  target: copilot
-  value: .agents/skills/renovate-triage-and-merge/references/testing.md
-  runtime: null
-  scope: project
-  owners:
-  - devsecninja/ai-toolkit/.apm/skills/renovate-triage-and-merge
-  active_owner: devsecninja/ai-toolkit/.apm/skills/renovate-triage-and-merge
-  content_hash: sha256:1b91d6596dde5d65643efb78b30ebc308ac77984c4b1a94e8188d05b4b0e901f
-- kind: project-relative
-  target: copilot
-  value: .agents/skills/renovate-triage-and-merge/scripts/renovate_prs.py
-  runtime: null
-  scope: project
-  owners:
-  - devsecninja/ai-toolkit/.apm/skills/renovate-triage-and-merge
-  active_owner: devsecninja/ai-toolkit/.apm/skills/renovate-triage-and-merge
-  content_hash: sha256:724dbda09f1cdb491a3e8e7700429e48b3ecdbb986b7885278944850e8779fbc
 - kind: project-relative
   target: copilot
   value: .github/instructions/devsecninja-conventions.instructions.md
@@ -145,7 +65,7 @@ deployments:
   owners:
   - devsecninja/ai-toolkit/.apm/instructions/devsecninja-conventions.instructions.md
   active_owner: devsecninja/ai-toolkit/.apm/instructions/devsecninja-conventions.instructions.md
-  content_hash: sha256:8ced62d8d79f3bd41fdb2378dc1c38a04292039148c46b39df30f4adf8a628a5
+  content_hash: sha256:8bb55d7f4a28b39bed989aae129464a57cdfc0d612c55797fd2f80854484d731
 - kind: project-relative
   target: copilot
   value: .github/instructions/untrusted-repositories.instructions.md
@@ -154,7 +74,7 @@ deployments:
   owners:
   - devsecninja/ai-toolkit/.apm/instructions/untrusted-repositories.instructions.md
   active_owner: devsecninja/ai-toolkit/.apm/instructions/untrusted-repositories.instructions.md
-  content_hash: sha256:894e27a4dcac80182d0f08506ce73631aaa0ed23f047185425592c21b32cd581
+  content_hash: sha256:e0f6c340dbeb6c254fa69e56f9394aa3e832897e3aec8565789412b0912be6cb
 - kind: project-relative
   target: copilot
   value: .github/instructions/writing-style.instructions.md
