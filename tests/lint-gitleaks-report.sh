@@ -446,15 +446,41 @@ artifact_names="$(grep -E '^          name: gitleaks-findings' "${workflow}" | s
 
 # The secret scan always blocks, whatever lint-fail-on-error says: the gitleaks
 # job is never continue-on-error, and in single-job mode the report step fails
-# on the gitleaks steps while the job can't be continue-on-error.
+# on the gitleaks steps while the job can't be continue-on-error. The zizmor
+# gate (lint-zizmor-blocking) shares the same two expressions.
 gitleaks_job="$(sed -n '/^  gitleaks:$/,/^  [a-z-]*:$/p' "${workflow}" | sed '/^    steps:$/q')"
 grep -Fq 'continue-on-error' <<<"${gitleaks_job}" &&
     fail "the gitleaks job must not be continue-on-error: ${gitleaks_job}"
+
+# The value of the first key "$1" (with its indentation) in the all-linters
+# job, with YAML line folding applied: yamlfmt wraps long expressions.
+all_linters_value() {
+    sed -n '/^  all-linters:$/,$p' "${workflow}" | awk -v prefix="$1" '
+        found {
+            if ($0 !~ /^[[:space:]]*$/ && match($0, /^ */) && RLENGTH > indent) {
+                line = $0
+                sub(/^ +/, "", line)
+                value = (value == "" ? line : value " " line)
+                next
+            }
+            exit
+        }
+        index($0, prefix ":") == 1 {
+            match(prefix, /^ */)
+            indent = RLENGTH
+            value = substr($0, length(prefix) + 2)
+            sub(/^[[:space:]]+/, "", value)
+            if (value ~ /^[|>][-+]?$/) value = ""
+            found = 1
+        }
+        END { print value }
+    '
+}
 # shellcheck disable=SC2016 # literal workflow expressions
-grep -Fqx "          BLOCKING_STEPS: \${{ !inputs.lint-fail-on-error && inputs.lint-gitleaks && 'gitleaks gitleaks-sarif' || '' }}" "${workflow}" ||
-    fail "the single-job report must block on the gitleaks steps"
+[ "$(all_linters_value '          BLOCKING_STEPS')" = "\${{ !inputs.lint-fail-on-error && (inputs.lint-gitleaks || (inputs.lint-zizmor && inputs.lint-zizmor-blocking)) && format('{0} {1}', inputs.lint-gitleaks && 'gitleaks gitleaks-sarif' || '', inputs.lint-zizmor && inputs.lint-zizmor-blocking && 'zizmor-gate' || '') || '' }}" ] ||
+    fail "the single-job report must block on the gitleaks steps and the zizmor gate"
 # shellcheck disable=SC2016 # literal workflow expressions
-grep -Fqx '    continue-on-error: ${{ ! inputs.lint-fail-on-error && ! inputs.lint-gitleaks }}' "${workflow}" ||
-    fail "the all-linters job must not be continue-on-error when gitleaks runs"
+[ "$(all_linters_value '    continue-on-error')" = '${{ ! inputs.lint-fail-on-error && ! inputs.lint-gitleaks && ! (inputs.lint-zizmor && inputs.lint-zizmor-blocking) }}' ] ||
+    fail "the all-linters job must not be continue-on-error when gitleaks or the zizmor gate runs"
 
 echo "gitleaks report: OK"

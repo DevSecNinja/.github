@@ -162,6 +162,21 @@ for job in "${linter_jobs[@]}"; do
 done
 [ "${compared}" -ge "${#linter_jobs[@]}" ] || fail "expected at least ${#linter_jobs[@]} run steps, compared ${compared}"
 
+# The zizmor gate (lint-zizmor-blocking) is its own job in parallel mode and a
+# step of the combined job in single-job mode: same script, and it must block in
+# both.
+gate_step="Run zizmor gate"
+expected="$(extract_run zizmor-gate "${gate_step}")"
+actual="$(extract_run "${combined_job}" "${gate_step}")"
+[ -n "${expected}" ] || fail "job zizmor-gate has no step '${gate_step}'"
+if [ "${expected}" != "${actual}" ]; then
+    diff <(printf '%s\n' "${expected}") <(printf '%s\n' "${actual}") >&2 || true
+    fail "step '${gate_step}' differs between job zizmor-gate and ${combined_job}; keep both copies identical"
+fi
+condition="$(job_if zizmor-gate)"
+[ "${condition}" = "\${{ inputs.lint-zizmor && inputs.lint-zizmor-blocking && ${parallel_guard} }}" ] ||
+    fail "job zizmor-gate must run only in parallel mode (found: ${condition})"
+
 # The linter scripts live in scripts/ of this repository (#537). lint.yml runs
 # in the caller's checkout, so every job that runs one first checks the scripts
 # out from the caller's pinned commit of DevSecNinja/.github and moves them out
