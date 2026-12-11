@@ -111,7 +111,7 @@ class Spec:
             if not isinstance(item, dict) or set(item) - {"path", "equals"} or not isinstance(item.get("path"), str):
                 raise PreviewError("verify-spec json items take path and equals")
             checks.append(
-                {"path": item["path"], "has_equals": "equals" in item, "equals": self.sub(item.get("equals"))}
+                {"path": self.sub(item["path"]), "has_equals": "equals" in item, "equals": self.sub(item.get("equals"))}
             )
         return {
             "path": path,

@@ -590,8 +590,23 @@ class ResolveTests(Base):
         self.world.run["head_repository"] = {"id": 2, "full_name": "mallory/docs"}
         self.assert_skip("fork")
         self.world.run["head_repository"] = {"id": 1, "full_name": REPO}
+
+    def test_builds_without_a_result_for_the_current_head_are_reported_as_not_built(self):
+        self.world.artifacts = []
+        for conclusion in ("cancelled", "skipped", "neutral", "stale", "action_required"):
+            with self.subTest(conclusion):
+                self.world.run["conclusion"] = conclusion
+                code, out, stdout = self.resolve()
+                self.assertEqual((code, out["result"]), (0, "not-built"), stdout)
+                self.assertEqual((out["pr-number"], out["head-sha"], out["close-mark"]), ("12", SHA, "0"))
+                self.assertIn(conclusion, out["reason"])
+                self.assertNotIn("artifact-id", out)
         self.world.run["conclusion"] = "cancelled"
-        self.assert_skip("cancelled")
+        self.world.pulls[12]["head"]["sha"] = NEW_SHA
+        self.assert_skip("head moved")
+        self.world.pulls[12]["head"]["sha"] = SHA
+        self.world.pulls[12]["state"] = "closed"
+        self.assert_skip("not open")
 
     def test_incomplete_runs_are_refused(self):
         self.world.run["status"] = "in_progress"
@@ -631,6 +646,23 @@ class ResolveTests(Base):
         self.world.pulls[13] = World.new_pull(13, SHA)
         self.world.commit_pulls[SHA].append(self.world.pulls[13])
         self.assert_skip("several pull requests")
+
+    def test_stale_run_listed_pull_requests_do_not_count_toward_ambiguity(self):
+        self.world.run["pull_requests"] = [{"number": 12}, {"number": 13}, {"number": 14}, {"number": 15}]
+        self.world.pulls[13] = World.new_pull(13, SHA, state="closed")
+        self.world.pulls[14] = World.new_pull(14, NEW_SHA)
+        self.world.pulls[15] = World.new_pull(15, SHA)
+        self.world.pulls[15]["head"]["repo"] = {"full_name": "mallory/docs"}
+        code, out, stdout = self.resolve()
+        self.assertEqual((code, out["result"], out["pr-number"]), (0, "publish", "12"), stdout)
+        self.world.pulls[14]["head"]["sha"] = SHA
+        self.assert_skip("several pull requests")
+        self.world.pulls[14]["state"] = "closed"
+        self.world.pulls[12]["state"] = "closed"
+        self.world.commit_pulls[SHA] = [self.world.pulls[14], World.new_pull(16, SHA)]
+        self.world.pulls[16] = self.world.commit_pulls[SHA][1]
+        code, out, stdout = self.resolve()
+        self.assertEqual((code, out["pr-number"]), (0, "16"), stdout)
 
     def test_hint_must_be_a_pull_request_of_the_run(self):
         self.assert_refused("not a pull request of this run", PR_NUMBER_HINT="99")
@@ -1044,6 +1076,7 @@ class CommentTests(Base):
         )  # fmt: skip
 
     def update(self, state, sha="", **extra):
+        extra.setdefault("close_mark", "0")
         return comment.update_comment(GitHub("t", self.url), REPO, 12, self.cfg(), state, sha, **extra)
 
     def meta(self, item):
@@ -1457,6 +1490,61 @@ class CommentTests(Base):
         self.assertNotIn("preview-url", out)
         self.assertIn("5678abcd", self.world.comments[0]["body"])
 
+    def test_an_older_failure_never_replaces_a_ready_comment_from_after_a_reopen(self):
+        self.ok("comment", **self.comment_env())
+        self.world.close_pull()
+        mark = self.world.reopen_pull() - 1
+        newer = f"https://5678abcd.{SUBDOMAIN}"
+        self.ok("comment", **self.comment_env(CLOSE_MARK=str(mark), PREVIEW_URL=newer))
+        older = {"CLOSE_MARK": "0", "STAGE_RESULT": "success", "DEPLOY_RESULT": "success"}
+        for label, extra in {
+            "verify failed": {"VERIFY_RESULT": "failure"},
+            "build failed": {"RESOLVE_RESULT": "build-failed"},
+            "artifact missing": {"RESOLVE_RESULT": "unavailable"},
+            "not built": {"RESOLVE_RESULT": "not-built"},
+        }.items():
+            with self.subTest(label):
+                env = self.comment_env(**{**older, **extra})
+                if label in ("verify failed", "artifact missing"):
+                    out, _ = self.fails("comment", "not published", **env)
+                else:
+                    out = self.ok("comment", **env)
+                self.assertEqual((out["state"], out["comment-sha"]), ("ready", SHA))
+                self.assertEqual(self.meta(self.world.comments[0]), (SHA, "ready"))
+                self.assertIn("5678abcd", self.world.comments[0]["body"])
+
+    def test_a_failure_resolved_before_a_close_is_not_written_after_the_reopen(self):
+        self.ready()
+        self.world.close_pull()
+        self.world.reopen_pull()
+        self.fails("comment", "not published", **self.comment_env(VERIFY_RESULT="failure", CLOSE_MARK="0"))
+        self.assertEqual(self.meta(self.world.comments[0]), (SHA, "pending"))
+
+    def test_not_built_withdraws_a_stale_preview_without_creating_a_comment(self):
+        gone = {"RESOLVE_RESULT": "not-built", "STAGE_RESULT": "skipped", "DEPLOY_RESULT": "skipped", "VERIFY_RESULT": "skipped", "PREVIEW_URL": ""}  # fmt: skip
+        out = self.ok("comment", **self.comment_env(**gone))
+        self.assertEqual((out["state"], self.world.comments), ("none", []))
+        self.ready()
+        self.world.pulls[12]["head"]["sha"] = NEW_SHA
+        out = self.ok("comment", **self.comment_env(HEAD_SHA=NEW_SHA, **gone))
+        self.assertEqual((out["state"], out["comment-sha"]), ("not-built", NEW_SHA))
+        self.assertNotIn("preview-url", out)
+        self.assertEqual(self.meta(self.world.comments[0]), (NEW_SHA, "not-built"))
+        self.assertIn("Commit: `" + NEW_SHA + "`", self.world.comments[0]["body"])
+        self.assertNotIn("pages.dev", self.world.comments[0]["body"])
+
+    def test_not_built_keeps_a_verified_preview_of_the_same_commit_but_not_an_older_one(self):
+        gone = {"RESOLVE_RESULT": "not-built", "STAGE_RESULT": "skipped", "DEPLOY_RESULT": "skipped", "VERIFY_RESULT": "skipped", "PREVIEW_URL": ""}  # fmt: skip
+        self.ready()
+        out = self.ok("comment", **self.comment_env(**gone))
+        self.assertEqual(out["state"], "ready")
+        self.assertNotIn("preview-url", out)
+        self.assertEqual(self.meta(self.world.comments[0]), (SHA, "ready"))
+        self.world.close_pull()
+        mark = self.world.reopen_pull() - 1
+        self.ok("comment", **self.comment_env(CLOSE_MARK=str(mark), **gone))
+        self.assertEqual(self.meta(self.world.comments[0]), (SHA, "not-built"))
+
     def test_a_close_during_the_ready_write_is_caught_by_the_recheck(self):
         def close_and_reopen():
             self.world.after_comment_write = None
@@ -1730,6 +1818,12 @@ class VerifyTests(Base):
         equals["labels"] = ["pr-{pr}-other"]
         with self.assertRaises(util.PreviewError):
             self.check(self.spec(path="/data.json", json=[{"path": "build", "equals": equals}]))
+
+    def test_json_paths_take_the_same_placeholders(self):
+        self.world.site["/data.json"] = self.html(json.dumps({"builds": {"12": {"sha": SHA}}}), "application/json")
+        self.check(self.spec(path="/data.json", json=[{"path": "builds.{pr}.sha", "equals": "{sha}"}]))
+        with self.assertRaises(util.PreviewError):
+            self.check(self.spec(path="/data.json", json=[{"path": "builds.13.sha", "equals": "{sha}"}]))
 
     def test_relative_references_follow_the_base_element(self):
         self.world.site["/docs/"] = self.html(

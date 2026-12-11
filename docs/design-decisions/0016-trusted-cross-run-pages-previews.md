@@ -29,8 +29,9 @@ Add two reusable workflows that split building from publishing:
 - Only the deploy job holds Cloudflare credentials, read from a dedicated GitHub environment. Resolve,
   stage and verify hold none. Only the comment jobs can write to the pull request. No job has `pages`,
   `id-token` or `deployments` permissions.
-- Deployment and removal for one pull request share a concurrency group that never cancels midway.
-  Every job re-checks that the pull request is open and still at the built commit.
+- Deployment and removal for one pull request share a concurrency group that never cancels midway and
+  queues waiting jobs instead of replacing them, so a removal or comment write is never dropped. Every
+  job re-checks that the pull request is open and still at the built commit.
 - One bot-owned, marked comment advertises only a verified preview of the current head commit, with the
   immutable provider URL, the full source SHA and the build link.
 - `pages-preview-cleanup.yml` runs from a metadata-only `pull_request_target` workflow. It checks out

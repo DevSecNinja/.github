@@ -119,12 +119,13 @@ on:
         required: false
     outputs:
       result:
-        description: "What the build run turned out to be: publish, build-failed, unavailable or skip"
+        description: "What the build run turned out to be: publish, build-failed, not-built, unavailable or skip"
         value: ${{ jobs.resolve.outputs.result }}
       state:
         description: >-
-          State of the pull request comment as GitHub shows it after this run: ready, pending, build-failed, failed,
-          unavailable, closed, removed or cleanup-failed. none when the run had nothing to report or no comment exists.
+          State of the pull request comment as GitHub shows it after this run: ready, pending, build-failed, not-built,
+          failed, unavailable, closed, removed or cleanup-failed. none when the run had nothing to report or no comment
+          exists.
         value: ${{ jobs.comment.outputs.state }}
       comment-sha:
         description: "Full commit SHA the comment describes; empty when it names none"
@@ -250,11 +251,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     # The one job that holds Cloudflare credentials. One deployment per pull request
-    # and project at a time; a queued run replaces an older queued one, and every job
-    # re-checks the pull request, so the order converges on the newest head.
+    # and project at a time. Waiting jobs queue in order instead of replacing each
+    # other, so a removal can never be cancelled by a later deployment.
     concurrency:
       group: pages-preview-${{ inputs.cloudflare-project-name }}-pr-${{ needs.resolve.outputs.pr-number }}
       cancel-in-progress: false
+      queue: max
     environment: ${{ inputs.deployment-environment }}
     permissions:
       contents: read
@@ -375,6 +377,7 @@ jobs:
     concurrency:
       group: pages-preview-comment-${{ inputs.cloudflare-project-name }}-pr-${{ needs.resolve.outputs.pr-number }}
       cancel-in-progress: false
+      queue: max
     permissions:
       contents: read
       pull-requests: write

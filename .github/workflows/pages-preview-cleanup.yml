@@ -60,9 +60,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     # Shares the publisher's group, so a deployment and a removal never interleave.
+    # Waiting jobs queue in order, so neither replaces the other.
     concurrency:
       group: pages-preview-${{ inputs.cloudflare-project-name }}-pr-${{ inputs.pull-request-number }}
       cancel-in-progress: false
+      queue: max
     environment: ${{ inputs.deployment-environment }}
     permissions:
       contents: read
@@ -104,6 +106,7 @@ jobs:
     concurrency:
       group: pages-preview-comment-${{ inputs.cloudflare-project-name }}-pr-${{ inputs.pull-request-number }}
       cancel-in-progress: false
+      queue: max
     permissions:
       contents: read
       pull-requests: write

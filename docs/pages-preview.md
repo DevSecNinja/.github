@@ -192,7 +192,7 @@ one.
 
 | Output          | Value                                                                                                                 |
 | --------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `result`        | `publish`, `build-failed`, `unavailable` or `skip`: what the build run turned out to be                               |
+| `result`        | `publish`, `build-failed`, `not-built`, `unavailable` or `skip`: what the build run turned out to be                  |
 | `state`         | The [comment state](#the-comment) GitHub shows after this run, read back; `none` when nothing was reported            |
 | `comment-sha`   | Full SHA the comment describes; empty when it names none                                                              |
 | `preview-url`   | Immutable `https://<hash>.<project>.pages.dev` URL; set only while the comment advertises this run's verified preview |
@@ -261,13 +261,18 @@ empty when `action` is not `closed`.
 - the event is `workflow_run` on the default branch, with the same run ID and attempt;
 - the run belongs to exactly `build-workflow-path`, was triggered by `pull_request` in this repository
   (forks are build-only and get `skip`), and has completed;
-- exactly one open pull request in this repository has the run's head commit as its current head;
+- the run's own pull request list is only a hint: each listed pull request is looked up and must be open, in
+  this repository, and at the run's head commit, and exactly one such pull request must remain (a stale
+  entry that has since closed or moved on does not count). Without a usable list the pull requests
+  containing the commit are searched instead;
 - the author is not in `skip-authors`;
 - exactly one unexpired artifact has the requested name, belongs to this run, repository and head commit,
   and carries a SHA-256 digest.
 
 A successful build is `publish`; a failed or timed-out one is `build-failed`; a missing or expired artifact
-is `unavailable`; anything else (cancelled, stale head, closed pull request) is `skip`.
+is `unavailable`; a cancelled, skipped or otherwise unfinished build of the current head is `not-built`
+(nothing is published, but an older commit's `ready` link is withdrawn and no comment is created); anything
+else (an older attempt, a fork, a stale head, a closed pull request) is `skip`.
 
 **`stage`** downloads the artifact and verifies its digest. The first request carries the token and the
 redirect target gets no credentials. Extraction is bounded and rejects:
@@ -325,9 +330,10 @@ Each page takes:
 | `check_assets` | `true` also fetches the same-origin stylesheets, scripts and images (`src` and `srcset`) the page references |
 | `json`         | `[{"path": "a.b", "equals": ...}]` for JSON documents                                                        |
 
-The placeholders `{sha}`, `{short_sha}` and `{pr}` are replaced in every string, including strings nested
-in a JSON `equals` list or object, which lets a caller assert that a page names the exact commit it was
-built from. Redirects off the preview origin fail the check. Relative links and assets resolve against the
+The placeholders `{sha}`, `{short_sha}` and `{pr}` are replaced in every string, including a JSON check's
+`path` and strings nested in its `equals` list or object, which lets a caller assert that a page names the
+exact commit it was built from (for example `builds.{pr}.sha` equal to `{sha}`). Redirects off the preview
+origin fail the check. Relative links and assets resolve against the
 page's first `<base href>` when it has one, even an empty one. `srcset` is split the way HTML does it, so a
 comma inside a `data:` URL is not a separator. The per-request timeout is a deadline for the whole
 attempt, headers and body included: a watchdog closes the connection when it passes, even while a read is
@@ -342,7 +348,9 @@ One comment per pull request and marker holds the preview. The helper:
   that start with the marker; user-written lookalikes are ignored, and when several owned comments exist a
   warning is logged and the oldest is updated;
 - re-checks that the pull request is open and still at the same head commit immediately before writing;
-- only creates a comment for a verified `ready` preview, and only edits an existing one for other states;
+- only creates a comment for a verified `ready` preview, and only edits an existing one for other states.
+  `not-built` also never replaces a verified preview of the same commit, so it only withdraws a link that
+  no longer describes the pull request;
 - records the full source SHA, the build link and the immutable preview URL.
 
 | State            | Meaning                                                                               |
@@ -350,6 +358,7 @@ One comment per pull request and marker holds the preview. The helper:
 | `ready`          | Deployed, verified, and the head commit is still current                              |
 | `pending`        | A newer commit arrived or the pull request reopened; its preview is being built       |
 | `build-failed`   | The build did not succeed, so no preview exists for this commit                       |
+| `not-built`      | The build was cancelled or skipped, so no finished build exists for this commit       |
 | `failed`         | The build succeeded but the publish or verification did not                           |
 | `unavailable`    | The artifact was missing, expired or not eligible                                     |
 | `closed`         | The pull request is closed, so no preview is advertised; removal is not claimed       |
@@ -364,11 +373,13 @@ without replacing either of them.
 A reopen replaces a `closed`, `removed` or `cleanup-failed` comment with `pending`, and so it does a
 comment for another commit or a `ready` comment from before the pull request's latest close. The head SHA
 alone cannot tell whether a preview survived, because a deployment from before the close can share it and
-a cleanup may have deleted it. Each `ready` comment therefore records a close mark in its metadata line:
-the id of the pull request's newest `closed` event, which the resolve job reads before anything is deployed.
-A publisher writes `ready` only while that mark is still current, and checks again right after writing. A
-publisher that started before a close can never advertise its possibly deleted preview, and a delayed reopen
-job never erases a `ready` comment published after the reopen, which carries the current mark. The build a
+a cleanup may have deleted it. Every result for a commit (`ready`, `build-failed`, `not-built`, `failed`
+and `unavailable`) therefore carries the pull request's close mark: the id of its newest `closed` event,
+which the resolve job reads before anything is deployed, and a `ready` comment records it in its metadata
+line. A publisher writes a result only while that mark is still current, and checks again right after
+writing. A publisher that started before a close can never advertise its possibly deleted preview, and a
+failure from before a close and reopen never replaces what a newer publisher wrote. A delayed reopen job
+never erases a `ready` comment published after the reopen, which carries the current mark. The build a
 reopen triggers publishes a fresh preview. The workflow's `pull_request` trigger needs `reopened` for that.
 When a cleanup finishes after the pull request reopened, the comment is also withdrawn to `pending` if it
 advertises one of the exact deployment URLs that cleanup deleted.
@@ -376,11 +387,12 @@ advertises one of the exact deployment URLs that cleanup deleted.
 ## Ordering and retries
 
 - The deployment and the removal share the concurrency group
-  `pages-preview-<project>-pr-<number>` and never cancel midway through a deployment.
-- The comment jobs share `pages-preview-comment-<project>-pr-<number>`, so two runs cannot interleave
-  writes.
-- GitHub keeps at most one running and one pending job per group. A newer pending job replaces an older
-  one, which stays correct because every job re-checks the pull request and its head commit.
+  `pages-preview-<project>-pr-<number>`, and the comment jobs share
+  `pages-preview-comment-<project>-pr-<number>`. All of them set `cancel-in-progress: false`, so nothing
+  is cancelled midway through a deployment, and `queue: max`, so waiting jobs line up (GitHub allows up
+  to 100 pending per group) instead of a newer pending job replacing an older one. That matters because a
+  removal or a comment write must never be dropped. Every job still re-checks the pull request and its head
+  commit, so a late job from an older run cannot publish stale data.
 - Groups are set on jobs, not on the workflow, because workflow-level concurrency in a called workflow
   cannot see the pull request number.
 - Cloudflare list calls follow `result_info.total_pages`. Deleting the latest deployment of a branch needs

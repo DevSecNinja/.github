@@ -31,6 +31,8 @@ from .util import (
 )
 
 BUILD_FAILED_CONCLUSIONS = ("failure", "timed_out")
+# More listed pull requests than this are treated as ambiguous without looking each one up.
+MAX_LISTED_PULL_REQUESTS = 20
 
 
 @dataclass
@@ -114,26 +116,53 @@ def check_workflow(gh: GitHub, cfg: ResolveConfig, run: dict[str, Any]) -> None:
         raise PreviewError(f"run {cfg.run_id} is not a run of the active workflow {safe(cfg.workflow_path)}")
 
 
+def is_candidate(pull: dict[str, Any], number: int, cfg: ResolveConfig, head_sha: str) -> bool:
+    """An open pull request of this repository whose head branch is at the built commit."""
+    head, base = pull.get("head") or {}, pull.get("base") or {}
+    return (
+        pull.get("number") == number
+        and pull.get("state") == "open"
+        and head.get("sha") == head_sha
+        and full_name(head.get("repo")) == cfg.repo.lower()
+        and full_name(base.get("repo")) == cfg.repo.lower()
+    )
+
+
 def candidate_numbers(gh: GitHub, cfg: ResolveConfig, run: dict[str, Any], head_sha: str) -> list[int]:
-    numbers = [
-        int(item["number"])
-        for item in run.get("pull_requests") or []
-        if isinstance(item, dict) and isinstance(item.get("number"), int)
-    ]
-    if not numbers:
+    """The pull requests the run may belong to, narrowed through the API.
+
+    The run's own list is a hint and can be stale: it may still name a pull request that has
+    closed or moved on, so only the ones that are currently eligible count toward ambiguity.
+    """
+    listed = sorted(
+        {
+            int(item["number"])
+            for item in run.get("pull_requests") or []
+            if isinstance(item, dict) and isinstance(item.get("number"), int)
+        }
+    )
+
+    def by_commit() -> list[int]:
+        found = []
         for pull in gh.paginate(f"/repos/{cfg.repo}/commits/{head_sha}/pulls"):
-            head = pull.get("head") or {}
-            if (
-                pull.get("state") == "open"
-                and head.get("sha") == head_sha
-                and full_name(head.get("repo")) == cfg.repo.lower()
-            ):
-                numbers.append(int(pull["number"]))
+            if isinstance(pull.get("number"), int) and is_candidate(pull, pull["number"], cfg, head_sha):
+                found.append(int(pull["number"]))
+        return sorted(set(found))
+
     if cfg.pr_hint is not None:
-        if numbers and cfg.pr_hint not in numbers:
+        known = listed or by_commit()
+        if known and cfg.pr_hint not in known:
             raise PreviewError("pull-request-number is not a pull request of this run")
         return [cfg.pr_hint]
-    return sorted(set(numbers))
+    if len(listed) > MAX_LISTED_PULL_REQUESTS:
+        return listed
+    current = [n for n in listed if is_candidate(gh.pull_request(cfg.repo, n), n, cfg, head_sha)]
+    if current:
+        return current
+    found = by_commit()
+    # A lone listed pull request that is not eligible still goes through check_pull_request,
+    # which reports why.
+    return found or (listed if len(listed) == 1 else [])
 
 
 def check_pull_request(
@@ -229,17 +258,22 @@ def resolve(gh: GitHub, cfg: ResolveConfig) -> dict[str, str]:
         return skip("the build ran for a fork")
 
     conclusion = str(run.get("conclusion") or "")
-    if conclusion != "success" and conclusion not in BUILD_FAILED_CONCLUSIONS:
-        return skip(f"the build conclusion is {conclusion or 'unknown'}")
-
     checked = check_pull_request(gh, cfg, run, head_sha)
     if isinstance(checked, dict):
         return checked
     number, close_mark = checked
 
+    if conclusion == "success":
+        result = "publish"
+    elif conclusion in BUILD_FAILED_CONCLUSIONS:
+        result = "build-failed"
+    else:
+        # A cancelled or skipped build produces nothing to publish, but the comment must not keep
+        # advertising an older commit's preview as if it described this head.
+        result = "not-built"
     out = {
-        "result": "publish" if conclusion == "success" else "build-failed",
-        "reason": "",
+        "result": result,
+        "reason": "" if result != "not-built" else f"the build conclusion is {conclusion or 'unknown'}",
         "pr-number": str(number),
         "head-sha": head_sha,
         "close-mark": close_mark,
@@ -247,7 +281,9 @@ def resolve(gh: GitHub, cfg: ResolveConfig) -> dict[str, str]:
         "run-url": f"{cfg.server_url}/{cfg.repo}/actions/runs/{cfg.run_id}/attempts/{cfg.run_attempt}",
         "build-conclusion": conclusion,
     }
-    if conclusion != "success":
+    if result != "publish":
+        if result == "not-built":
+            notice(f"The build concluded {safe(conclusion or 'unknown')}; no preview will be published.")
         return out
     artifact = find_artifact(gh, cfg, run, repo.get("id"))
     if artifact is None:

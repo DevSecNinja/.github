@@ -149,6 +149,8 @@ def problems(name: str, workflow: dict, known_commands: set) -> list[str]:
         concurrency = job.get("concurrency")
         if concurrency is not None and concurrency.get("cancel-in-progress") is not False:
             found.append(f"{where}: cancel-in-progress must be false")
+        if concurrency is not None and concurrency.get("queue") != "max":
+            found.append(f"{where}: waiting jobs must queue (queue: max) so a removal or comment is never replaced")
 
         steps = job.get("steps") or []
         for number, step in enumerate(steps, 1):
@@ -281,6 +283,7 @@ if len(loaded) == 2:
         return copied
 
     publish = PUBLISH
+    cleanup = CLEANUP
     broken = {
         "write permission": (publish, lambda w: w["jobs"]["deploy"]["permissions"].update({"pages": "write"})),
         "id-token": (publish, lambda w: w["jobs"]["comment"]["permissions"].update({"id-token": "write"})),
@@ -309,6 +312,14 @@ if len(loaded) == 2:
         "cancel midway": (
             publish,
             lambda w: w["jobs"]["deploy"]["concurrency"].update({"cancel-in-progress": True}),
+        ),
+        "replaceable pending cleanup": (
+            cleanup,
+            lambda w: w["jobs"]["cleanup"]["concurrency"].pop("queue"),
+        ),
+        "replaceable pending comment": (
+            publish,
+            lambda w: w["jobs"]["comment"]["concurrency"].update({"queue": "single"}),
         ),
         "install step": (
             publish,

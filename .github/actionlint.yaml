@@ -40,10 +40,16 @@ paths:
     ignore:
       # Same job.workflow_* gap as lint.yml above.
       - 'property "workflow_(repository|sha)" is not defined in object type'
+      # actionlint 1.7.12 rejects the documented `concurrency.queue` key
+      # (rhysd/actionlint#746, fixed after that release). Drop this once a
+      # Renovate bump of actionlint accepts it.
+      - 'unexpected key "queue" for "concurrency" section'
   .github/workflows/pages-preview-publish.yml:
     ignore:
       # Same job.workflow_* gap as lint.yml above.
       - 'property "workflow_(repository|sha)" is not defined in object type'
+      # Same concurrency.queue gap as pages-preview-cleanup.yml above.
+      - 'unexpected key "queue" for "concurrency" section'
   .github/workflows/vendored-file-sync.yml:
     ignore:
       - 'property "workflow_(repository|sha)" is not defined in object type'
