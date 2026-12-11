@@ -214,6 +214,9 @@ def deploy_job_problems(name: str, workflow: dict) -> list[str]:
         if not any(n.startswith("Check the staged") for n in names):
             found.append(f"{name}: the deploy job must check the staged site before uploading")
         found += staged_artifact_problems(name, jobs)
+        comment_step = next((s for s in jobs["comment"]["steps"] if s.get("id") == "comment"), {})
+        if (comment_step.get("env") or {}).get("CLOSE_MARK") != "${{ needs.resolve.outputs.close-mark }}":
+            found.append(f"{name}: the comment job must compare the close mark the resolve job read")
         for job_id in ("stage", "verify", "resolve"):
             if "concurrency" in jobs[job_id]:
                 found.append(f"{name}: only deploy and comment serialize ('{job_id}' must not)")
@@ -324,6 +327,12 @@ if len(loaded) == 2:
             ].update({"gitHubToken": "${{ github.token }}"}),
         ),
         "missing output": (publish, lambda w: w["jobs"]["resolve"]["outputs"].pop("head-sha")),
+        "comment without the close mark": (
+            publish,
+            lambda w: next(s for s in w["jobs"]["comment"]["steps"] if s.get("id") == "comment")["env"].pop(
+                "CLOSE_MARK"
+            ),
+        ),
         "helper call with a trailing command": (
             publish,
             lambda w: w["jobs"]["stage"]["steps"][-2].update(

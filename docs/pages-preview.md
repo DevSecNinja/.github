@@ -99,7 +99,7 @@ The build workflow belongs to the caller and must:
 ---
 name: Docs build
 on:
-  pull_request:
+  pull_request: # keep the default types (opened, synchronize, reopened): a reopen must rebuild
     paths: ["docs/**", "mkdocs.yml"]
 permissions:
   contents: read
@@ -190,14 +190,19 @@ one.
 
 ### Outputs
 
-| Output          | Value                                                                                                              |
-| --------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `result`        | `publish`, `build-failed`, `unavailable` or `skip`: what the build run turned out to be                            |
-| `state`         | What the comment says after this run: a [comment state](#the-comment), `superseded` (the head moved on), or `none` |
-| `preview-url`   | Immutable `https://<hash>.<project>.pages.dev` URL; set only when `state` is `ready`                               |
-| `deployment-id` | Cloudflare deployment ID, when a deployment was made                                                               |
-| `head-sha`      | Full SHA of the pull request head that was built                                                                   |
-| `pr-number`     | Pull request number, resolved through the API                                                                      |
+| Output          | Value                                                                                                                 |
+| --------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `result`        | `publish`, `build-failed`, `unavailable` or `skip`: what the build run turned out to be                               |
+| `state`         | The [comment state](#the-comment) GitHub shows after this run, read back; `none` when nothing was reported            |
+| `comment-sha`   | Full SHA the comment describes; empty when it names none                                                              |
+| `preview-url`   | Immutable `https://<hash>.<project>.pages.dev` URL; set only while the comment advertises this run's verified preview |
+| `deployment-id` | Cloudflare deployment ID, when a deployment was made                                                                  |
+| `head-sha`      | Full SHA of the pull request head that was built                                                                      |
+| `pr-number`     | Pull request number, resolved through the API                                                                         |
+
+`state` and `comment-sha` describe the comment as it is after this run, not what the run asked for. A newer
+publisher or a close can change it, so an older run can report `pending` or `ready` for a newer commit and
+then exports no `preview-url`.
 
 ### Job permissions
 
@@ -208,6 +213,10 @@ one.
 | `deploy`  | `contents: read`, `pull-requests: read`                  | Cloudflare | Upload to Cloudflare Pages and confirm      |
 | `verify`  | `contents: read`                                         | none       | Anonymous checks of the live deployment     |
 | `comment` | `contents: read`, `pull-requests: write`                 | none       | Create or update the bot comment            |
+
+The `resolve` and `comment` jobs also read the pull request's issue events to find its latest close, which
+GitHub documents as available with either `pull-requests` or `issues` read access. The first run in a
+repository is the proof that the workflow token can read them.
 
 ## Cleanup caller
 
@@ -316,11 +325,14 @@ Each page takes:
 | `check_assets` | `true` also fetches the same-origin stylesheets, scripts and images (`src` and `srcset`) the page references |
 | `json`         | `[{"path": "a.b", "equals": ...}]` for JSON documents                                                        |
 
-The placeholders `{sha}`, `{short_sha}` and `{pr}` are replaced in every string, which lets a caller assert
-that a page names the exact commit it was built from. Redirects off the preview origin fail the check.
-Relative links and assets resolve against the page's first `<base href>` when it has one. The per-request
-timeout covers reading the body (checked between reads), and a body shorter than its declared length counts
-as a network error and is retried.
+The placeholders `{sha}`, `{short_sha}` and `{pr}` are replaced in every string, including strings nested
+in a JSON `equals` list or object, which lets a caller assert that a page names the exact commit it was
+built from. Redirects off the preview origin fail the check. Relative links and assets resolve against the
+page's first `<base href>` when it has one, even an empty one. `srcset` is split the way HTML does it, so a
+comma inside a `data:` URL is not a separator. The per-request timeout is a deadline for the whole
+attempt, headers and body included: a watchdog closes the connection when it passes, even while a read is
+blocked on a stalled sender. Connecting is bounded by the per-operation socket timeout. A body shorter
+than its declared length counts as a network error and is retried.
 
 ## The comment
 
@@ -349,11 +361,17 @@ detected, the comment is rewritten with the matching state and no URL. Only a ve
 `removed` or `cleanup-failed`, and a publisher that merely sees the closed pull request writes `closed`
 without replacing either of them.
 
-A reopen only replaces a `closed`, `removed` or `cleanup-failed` comment with `pending`. A comment in any
-other state was written by a publisher after the pull request closed, so it is newer and stays, even when
-a deployment from before the close shares its commit SHA. When a cleanup finishes after the pull request
-reopened, the comment is withdrawn to `pending` only if it advertises one of the exact deployment URLs that
-cleanup deleted.
+A reopen replaces a `closed`, `removed` or `cleanup-failed` comment with `pending`, and so it does a
+comment for another commit or a `ready` comment from before the pull request's latest close. The head SHA
+alone cannot tell whether a preview survived, because a deployment from before the close can share it and
+a cleanup may have deleted it. Each `ready` comment therefore records a close mark in its metadata line:
+the id of the pull request's newest `closed` event, which the resolve job reads before anything is deployed.
+A publisher writes `ready` only while that mark is still current, and checks again right after writing. A
+publisher that started before a close can never advertise its possibly deleted preview, and a delayed reopen
+job never erases a `ready` comment published after the reopen, which carries the current mark. The build a
+reopen triggers publishes a fresh preview. The workflow's `pull_request` trigger needs `reopened` for that.
+When a cleanup finishes after the pull request reopened, the comment is also withdrawn to `pending` if it
+advertises one of the exact deployment URLs that cleanup deleted.
 
 ## Ordering and retries
 

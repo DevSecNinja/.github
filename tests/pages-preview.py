@@ -21,6 +21,7 @@ import struct
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import urllib.parse
 import warnings
@@ -107,6 +108,8 @@ class World:
         self.zip_location = None
         self.comments = []
         self.next_comment = 1
+        self.events = []
+        self.next_event = 4000
         self.fail_comment_post = False
         self.after_comment_write = None
         self.cf_project = {
@@ -153,6 +156,19 @@ class World:
         self.comments.append(item)
         return item
 
+    def add_event(self, kind):
+        self.next_event += 1
+        self.events.append({"id": self.next_event, "event": kind})
+        return self.next_event
+
+    def close_pull(self, number=12):
+        self.pulls[number]["state"] = "closed"
+        return self.add_event("closed")
+
+    def reopen_pull(self, number=12):
+        self.pulls[number]["state"] = "open"
+        return self.add_event("reopened")
+
     def add_deployment(self, number, branch, sha, env="preview", project=PROJECT, hash8=None, **extra):
         hash8 = hash8 or f"{number:08x}"
         item = {
@@ -186,6 +202,7 @@ class World:
             ("GET", base + r"/actions/artifacts/(\d+)/zip", lambda m: self.get_zip(int(m[1]), headers)),
             ("GET", r"/blob/(\d+)", lambda m: (200, {}, self.zips[int(m[1])])),
             ("GET", base + r"/issues/(\d+)/comments", lambda m: self.paged(self.comments, query)),
+            ("GET", base + r"/issues/(\d+)/events", lambda m: self.paged(self.events, query)),
             ("POST", base + r"/issues/(\d+)/comments", lambda m: self.post_comment(body)),
             ("PATCH", base + r"/issues/comments/(\d+)", lambda m: self.patch_comment(int(m[1]), body)),
             ("GET", cf, lambda m: js(200, {"success": True, "result": self.cf_project})),
@@ -267,16 +284,23 @@ class Handler(http.server.BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(length) if length else b""
         status, headers, payload = self.server.world.handle(self.command, parsed.path, query, body, dict(self.headers))
-        self.send_response(status)
-        for key, value in headers.items():
-            self.send_header(key, value)
-        declared = headers.get("Content-Length")
-        if declared is None:
-            self.send_header("Content-Length", str(len(payload)))
-        elif declared != str(len(payload)):
-            self.close_connection = True
-        self.end_headers()
-        self.wfile.write(payload)
+        # A client that gave up (a deadline test) is not an error of the stub.
+        with contextlib.suppress(OSError):
+            self.send_response(status)
+            for key, value in headers.items():
+                self.send_header(key, value)
+            if callable(payload):
+                self.close_connection = True
+                self.end_headers()
+                payload(self.wfile)
+                return
+            declared = headers.get("Content-Length")
+            if declared is None:
+                self.send_header("Content-Length", str(len(payload)))
+            elif declared != str(len(payload)):
+                self.close_connection = True
+            self.end_headers()
+            self.wfile.write(payload)
 
     do_GET = do_POST = do_PATCH = do_DELETE = handle_any
 
@@ -392,6 +416,42 @@ class UtilTests(Base):
         self.assertIn("TimeoutError", str(caught.exception))
         self.assertEqual(util.request("GET", self.url + "/slow", deadline_seconds=30).body, b"x" * 100)
 
+    def stalls(self):
+        release = threading.Event()
+        self.addCleanup(release.set)
+        return release
+
+    def test_a_sender_that_stalls_mid_body_is_cut_at_the_deadline(self):
+        release = self.stalls()
+
+        def stalled_body(wfile):
+            wfile.write(b"x" * 10)
+            wfile.flush()
+            release.wait(30)
+
+        self.world.site["/stall"] = (200, {"Content-Length": "1000"}, stalled_body)
+        sink = self.dir / "stalled.bin"
+        for options in ({}, {"sink": str(sink)}):
+            started = time.monotonic()
+            with self.assertRaises(util.PreviewError) as caught:
+                util.request("GET", self.url + "/stall", retries=1, timeout=60, deadline_seconds=0.5, **options)
+            self.assertIn("TimeoutError", str(caught.exception))
+            self.assertLess(time.monotonic() - started, 20)
+
+    def test_a_sender_that_stalls_before_the_headers_is_cut_at_the_deadline(self):
+        release = self.stalls()
+
+        def stalled_headers(world):
+            release.wait(30)
+            return 200, {}, b"late"
+
+        self.world.site["/stall-headers"] = stalled_headers
+        started = time.monotonic()
+        with self.assertRaises(util.PreviewError) as caught:
+            util.request("GET", self.url + "/stall-headers", retries=1, timeout=60, deadline_seconds=0.5)
+        self.assertIn("TimeoutError", str(caught.exception))
+        self.assertLess(time.monotonic() - started, 20)
+
     def test_requests_retry_transient_statuses_and_honour_retry_after(self):
         calls = []
 
@@ -474,6 +534,14 @@ class ResolveTests(Base):
         self.assertEqual(out["artifact-id"], "900")
         self.assertEqual(out["run-url"], f"https://github.com/{REPO}/actions/runs/555/attempts/1")
         self.assertTrue(out["artifact-digest"].startswith("sha256:"))
+        self.assertEqual(out["close-mark"], "0")
+
+    def test_the_close_mark_is_taken_from_the_latest_close_of_the_pull_request(self):
+        self.world.close_pull()
+        latest = self.world.reopen_pull() - 1
+        self.world.add_event("labeled")
+        code, out, stdout = self.resolve()
+        self.assertEqual((code, out["result"], out["close-mark"]), (0, "publish", str(latest)), stdout)
 
     def test_refuses_to_run_outside_a_default_branch_workflow_run(self):
         self.assert_refused("workflow_run workflow", GITHUB_EVENT_NAME="pull_request")
@@ -965,13 +1033,14 @@ class CommentTests(Base):
         values.update(overrides)
         return comment.CommentConfig(**values)
 
-    def ready(self, sha=SHA, **extra):
-        return self.ready_full(sha)[0]
+    def ready(self, sha=SHA, mark="0"):
+        return self.ready_full(sha, mark)[0]
 
-    def ready_full(self, sha=SHA):
+    def ready_full(self, sha=SHA, mark="0"):
         return comment.update_comment(
             GitHub("t", self.url), REPO, 12, self.cfg(), "ready", sha, f"https://1234abcd.{SUBDOMAIN}",
             f"https://github.com/{REPO}/actions/runs/555/attempts/1", f"https://github.com/{REPO}/actions/runs/9000",
+            close_mark=mark,
         )  # fmt: skip
 
     def update(self, state, sha="", **extra):
@@ -983,14 +1052,17 @@ class CommentTests(Base):
     def test_body_carries_url_full_sha_and_links(self):
         body = comment.build_body(
             MARKER, "Documentation preview", "ready", SHA, f"https://1234abcd.{SUBDOMAIN}",
-            f"https://github.com/{REPO}/actions/runs/555/attempts/1",
+            f"https://github.com/{REPO}/actions/runs/555/attempts/1", close_mark="7",
         )  # fmt: skip
         lines = body.split("\n")
         self.assertEqual(lines[0], MARKER)
+        self.assertEqual(lines[1], f"<!-- preview-meta sha={SHA} state=ready close=7 -->")
         self.assertIn(f"https://1234abcd.{SUBDOMAIN}", body)
         self.assertIn(SHA, body)
         self.assertIn("[build run]", body)
         self.assertEqual(comment.parse_meta(body), (SHA, "ready"))
+        self.assertEqual(comment.parse_close_mark(body), "7")
+        self.assertEqual(comment.parse_close_mark(comment.build_body(MARKER, "Preview", "pending", SHA)), "")
 
     def test_body_rejects_unvalidated_values(self):
         bad = [
@@ -1004,15 +1076,19 @@ class CommentTests(Base):
             {"sha": "abc"},
             {"build": "https://evil.example.com/x"},
             {"state": "unknown"},
+            {"close": ""},
+            {"close": "7 -->"},
+            {"close": "-1"},
         ]
         for case in bad:
             with self.subTest(case), self.assertRaises(util.PreviewError):
                 comment.build_body(
                     case.get("marker", MARKER), case.get("title", "Preview"), case.get("state", "ready"),
                     case.get("sha", SHA), case.get("url", f"https://1234abcd.{SUBDOMAIN}"), case.get("build", ""),
+                    close_mark=case.get("close", "0"),
                 )  # fmt: skip
         with self.assertRaises(util.PreviewError):
-            comment.build_body(MARKER, "Preview", "ready", "", f"https://1234abcd.{SUBDOMAIN}")
+            comment.build_body(MARKER, "Preview", "ready", "", f"https://1234abcd.{SUBDOMAIN}", close_mark="0")
 
     def test_only_bot_comments_with_the_marker_on_the_first_line_are_owned(self):
         cfg = self.cfg()
@@ -1226,16 +1302,19 @@ class CommentTests(Base):
             "DEPLOY_OUTCOME": "deployed",
             "PREVIEW_URL": f"https://1234abcd.{SUBDOMAIN}",
             "BUILD_URL": f"https://github.com/{REPO}/actions/runs/555/attempts/1",
+            "CLOSE_MARK": "0",
         }
         values.update(extra)
         return values
 
     def test_comment_command_publishes_ready_and_fails_the_run_for_failures(self):
         out = self.ok("comment", **self.comment_env())
-        self.assertEqual((out["state"], out["preview-url"]), ("ready", f"https://1234abcd.{SUBDOMAIN}"))
+        self.assertEqual(
+            (out["state"], out["comment-sha"], out["preview-url"]), ("ready", SHA, f"https://1234abcd.{SUBDOMAIN}")
+        )
         self.assertEqual(self.meta(self.world.comments[0]), (SHA, "ready"))
         out, _ = self.fails("comment", "not published", **self.comment_env(VERIFY_RESULT="failure"))
-        self.assertEqual(out["state"], "failed")
+        self.assertEqual((out["state"], out["comment-sha"]), ("failed", SHA))
         self.assertNotIn("preview-url", out)
         self.assertEqual(self.meta(self.world.comments[0]), (SHA, "failed"))
         self.fails("comment", "unavailable", **self.comment_env(RESOLVE_RESULT="unavailable"))
@@ -1244,10 +1323,10 @@ class CommentTests(Base):
         out = self.ok("comment", **self.comment_env(DEPLOY_RESULT="cancelled"))
         self.assertEqual(out["state"], "none")
 
-    def test_comment_command_exports_what_the_comment_ended_up_as(self):
+    def test_comment_command_exports_the_comment_as_github_shows_it(self):
         self.world.pulls[12]["head"]["sha"] = NEW_SHA
         out = self.ok("comment", **self.comment_env())
-        self.assertEqual(out["state"], "superseded")
+        self.assertEqual((out["state"], out["comment-sha"]), ("none", ""))
         self.assertNotIn("preview-url", out)
         self.assertEqual(self.world.comments, [])
         self.world.pulls[12]["head"]["sha"] = SHA
@@ -1255,14 +1334,30 @@ class CommentTests(Base):
         self.assertEqual((out["state"], out["preview-url"]), ("ready", f"https://1234abcd.{SUBDOMAIN}"))
         self.world.pulls[12]["head"]["sha"] = NEW_SHA
         out = self.ok("comment", **self.comment_env())
-        self.assertEqual(out["state"], "superseded")
+        self.assertEqual((out["state"], out["comment-sha"]), ("pending", NEW_SHA))
         self.assertNotIn("preview-url", out)
         self.assertEqual(self.meta(self.world.comments[0]), (NEW_SHA, "pending"))
-        self.world.pulls[12]["head"]["sha"] = SHA
-        self.world.pulls[12]["state"] = "closed"
+
+    def test_an_older_run_never_exports_the_url_of_a_newer_ready_comment(self):
+        self.world.pulls[12]["head"]["sha"] = NEW_SHA
+        self.assertEqual(self.ready(NEW_SHA), "created")
         out = self.ok("comment", **self.comment_env())
-        self.assertEqual(out["state"], "closed")
+        self.assertEqual((out["state"], out["comment-sha"]), ("ready", NEW_SHA))
         self.assertNotIn("preview-url", out)
+        self.assertEqual(self.meta(self.world.comments[0]), (NEW_SHA, "ready"))
+        # The newer run itself, once it is the same commit and preview, does export it.
+        out = self.ok("comment", **self.comment_env(HEAD_SHA=NEW_SHA))
+        self.assertEqual(out["preview-url"], f"https://1234abcd.{SUBDOMAIN}")
+
+    def test_a_closed_pull_request_reports_its_actual_comment_state(self):
+        self.ready()
+        self.world.close_pull()
+        out = self.ok("comment", **self.comment_env(CLOSE_MARK=str(self.world.next_event)))
+        self.assertEqual((out["state"], out["comment-sha"]), ("closed", ""))
+        self.assertNotIn("preview-url", out)
+        self.update("removed")
+        out = self.ok("comment", **self.comment_env(CLOSE_MARK=str(self.world.next_event)))
+        self.assertEqual(out["state"], "removed")
 
     def test_comment_command_keeps_the_comment_honest_when_nothing_was_deployed(self):
         self.ok("comment", **self.comment_env())
@@ -1283,7 +1378,7 @@ class CommentTests(Base):
         self.assertNotIn("pages.dev", self.world.comments[0]["body"])
         self.world.pulls[12]["state"] = "open"
         out, _ = self.fails("comment", "could not all be removed", **skipped)
-        self.assertEqual(out["state"], "none")
+        self.assertEqual((out["state"], out["comment-sha"]), ("pending", SHA))
 
     def test_finalize_comment_command(self):
         env = {"PR_NUMBER": "12", "PREVIEW_COMMENT_MARKER": MARKER}
@@ -1305,10 +1400,98 @@ class CommentTests(Base):
 
     def test_a_delayed_reopen_job_keeps_a_newer_ready_comment(self):
         env = {"PR_NUMBER": "12", "PREVIEW_COMMENT_MARKER": MARKER, "CLEANUP_ACTION": "reopened"}
-        self.ok("comment", **self.comment_env())
+        self.world.close_pull()
+        mark = self.world.reopen_pull() - 1
+        self.ok("comment", **self.comment_env(CLOSE_MARK=str(mark)))
         self.ok("finalize-comment", **env)
         self.assertEqual(self.meta(self.world.comments[0]), (SHA, "ready"))
         self.assertIn("pages.dev", self.world.comments[0]["body"])
+
+    def test_a_reopen_withdraws_a_ready_comment_from_before_the_close_even_for_the_same_commit(self):
+        env = {"PR_NUMBER": "12", "PREVIEW_COMMENT_MARKER": MARKER, "CLEANUP_ACTION": "reopened"}
+        self.ok("comment", **self.comment_env())
+        # The pull request closed and reopened before any cleanup started, so no cleanup result exists.
+        self.world.close_pull()
+        self.world.reopen_pull()
+        self.ok("finalize-comment", **env)
+        self.assertEqual(self.meta(self.world.comments[0]), (SHA, "pending"))
+        self.assertNotIn("pages.dev", self.world.comments[0]["body"])
+
+    def test_a_reopen_withdraws_a_comment_for_an_older_head(self):
+        client, cfg = GitHub("t", self.url), self.cfg()
+        for old in ("ready", "failed", "build-failed", "unavailable", "pending"):
+            with self.subTest(old):
+                self.world.comments.clear()
+                self.world.pulls[12]["head"]["sha"] = SHA
+                self.ready()
+                if old != "ready":
+                    self.update(old, SHA)
+                self.assertEqual(self.meta(self.world.comments[0]), (SHA, old))
+                self.world.pulls[12]["head"]["sha"] = NEW_SHA
+                self.assertEqual(comment.reopen_comment(client, REPO, 12, cfg, ""), ("updated", "pending"))
+                self.assertEqual(self.meta(self.world.comments[0]), (NEW_SHA, "pending"))
+        self.assertEqual(comment.reopen_comment(client, REPO, 12, cfg, ""), ("unchanged", "none"))
+        self.world.comments.clear()
+        self.assertEqual(comment.reopen_comment(client, REPO, 12, cfg, ""), ("unchanged", "none"))
+
+    def test_a_ready_run_that_started_before_a_close_never_advertises_its_possibly_deleted_preview(self):
+        env = {"PR_NUMBER": "12", "PREVIEW_COMMENT_MARKER": MARKER}
+        self.ok("comment", **self.comment_env())
+        self.world.close_pull()
+        self.ok("finalize-comment", CLEANUP_ACTION="closed", CLEANUP_RESULT="success", CLEANUP_OUTCOME="removed", **env)
+        mark = self.world.reopen_pull() - 1
+        self.ok("finalize-comment", CLEANUP_ACTION="reopened", **env)
+        self.assertEqual(self.meta(self.world.comments[0]), (SHA, "pending"))
+        # A publisher resolved before the close finishes only now: its deployment is the deleted one.
+        out = self.ok("comment", **self.comment_env(CLOSE_MARK="0"))
+        self.assertEqual((out["state"], out["comment-sha"]), ("pending", SHA))
+        self.assertNotIn("preview-url", out)
+        self.assertNotIn("pages.dev", self.world.comments[0]["body"])
+        # The build the reopen triggered resolved after the close, so it may advertise its own preview.
+        out = self.ok("comment", **self.comment_env(CLOSE_MARK=str(mark), PREVIEW_URL=f"https://5678abcd.{SUBDOMAIN}"))
+        self.assertEqual((out["state"], out["preview-url"]), ("ready", f"https://5678abcd.{SUBDOMAIN}"))
+        self.assertEqual(comment.parse_close_mark(self.world.comments[0]["body"]), str(mark))
+        # And the older run, arriving last, cannot replace it again.
+        out = self.ok("comment", **self.comment_env(CLOSE_MARK="0"))
+        self.assertEqual(out["state"], "ready")
+        self.assertNotIn("preview-url", out)
+        self.assertIn("5678abcd", self.world.comments[0]["body"])
+
+    def test_a_close_during_the_ready_write_is_caught_by_the_recheck(self):
+        def close_and_reopen():
+            self.world.after_comment_write = None
+            self.world.close_pull()
+            self.world.reopen_pull()
+
+        self.ok("comment", **self.comment_env(RESOLVE_RESULT="build-failed"))
+        self.world.after_comment_write = close_and_reopen
+        out = self.ok("comment", **self.comment_env())
+        self.assertEqual((out["state"], out["comment-sha"]), ("pending", SHA))
+        self.assertNotIn("preview-url", out)
+        self.assertNotIn("pages.dev", self.world.comments[0]["body"])
+
+    def test_a_run_that_deleted_the_previews_of_a_pull_request_that_reopened_withdraws_the_stale_comment(self):
+        self.ok("comment", **self.comment_env())
+        self.world.close_pull()
+        self.world.reopen_pull()
+        out = self.ok("comment", **self.comment_env(DEPLOY_OUTCOME="closed", PREVIEW_URL="", VERIFY_RESULT="skipped"))
+        self.assertEqual((out["state"], out["comment-sha"]), ("pending", SHA))
+        self.assertNotIn("pages.dev", self.world.comments[0]["body"])
+
+    def test_the_close_mark_is_the_newest_closed_event(self):
+        client = GitHub("t", self.url)
+        self.assertEqual(comment.current_close_mark(client, REPO, 12), "0")
+        self.world.add_event("labeled")
+        self.world.add_event("reopened")
+        self.assertEqual(comment.current_close_mark(client, REPO, 12), "0")
+        first = self.world.close_pull()
+        self.assertEqual(comment.current_close_mark(client, REPO, 12), str(first))
+        self.world.reopen_pull()
+        for _ in range(250):
+            self.world.add_event("labeled")
+        self.assertEqual(comment.current_close_mark(client, REPO, 12), str(first))
+        second = self.world.close_pull()
+        self.assertEqual(comment.current_close_mark(client, REPO, 12), str(second))
 
     def test_a_cleanup_that_finishes_after_a_reopen_withdraws_the_deleted_preview(self):
         env = {"PR_NUMBER": "12", "PREVIEW_COMMENT_MARKER": MARKER, "CLEANUP_ACTION": "closed"}
@@ -1511,6 +1694,42 @@ class VerifyTests(Base):
         self.assertIn("a@2x.png answered 404", out.getvalue())
         self.world.site["/a@2x.png"] = (200, {}, b"2")
         self.check(self.spec(check_assets=True))
+
+    def test_srcset_candidates_follow_the_html_splitting_rules(self):
+        cases = {
+            "/a.png 1x, /b.png 2x": ["/a.png", "/b.png"],
+            "data:image/png;base64,AAAA 1x, /retina.png 2x": ["data:image/png;base64,AAAA", "/retina.png"],
+            "/a.png,/b.png": ["/a.png,/b.png"],
+            "/a.png, /b.png 100w, ": ["/a.png", "/b.png"],
+            "/a.png 1x,,/b.png": ["/a.png", "/b.png"],
+            "": [],
+        }
+        for value, expected in cases.items():
+            with self.subTest(value):
+                self.assertEqual(verify.parse_srcset(value), expected)
+        self.world.site["/"] = self.html('<img srcset="data:image/png;base64,AAAA 1x, /retina.png 2x">')
+        self.world.site["/retina.png"] = (200, {}, b"1")
+        self.check(self.spec(check_assets=True))
+        self.assertNotIn("/AAAA", [request[1] for request in self.world.requests])
+
+    def test_an_empty_first_base_href_still_wins_over_a_later_one(self):
+        self.world.site["/docs/"] = self.html('<base href=""><base href="/ignored/"><link href="app.css">')
+        self.world.site["/docs/app.css"] = (200, {}, b"body{}")
+        self.check(self.spec(path="/docs/", check_assets=True))
+        del self.world.site["/docs/app.css"]
+        self.world.site["/ignored/app.css"] = (200, {}, b"body{}")
+        with self.assertRaises(util.PreviewError):
+            self.check(self.spec(path="/docs/", check_assets=True))
+
+    def test_placeholders_are_substituted_inside_json_containers(self):
+        self.world.site["/data.json"] = self.html(
+            json.dumps({"build": {"sha": SHA, "labels": [f"pr-12-{SHA[:7]}"], SHA: 12}}), "application/json"
+        )
+        equals = {"sha": "{sha}", "labels": ["pr-{pr}-{short_sha}"], "{sha}": 12}
+        self.check(self.spec(path="/data.json", json=[{"path": "build", "equals": equals}]))
+        equals["labels"] = ["pr-{pr}-other"]
+        with self.assertRaises(util.PreviewError):
+            self.check(self.spec(path="/data.json", json=[{"path": "build", "equals": equals}]))
 
     def test_relative_references_follow_the_base_element(self):
         self.world.site["/docs/"] = self.html(

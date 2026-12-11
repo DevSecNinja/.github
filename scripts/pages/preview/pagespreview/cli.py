@@ -176,6 +176,21 @@ def cmd_verify() -> None:
     verify.verify(env("PREVIEW_URL", required=True).rstrip("/"), spec)
 
 
+def report_comment(
+    client: GitHub, repo: str, number: int, cfg: comment.CommentConfig, sha: str, preview_url: str
+) -> None:
+    """Export the comment as GitHub shows it now, not what this run asked for.
+
+    A newer publisher or a close may have changed it after this run's write, so the URL is
+    exported only while the comment still advertises this run's commit and preview.
+    """
+    state, shown_sha, shown_url = comment.snapshot(client, repo, number, cfg)
+    set_output("state", state)
+    set_output("comment-sha", shown_sha)
+    if state == "ready" and shown_sha == sha and shown_url == preview_url.rstrip("/"):
+        set_output("preview-url", shown_url)
+
+
 def cmd_comment() -> None:
     client = GitHub.from_env()
     repo = repository()
@@ -193,23 +208,22 @@ def cmd_comment() -> None:
     build_url, own_url = env("BUILD_URL"), publish_url()
     published = results["resolve"] == "publish" and results["deploy"] == "success"
     if published and outcome == "cleanup-failed":
-        written = comment.settle_cleanup_failed(client, repo, number, cfg, build_url, own_url)
-        set_output("state", "cleanup-failed" if written in ("created", "updated", "unchanged") else "none")
+        comment.settle_cleanup_failed(client, repo, number, cfg, build_url, own_url)
+        report_comment(client, repo, number, cfg, sha, preview_url)
         raise PreviewError("the pull request closed and its preview deployments could not all be removed")
     if published and outcome in ("closed", "superseded"):
         comment.settle_skipped(client, repo, number, cfg, sha, build_url, own_url, cleaned=outcome == "closed")
-        set_output("state", outcome)
+        report_comment(client, repo, number, cfg, sha, preview_url)
         return
     state = comment.derive_state(results, preview_url)
     if state is None:
         notice("Nothing to write to the pull request comment for this run.")
         set_output("state", "none")
         return
-    _action, effective = comment.update_comment(client, repo, number, cfg, state, sha, preview_url, build_url, own_url)
-    # The comment may end up closed or pending for a newer head, so the outputs report what it says.
-    set_output("state", effective)
-    if effective == "ready":
-        set_output("preview-url", preview_url)
+    comment.update_comment(
+        client, repo, number, cfg, state, sha, preview_url, build_url, own_url, close_mark=env("CLOSE_MARK")
+    )
+    report_comment(client, repo, number, cfg, sha, preview_url)
     if state in ("failed", "unavailable"):
         raise PreviewError(f"the preview was not published ({state})")
 

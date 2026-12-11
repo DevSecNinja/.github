@@ -59,9 +59,14 @@ class Spec:
         return value
 
     def sub(self, text: Any) -> Any:
-        if not isinstance(text, str):
-            return text
-        return text.replace("{short_sha}", self.sha[:7]).replace("{sha}", self.sha).replace("{pr}", self.pr_number)
+        """Substitute the placeholders in every string, including those nested in lists and objects."""
+        if isinstance(text, str):
+            return text.replace("{short_sha}", self.sha[:7]).replace("{sha}", self.sha).replace("{pr}", self.pr_number)
+        if isinstance(text, list):
+            return [self.sub(item) for item in text]
+        if isinstance(text, dict):
+            return {self.sub(key): self.sub(value) for key, value in text.items()}
+        return text
 
     def _strings(self, page: dict[str, Any], key: str) -> list[str]:
         value = page.get(key, [])
@@ -131,6 +136,41 @@ def load_spec(text: str, sha: str, pr_number: str) -> Spec:
     return Spec(raw, sha, pr_number)
 
 
+def parse_srcset(value: str) -> list[str]:
+    """The candidate URLs of an img/source srcset, split the way the HTML standard does.
+
+    A candidate URL is a run of non-whitespace characters, so a comma inside one (a `data:` URL)
+    does not start a new candidate. Trailing commas belong to the separator, not to the URL.
+    """
+    urls: list[str] = []
+    pos, size = 0, len(value)
+    while pos < size:
+        while pos < size and (value[pos].isspace() or value[pos] == ","):
+            pos += 1
+        start = pos
+        while pos < size and not value[pos].isspace():
+            pos += 1
+        url = value[start:pos]
+        if not url:
+            break
+        if url.endswith(","):
+            url = url.rstrip(",")
+        else:
+            depth = 0
+            while pos < size:
+                char = value[pos]
+                pos += 1
+                if char == "(":
+                    depth += 1
+                elif char == ")" and depth:
+                    depth -= 1
+                elif char == "," and not depth:
+                    break
+        if url:
+            urls.append(url)
+    return urls
+
+
 class _References(HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
@@ -140,12 +180,13 @@ class _References(HTMLParser):
 
     def handle_starttag(self, tag: str, attrs: Any) -> None:
         values = {name: value for name, value in attrs if value}
-        if tag == "base" and self.base is None and "href" in values:
-            self.base = values["href"]
+        # The first <base> that has an href wins, even when that href is empty.
+        if tag == "base" and self.base is None and any(name == "href" for name, _value in attrs):
+            self.base = dict(attrs).get("href") or ""
         for asset_tag, attribute in ASSET_ATTRS:
             if tag == asset_tag and attribute in values:
                 if attribute == "srcset":
-                    self.assets.extend(part.split()[0] for part in values[attribute].split(",") if part.strip())
+                    self.assets.extend(parse_srcset(values[attribute]))
                 else:
                     self.assets.append(values[attribute])
         if tag == "a" and "href" in values:
@@ -241,7 +282,7 @@ def check_references(origin: str, page: dict[str, Any], final_url: str, body: st
     problems: list[str] = []
     wanted: set[str] = set()
     # A browser resolves relative references against the first <base href>, falling back to the page URL.
-    document_base = urllib.parse.urljoin(final_url, parser.base) if parser.base else final_url
+    document_base = urllib.parse.urljoin(final_url, parser.base) if parser.base is not None else final_url
     anchors = {
         target for target in (resolve_same_origin(origin, document_base, item) for item in parser.anchors) if target
     }

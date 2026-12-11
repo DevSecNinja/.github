@@ -13,6 +13,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+from .comment import current_close_mark
 from .gh import GitHub
 from .util import (
     ARTIFACT_NAME_RE,
@@ -135,14 +136,21 @@ def candidate_numbers(gh: GitHub, cfg: ResolveConfig, run: dict[str, Any], head_
     return sorted(set(numbers))
 
 
-def check_pull_request(gh: GitHub, cfg: ResolveConfig, run: dict[str, Any], head_sha: str) -> dict[str, str] | int:
-    """The number of the one open, same-repository pull request whose head is the run's commit, or a skip."""
+def check_pull_request(
+    gh: GitHub, cfg: ResolveConfig, run: dict[str, Any], head_sha: str
+) -> dict[str, str] | tuple[int, str]:
+    """(number, close mark) of the one open, same-repository pull request whose head is the run's commit, or a skip.
+
+    The close mark is read before the pull request's state, so a close that happens later
+    always shows up as a different mark when the comment job compares it.
+    """
     numbers = candidate_numbers(gh, cfg, run, head_sha)
     if not numbers:
         return skip("no open pull request has this commit as its head")
     if len(numbers) > 1:
         return skip("several pull requests share this commit")
     number = numbers[0]
+    close_mark = current_close_mark(gh, cfg.repo, number)
     pull = gh.pull_request(cfg.repo, number)
     head, base = pull.get("head") or {}, pull.get("base") or {}
     if pull.get("number") != number:
@@ -159,7 +167,7 @@ def check_pull_request(gh: GitHub, cfg: ResolveConfig, run: dict[str, Any], head
     }
     if authors & cfg.skip_authors:
         return skip("the pull request author or actor is on the skip list")
-    return number
+    return number, close_mark
 
 
 def find_artifact(gh: GitHub, cfg: ResolveConfig, run: dict[str, Any], repo_id: Any) -> dict[str, Any] | None:
@@ -227,13 +235,15 @@ def resolve(gh: GitHub, cfg: ResolveConfig) -> dict[str, str]:
     checked = check_pull_request(gh, cfg, run, head_sha)
     if isinstance(checked, dict):
         return checked
+    number, close_mark = checked
 
     out = {
         "result": "publish" if conclusion == "success" else "build-failed",
         "reason": "",
-        "pr-number": str(checked),
+        "pr-number": str(number),
         "head-sha": head_sha,
-        "deploy-branch": f"pr-{checked}",
+        "close-mark": close_mark,
+        "deploy-branch": f"pr-{number}",
         "run-url": f"{cfg.server_url}/{cfg.repo}/actions/runs/{cfg.run_id}/attempts/{cfg.run_attempt}",
         "build-conclusion": conclusion,
     }

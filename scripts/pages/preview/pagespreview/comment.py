@@ -28,7 +28,9 @@ READY_URL_RE = re.compile(r"^https://[0-9a-f]{8}\.[a-z0-9][a-z0-9-]{0,62}\.pages
 RUN_URL_RE = re.compile(
     r"^https://[A-Za-z0-9.-]+/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/actions/runs/[0-9]+(?:/attempts/[0-9]+)?$"
 )
-META_RE = re.compile(r"^<!-- preview-meta sha=([0-9a-f]{40}|none) state=([a-z-]{1,20}) -->$")
+META_RE = re.compile(r"^<!-- preview-meta sha=([0-9a-f]{40}|none) state=([a-z-]{1,20})(?: close=([0-9]{1,20}))? -->$")
+# Identifies the latest close of a pull request (see close_mark); "0" means it was never closed.
+CLOSE_MARK_RE = re.compile(r"^[0-9]{1,20}$")
 
 STATES = ("ready", "pending", "build-failed", "failed", "unavailable", "closed", "removed", "cleanup-failed")
 # Only a finished, verified preview may start a comment; every other state only updates one.
@@ -61,6 +63,7 @@ def build_body(
     preview_url: str = "",
     build_url: str = "",
     publish_url: str = "",
+    close_mark: str = "",
 ) -> str:
     require_match(MARKER_RE, marker, "preview-comment-marker")
     require_match(TITLE_RE, title, "comment-title")
@@ -68,21 +71,24 @@ def build_body(
         raise PreviewError(f"unknown comment state {safe(state)}")
     if sha:
         require_match(SHA_RE, sha, "commit SHA")
-    lines = [marker, f"<!-- preview-meta sha={sha or 'none'} state={state} -->", f"### {title}", ""]
+    meta = f"<!-- preview-meta sha={sha or 'none'} state={state}"
     commit = f"`{sha}`" if sha else "the latest commit"
+    details = []
     if state == "ready":
         if not sha:
             raise PreviewError("a ready comment needs the commit SHA")
         require_match(READY_URL_RE, preview_url, "preview URL")
-        lines += [
+        meta += f" close={require_match(CLOSE_MARK_RE, close_mark, 'close mark')}"
+        details += [
             f"**Preview ready:** {preview_url}",
             "",
             f"Built from commit {commit}. The link is permanent for this commit and is removed when the pull request closes.",
         ]
     else:
-        lines.append(MESSAGES[state])
+        details.append(MESSAGES[state])
         if sha and state in ("build-failed", "failed", "unavailable"):
-            lines += ["", f"Commit: {commit}"]
+            details += ["", f"Commit: {commit}"]
+    lines = [marker, meta + " -->", f"### {title}", ""] + details
     links = []
     if build_url:
         links.append(f"[build run]({require_match(RUN_URL_RE, build_url, 'build run URL')})")
@@ -95,12 +101,19 @@ def build_body(
 
 def parse_meta(body: str) -> tuple[str, str]:
     """(sha, state) of an owned comment's metadata line, or empty strings."""
+    found = _meta(body)
+    return (found.group(1), found.group(2)) if found else ("", "")
+
+
+def parse_close_mark(body: str) -> str:
+    """The close mark a ready comment was published under, or an empty string."""
+    found = _meta(body)
+    return (found.group(3) or "") if found else ""
+
+
+def _meta(body: str) -> re.Match[str] | None:
     lines = body.split("\n", 2)
-    if len(lines) > 1:
-        found = META_RE.fullmatch(lines[1].rstrip("\r"))
-        if found:
-            return found.group(1), found.group(2)
-    return "", ""
+    return META_RE.fullmatch(lines[1].rstrip("\r")) if len(lines) > 1 else None
 
 
 def parse_ready_url(body: str) -> str:
@@ -154,6 +167,22 @@ def pr_status(gh: GitHub, repo: str, number: int, sha: str) -> tuple[str, str]:
     return "open", head_sha
 
 
+def current_close_mark(gh: GitHub, repo: str, number: int) -> str:
+    """Identifies the latest time the pull request was closed: the id of its newest `closed` event.
+
+    GitHub numbers events in order, so a different mark means a close happened in between.
+    A preview deployed before that close may since have been deleted by a cleanup, so a
+    ready comment is only valid under the mark its deployment started under. "0" means the
+    pull request was never closed.
+    """
+    ids = [
+        item["id"]
+        for item in gh.issue_events(repo, number)
+        if item.get("event") == "closed" and isinstance(item.get("id"), int)
+    ]
+    return str(max(ids, default=0))
+
+
 def upsert(gh: GitHub, repo: str, number: int, cfg: CommentConfig, body: str, create: bool) -> str:
     """'created', 'updated', 'unchanged' or 'skipped'."""
     owned = owned_comments(gh, repo, number, cfg)
@@ -187,6 +216,7 @@ def update_comment(
     preview_url: str = "",
     build_url: str = "",
     publish_url: str = "",
+    close_mark: str = "",
 ) -> tuple[str, str]:
     """Write one state for the commit `sha`, re-checking the pull request before and after.
 
@@ -195,7 +225,13 @@ def update_comment(
     A publisher for a commit that is no longer the head never advertises its result. It
     only withdraws an older advertised preview so the comment does not claim a stale build
     is current. The effective state is `superseded` then, and `none` when nothing was written.
+
+    `close_mark` is the pull request's close mark from before the build was deployed. A
+    ready comment is written only while it still matches: a close since then may have made
+    a cleanup delete the deployment, which the head SHA alone cannot reveal.
     """
+    if state == "ready":
+        require_match(CLOSE_MARK_RE, close_mark, "close mark")
     tracks_commit = state in ("ready", "failed", "build-failed", "unavailable")
     status, head_sha = pr_status(gh, repo, number, sha if tracks_commit else "")
     if state in CLOSED_STATES:
@@ -206,12 +242,15 @@ def update_comment(
         return write_closed(gh, repo, number, cfg, "closed", build_url, publish_url), "closed"
     elif status == "moved":
         return withdraw_stale(gh, repo, number, cfg, head_sha, build_url, publish_url), "superseded"
+    elif state == "ready" and current_close_mark(gh, repo, number) != close_mark:
+        notice("The pull request was closed after this build started, so its preview is not advertised.")
+        return withdraw_stale(gh, repo, number, cfg, head_sha, build_url, publish_url), "superseded"
     elif state == "pending" and not SHA_RE.fullmatch(sha):
         sha = head_sha
     if state == "closed" and stored_state(gh, repo, number, cfg) in CLEANUP_RESULT_STATES:
         notice("The comment already reports the cleanup result; it was left as it is.")
         return "unchanged", "closed"
-    body = build_body(cfg.marker, cfg.title, state, sha, preview_url, build_url, publish_url)
+    body = build_body(cfg.marker, cfg.title, state, sha, preview_url, build_url, publish_url, close_mark)
     outcome = upsert(gh, repo, number, cfg, body, create=state in CREATE_STATES)
     notice(f"Preview comment for pull request #{number}: {outcome} ({state}).")
     if tracks_commit:
@@ -219,6 +258,8 @@ def update_comment(
         if again == "closed":
             return write_closed(gh, repo, number, cfg, "closed", build_url, publish_url), "closed"
         if again == "moved":
+            return withdraw_stale(gh, repo, number, cfg, newer, build_url, publish_url), "superseded"
+        if state == "ready" and current_close_mark(gh, repo, number) != close_mark:
             return withdraw_stale(gh, repo, number, cfg, newer, build_url, publish_url), "superseded"
     return outcome, state if outcome != "skipped" else "none"
 
@@ -237,23 +278,29 @@ def write_closed(
 
 
 def reopen_comment(gh: GitHub, repo: str, number: int, cfg: CommentConfig, publish_url: str) -> tuple[str, str]:
-    """After a reopen: replace a closed-pull-request note with a pending one, nothing else.
+    """After a reopen: keep only what is still true of the reopened pull request.
 
-    A comment in any other state was written by a publisher after the pull request closed
-    (the comment jobs of one pull request run one at a time), so it is newer than this
-    reopen and stays. The head SHA alone cannot tell, because a deployment from before the
-    close can share it.
+    A closed-pull-request note becomes a pending one, and so does a comment for another
+    commit or a ready comment from before the latest close: a cleanup may have deleted that
+    deployment, and the head SHA alone cannot tell because a deployment from before the
+    close can share it. A ready comment published after the reopen carries the latest close
+    mark and stays, so a delayed reopen job never erases a newer verified preview.
     """
     status, head_sha = pr_status(gh, repo, number, "")
     if status != "open":
         notice("The pull request is closed again; the reopen comment was not written.")
         return "skipped", "none"
-    current = stored_state(gh, repo, number, cfg)
-    if current not in CLOSED_STATES:
-        notice("A publisher already updated the comment after the pull request closed; it was left as it is.")
+    owned = owned_comments(gh, repo, number, cfg)
+    if not owned:
         return "unchanged", "none"
-    body = build_body(cfg.marker, cfg.title, "pending", head_sha, "", "", publish_url)
-    outcome = upsert(gh, repo, number, cfg, body, create=False)
+    body = str(owned[0].get("body") or "")
+    advertised, state = parse_meta(body)
+    current = state not in CLOSED_STATES and advertised == head_sha
+    if current and (state != "ready" or parse_close_mark(body) == current_close_mark(gh, repo, number)):
+        notice("The comment already describes the reopened pull request; it was left as it is.")
+        return "unchanged", "none"
+    pending = build_body(cfg.marker, cfg.title, "pending", head_sha, "", "", publish_url)
+    outcome = upsert(gh, repo, number, cfg, pending, create=False)
     notice(f"The pull request reopened; the preview comment now says a build is pending ({outcome}).")
     return outcome, "pending"
 
@@ -285,17 +332,22 @@ def retract_removed(
 def withdraw_stale(
     gh: GitHub, repo: str, number: int, cfg: CommentConfig, head_sha: str, build_url: str, publish_url: str
 ) -> str:
-    """Replace a comment that advertises another commit with a pending note for the current head."""
+    """Replace a comment that advertises another commit or a deleted preview with a pending note.
+
+    A comment for the current head stays when a newer publisher wrote it, which a ready
+    comment shows by carrying the pull request's current close mark.
+    """
     owned = owned_comments(gh, repo, number, cfg)
     if not owned:
         return "skipped"
-    advertised, _state = parse_meta(str(owned[0].get("body") or ""))
-    if advertised == head_sha:
+    body = str(owned[0].get("body") or "")
+    advertised, state = parse_meta(body)
+    if advertised == head_sha and (state != "ready" or parse_close_mark(body) == current_close_mark(gh, repo, number)):
         notice("A newer publisher already wrote the comment for the current head.")
         return "unchanged"
-    body = build_body(cfg.marker, cfg.title, "pending", head_sha, "", "", publish_url)
-    outcome = upsert(gh, repo, number, cfg, body, create=False)
-    notice(f"The head moved on; the preview comment now says a newer build is pending ({outcome}).")
+    pending = build_body(cfg.marker, cfg.title, "pending", head_sha, "", "", publish_url)
+    outcome = upsert(gh, repo, number, cfg, pending, create=False)
+    notice(f"The preview comment now says a newer build is pending ({outcome}).")
     return outcome
 
 
@@ -318,6 +370,9 @@ def settle_skipped(
         return write_closed(gh, repo, number, cfg, "removed" if cleaned else "closed", build_url, publish_url)
     if status == "moved":
         return withdraw_stale(gh, repo, number, cfg, head_sha, build_url, publish_url)
+    if cleaned:
+        # The pull request closed and reopened during the run, which deleted its previews.
+        return reopen_comment(gh, repo, number, cfg, publish_url)[0]
     return "unchanged"
 
 
@@ -327,8 +382,18 @@ def settle_cleanup_failed(
     """The publisher found the pull request closed but could not remove its preview deployments."""
     status, _head = pr_status(gh, repo, number, "")
     if status != "closed":
-        return "skipped"
+        return reopen_comment(gh, repo, number, cfg, publish_url)[0]
     return write_closed(gh, repo, number, cfg, "cleanup-failed", build_url, publish_url)
+
+
+def snapshot(gh: GitHub, repo: str, number: int, cfg: CommentConfig) -> tuple[str, str, str]:
+    """(state, commit SHA, preview URL) the owned comment shows now; ("none", "", "") without one."""
+    owned = owned_comments(gh, repo, number, cfg)
+    if not owned:
+        return "none", "", ""
+    body = str(owned[0].get("body") or "")
+    sha, state = parse_meta(body)
+    return state or "none", "" if sha == "none" else sha, parse_ready_url(body) if state == "ready" else ""
 
 
 def derive_state(results: dict[str, str], preview_url: str) -> str | None:

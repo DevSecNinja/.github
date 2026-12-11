@@ -123,11 +123,14 @@ on:
         value: ${{ jobs.resolve.outputs.result }}
       state:
         description: >-
-          What the pull request comment shows: ready, failed, build-failed, unavailable, closed, superseded or none (nothing
-          written)
+          State of the pull request comment as GitHub shows it after this run: ready, pending, build-failed, failed,
+          unavailable, closed, removed or cleanup-failed. none when the run had nothing to report or no comment exists.
         value: ${{ jobs.comment.outputs.state }}
+      comment-sha:
+        description: "Full commit SHA the comment describes; empty when it names none"
+        value: ${{ jobs.comment.outputs.comment-sha }}
       preview-url:
-        description: "Immutable deployment URL; set only when the comment advertises a verified preview"
+        description: "Immutable deployment URL; set only while the comment advertises this run's verified preview"
         value: ${{ jobs.comment.outputs.preview-url }}
       deployment-id:
         description: "Cloudflare deployment ID, when a deployment was made"
@@ -153,6 +156,7 @@ jobs:
       reason: ${{ steps.resolve.outputs.reason }}
       pr-number: ${{ steps.resolve.outputs.pr-number }}
       head-sha: ${{ steps.resolve.outputs.head-sha }}
+      close-mark: ${{ steps.resolve.outputs.close-mark }}
       run-url: ${{ steps.resolve.outputs.run-url }}
       artifact-id: ${{ steps.resolve.outputs.artifact-id }}
       artifact-digest: ${{ steps.resolve.outputs.artifact-digest }}
@@ -376,6 +380,7 @@ jobs:
       pull-requests: write
     outputs:
       state: ${{ steps.comment.outputs.state }}
+      comment-sha: ${{ steps.comment.outputs.comment-sha }}
       preview-url: ${{ steps.comment.outputs.preview-url }}
     steps:
       - name: Checkout pages scripts
@@ -397,6 +402,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ needs.resolve.outputs.pr-number }}
           HEAD_SHA: ${{ needs.resolve.outputs.head-sha }}
+          CLOSE_MARK: ${{ needs.resolve.outputs.close-mark }}
           BUILD_URL: ${{ needs.resolve.outputs.run-url }}
           RESOLVE_RESULT: ${{ needs.resolve.outputs.result }}
           STAGE_RESULT: ${{ needs.stage.result }}

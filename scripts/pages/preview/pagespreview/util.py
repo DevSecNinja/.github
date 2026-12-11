@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import http.client
 import json
 import os
 import re
+import socket
+import ssl
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -155,7 +159,86 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-_OPENER = urllib.request.build_opener(_NoRedirect)
+_ACTIVE = threading.local()
+
+
+def _abort(sock: Any) -> None:
+    # Shutting the socket down wakes a read that is blocked in another thread on Linux,
+    # which is where the publisher runs. Winsock only cancels a blocked read when the
+    # handle itself is closed, so the helpers also behave on a Windows machine.
+    with contextlib.suppress(OSError):
+        socket.socket.shutdown(sock, socket.SHUT_RDWR)
+    if os.name == "nt":
+        with contextlib.suppress(OSError):
+            sock._real_close()
+
+
+class _Watchdog:
+    """Cuts the connection of one attempt when its deadline passes, wherever a read is blocked."""
+
+    def __init__(self, seconds: float):
+        self.expired = False
+        self._lock = threading.Lock()
+        self._sock: Any = None
+        self._timer = threading.Timer(seconds, self._fire)
+        self._timer.daemon = True
+
+    def __enter__(self) -> None:
+        _ACTIVE.watch = self
+        self._timer.start()
+
+    def __exit__(self, *_exc: object) -> None:
+        self._timer.cancel()
+        _ACTIVE.watch = None
+
+    def attach(self, sock: Any) -> None:
+        with self._lock:
+            self._sock = sock
+            late = self.expired
+        if late:
+            _abort(sock)
+
+    def _fire(self) -> None:
+        with self._lock:
+            self.expired = True
+            sock = self._sock
+        if sock is not None:
+            _abort(sock)
+
+
+def _attach_to_watchdog(sock: Any) -> None:
+    watch = getattr(_ACTIVE, "watch", None)
+    if watch is not None:
+        watch.attach(sock)
+
+
+class _WatchedHTTPConnection(http.client.HTTPConnection):
+    def connect(self) -> None:
+        super().connect()
+        _attach_to_watchdog(self.sock)
+
+
+class _WatchedHTTPSConnection(http.client.HTTPSConnection):
+    def connect(self) -> None:
+        super().connect()
+        _attach_to_watchdog(self.sock)
+
+
+class _WatchedHTTPHandler(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        return self.do_open(_WatchedHTTPConnection, req)
+
+
+class _WatchedHTTPSHandler(urllib.request.HTTPSHandler):
+    def __init__(self) -> None:
+        self.tls_context = ssl.create_default_context()
+        super().__init__(context=self.tls_context)
+
+    def https_open(self, req):
+        return self.do_open(_WatchedHTTPSConnection, req, context=self.tls_context)
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect, _WatchedHTTPHandler, _WatchedHTTPSHandler)
 RETRY_STATUSES = (429, 500, 502, 503, 504)
 
 
@@ -193,8 +276,10 @@ def request(
     Retries network errors and 429/5xx answers. With `sink`, a 200 body is
     streamed to that file (at most `max_bytes`) and hashed instead of kept.
     `timeout` limits each socket operation. `deadline_seconds`, when set, also
-    limits the whole attempt including the body, checked between reads. A body
-    shorter than its declared length is a network error, so it is retried.
+    limits the whole attempt, headers and body included: a watchdog cuts the
+    connection at the deadline even while a read is blocked on a slow sender.
+    Connecting is bounded by `timeout`. A body shorter than its declared length
+    is a network error, so it is retried.
     """
     check_url(url)
     request_headers = {"User-Agent": USER_AGENT}
@@ -203,24 +288,27 @@ def request(
     while True:
         attempt += 1
         deadline = None if deadline_seconds is None else time.monotonic() + deadline_seconds
+        watch = None if deadline_seconds is None else _Watchdog(deadline_seconds)
         req = urllib.request.Request(url, data=data, method=method, headers=request_headers)  # noqa: S310
         try:
-            try:
-                reply = _OPENER.open(req, timeout=timeout)
-            except urllib.error.HTTPError as exc:
-                reply = exc
-            with reply:
-                status = int(reply.status if hasattr(reply, "status") else reply.code)
-                reply_headers = {key.lower(): value for key, value in reply.headers.items()}
-                if sink is not None and status == 200:
-                    digest, size = _copy_to_file(reply, sink, max_bytes, deadline)
-                    return Response(status, reply_headers, b"", digest, size)
-                body = _read_bounded(reply, max_bytes, deadline)
+            with watch or contextlib.nullcontext():
+                try:
+                    reply = _OPENER.open(req, timeout=timeout)
+                except urllib.error.HTTPError as exc:
+                    reply = exc
+                with reply:
+                    status = int(reply.status if hasattr(reply, "status") else reply.code)
+                    reply_headers = {key.lower(): value for key, value in reply.headers.items()}
+                    if sink is not None and status == 200:
+                        digest, size = _copy_to_file(reply, sink, max_bytes, deadline)
+                        return Response(status, reply_headers, b"", digest, size)
+                    body = _read_bounded(reply, max_bytes, deadline)
         except PreviewError:
             raise
         except (urllib.error.URLError, http.client.HTTPException, OSError) as exc:
             if attempt >= retries:
-                raise PreviewError(f"network error talking to {url_label(url)}: {type(exc).__name__}") from exc
+                kind = "TimeoutError" if watch is not None and watch.expired else type(exc).__name__
+                raise PreviewError(f"network error talking to {url_label(url)}: {kind}") from exc
             SLEEP(_retry_delay(attempt, {}))
             continue
         if status in RETRY_STATUSES and attempt < retries:
@@ -248,6 +336,7 @@ def _read_bounded(reply: Any, max_bytes: int, deadline: float | None = None) -> 
         chunk = reply.read(65536)
         if not chunk:
             _check_complete(reply)
+            _check_deadline(deadline)
             return b"".join(chunks)
         total += len(chunk)
         if total > max_bytes:
@@ -264,6 +353,7 @@ def _copy_to_file(reply: Any, path: str, max_bytes: int, deadline: float | None 
             chunk = reply.read(65536)
             if not chunk:
                 _check_complete(reply)
+                _check_deadline(deadline)
                 break
             total += len(chunk)
             if total > max_bytes:

@@ -79,3 +79,6 @@ class GitHub:
 
     def comments(self, repo: str, number: int) -> list[dict[str, Any]]:
         return self.paginate(f"/repos/{repo}/issues/{number}/comments")
+
+    def issue_events(self, repo: str, number: int) -> list[dict[str, Any]]:
+        return self.paginate(f"/repos/{repo}/issues/{number}/events")
