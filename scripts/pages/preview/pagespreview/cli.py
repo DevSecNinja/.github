@@ -105,13 +105,14 @@ def cmd_stage() -> None:
 def remove_previews(
     client: cloudflare.Cloudflare, project: cloudflare.Project, pr_number: int
 ) -> tuple[bool, list[str]]:
-    """Delete every preview of the pull request's branch. True only when none remain listed."""
+    """Delete every preview of the pull request's branch. True only when it was verified that none remain."""
     summary = client.cleanup_branch(project, pr_number)
     cloudflare.probe_gone(summary["urls"])
-    clean = not summary["failed"] and not summary["remaining"]
+    clean = summary["verified"] and not summary["failed"] and not summary["remaining"]
     if not clean:
         error(
             f"{summary['failed']} deletion(s) failed and {summary['remaining']} deployment(s) remain for pr-{pr_number}"
+            + ("" if summary["verified"] else "; the final listing could not be read, so removal is unverified")
         )
     return clean, summary["urls"]
 

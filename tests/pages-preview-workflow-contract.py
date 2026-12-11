@@ -234,16 +234,14 @@ def staged_artifact_problems(name: str, jobs: dict) -> list[str]:
         return [f"{name}: stage uploads and deploy downloads exactly one staged artifact"]
     upload, download = uploads[0], downloads[0]
     artifact_name = (upload.get("with") or {}).get("name", "")
-    if (
-        "inputs.cloudflare-project-name" not in artifact_name
-        or "needs.resolve.outputs.artifact-id" not in artifact_name
-    ):
-        found.append(f"{name}: the staged artifact name must carry the project and the source artifact ID")
+    for needed in ("inputs.cloudflare-project-name", "needs.resolve.outputs.artifact-id"):
+        if not re.search(r"\$\{\{\s*" + re.escape(needed) + r"\s*\}\}", artifact_name):
+            found.append(f"{name}: the staged artifact name must evaluate {needed}")
     if (upload.get("with") or {}).get("overwrite"):
         found.append(f"{name}: the staged artifact must never be overwritten")
-    output = (jobs["stage"].get("outputs") or {}).get("staged-artifact-id", "")
-    if not upload.get("id") or f"steps.{upload.get('id')}.outputs.artifact-id" not in output:
-        found.append(f"{name}: stage must publish the uploaded artifact ID")
+    output = str((jobs["stage"].get("outputs") or {}).get("staged-artifact-id", "")).strip()
+    if not upload.get("id") or output != "${{ steps." + str(upload.get("id")) + ".outputs.artifact-id }}":
+        found.append(f"{name}: stage must publish the uploaded artifact ID as an evaluated expression")
     options = download.get("with") or {}
     if options.get("artifact-ids") != "${{ needs.stage.outputs.staged-artifact-id }}" or "name" in options:
         found.append(f"{name}: deploy must download the staged artifact by the ID that stage uploaded")
@@ -381,6 +379,18 @@ if len(loaded) == 2:
             lambda w: next(
                 s for s in w["jobs"]["stage"]["steps"] if str(s.get("uses", "")).startswith("actions/upload-artifact@")
             )["with"].update({"name": "pages-preview-staged"}),
+        ),
+        "literal staged name": (
+            publish,
+            lambda w: next(
+                s for s in w["jobs"]["stage"]["steps"] if str(s.get("uses", "")).startswith("actions/upload-artifact@")
+            )["with"].update(
+                {"name": "pages-preview-staged-inputs.cloudflare-project-name-needs.resolve.outputs.artifact-id"}
+            ),
+        ),
+        "literal staged output": (
+            publish,
+            lambda w: w["jobs"]["stage"]["outputs"].update({"staged-artifact-id": "steps.upload.outputs.artifact-id"}),
         ),
         "split concurrency": (
             CLEANUP,

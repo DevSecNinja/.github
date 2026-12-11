@@ -100,6 +100,9 @@ def build_body(
             f"Built from commit {commit}. The link is permanent for this commit and is removed when the pull request closes.",
         ]
     else:
+        if state == "removed" and close_mark:
+            # Lets a failure reported late for the same close be told apart from one for a later close.
+            meta += f" close={require_match(CLOSE_MARK_RE, close_mark, 'close mark')}"
         details.append(MESSAGES[state])
         if sha and state in COMMIT_STATES:
             details += ["", f"Commit: {commit}"]
@@ -215,10 +218,24 @@ def upsert(gh: GitHub, repo: str, number: int, cfg: CommentConfig, body: str, cr
     return "created"
 
 
-def stored_state(gh: GitHub, repo: str, number: int, cfg: CommentConfig) -> str:
-    """The state of the owned comment that an update would replace, or an empty string."""
+def outranked_by_cleanup(gh: GitHub, repo: str, number: int, cfg: CommentConfig, state: str) -> bool:
+    """Whether the owned comment already holds a cleanup result that a write of `state` must not replace.
+
+    A publisher that merely sees the closed pull request never replaces either cleanup result. A
+    `cleanup-failed` reported late, for example by a delayed publisher run, never replaces a
+    verified `removed` recorded for the same close. A failure for a later close still shows, because
+    the comment's `removed` then carries an older close mark.
+    """
     owned = owned_comments(gh, repo, number, cfg)
-    return parse_meta(str(owned[0].get("body") or ""))[1] if owned else ""
+    if not owned:
+        return False
+    body = str(owned[0].get("body") or "")
+    stored = parse_meta(body)[1]
+    if state == "closed":
+        return stored in CLEANUP_RESULT_STATES
+    if state == "cleanup-failed":
+        return stored == "removed" and parse_close_mark(body) == current_close_mark(gh, repo, number)
+    return False
 
 
 def update_comment(
@@ -265,12 +282,14 @@ def update_comment(
         return withdraw_stale(gh, repo, number, cfg, head_sha, build_url, publish_url), "superseded"
     elif state == "pending" and not SHA_RE.fullmatch(sha):
         sha = head_sha
-    if state == "closed" and stored_state(gh, repo, number, cfg) in CLEANUP_RESULT_STATES:
+    if outranked_by_cleanup(gh, repo, number, cfg, state):
         notice("The comment already reports the cleanup result; it was left as it is.")
         return "unchanged", "closed"
     if state == "not-built" and shows_verified_preview(gh, repo, number, cfg, sha, close_mark):
         notice("The comment already advertises a verified preview of this commit; it was left as it is.")
         return "unchanged", "none"
+    if state == "removed":
+        close_mark = current_close_mark(gh, repo, number)
     body = build_body(cfg.marker, cfg.title, state, sha, preview_url, build_url, publish_url, close_mark)
     outcome = upsert(gh, repo, number, cfg, body, create=state in CREATE_STATES)
     notice(f"Preview comment for pull request #{number}: {outcome} ({state}).")
@@ -299,10 +318,11 @@ def write_closed(
     gh: GitHub, repo: str, number: int, cfg: CommentConfig, state: str, build_url: str, publish_url: str
 ) -> str:
     """Record a closed pull request. `removed` is only for a verified cleanup, never inferred here."""
-    if state == "closed" and stored_state(gh, repo, number, cfg) in CLEANUP_RESULT_STATES:
+    if outranked_by_cleanup(gh, repo, number, cfg, state):
         notice("The comment already reports the cleanup result; it was left as it is.")
         return "unchanged"
-    body = build_body(cfg.marker, cfg.title, state, "", "", build_url, publish_url)
+    close_mark = current_close_mark(gh, repo, number) if state == "removed" else ""
+    body = build_body(cfg.marker, cfg.title, state, "", "", build_url, publish_url, close_mark)
     outcome = upsert(gh, repo, number, cfg, body, create=False)
     notice(f"Preview comment for pull request #{number}: {outcome} ({state}).")
     return outcome

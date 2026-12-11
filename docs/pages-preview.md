@@ -193,7 +193,7 @@ one.
 | Output          | Value                                                                                                                 |
 | --------------- | --------------------------------------------------------------------------------------------------------------------- |
 | `result`        | `publish`, `build-failed`, `not-built`, `unavailable` or `skip`: what the build run turned out to be                  |
-| `state`         | The [comment state](#the-comment) GitHub shows after this run, read back; `none` when nothing was reported            |
+| `state`         | The [comment state](#the-comment) GitHub shows after this run, read back; `none` when nothing was reported or skipped |
 | `comment-sha`   | Full SHA the comment describes; empty when it names none                                                              |
 | `preview-url`   | Immutable `https://<hash>.<project>.pages.dev` URL; set only while the comment advertises this run's verified preview |
 | `deployment-id` | Cloudflare deployment ID, when a deployment was made                                                                  |
@@ -287,8 +287,10 @@ redirect target gets no credentials. Extraction is bounded and rejects:
 The site is staged with a manifest of file sizes and SHA-256 hashes, and `deploy` re-checks the tree
 against it before uploading. `stage` fails when the compact manifest would exceed 16 MiB (for example, 20000
 files with very long paths), because `deploy` refuses a larger one. The staged tree travels between jobs as an artifact named
-`pages-preview-staged-<project>-<source artifact ID>` and is downloaded by its exact artifact ID, so two
-calls in one workflow run never collide and the deploy job cannot pick up a different artifact.
+`pages-preview-staged-<project>-<source artifact ID>` and is downloaded by its exact artifact ID, so the deploy
+job cannot pick up a different artifact. Call the publisher once per project and build run: a second call for
+the same project and artifact in one workflow run fails closed at staging because that artifact name is
+already taken.
 
 **`deploy`** pins the project (name, Direct Upload with no Git source, `pages.dev` domains only), re-checks
 that the pull request is still open and at the same head commit, uploads the staged site, then asks the
@@ -335,9 +337,11 @@ The placeholders `{sha}`, `{short_sha}` and `{pr}` are replaced in every string,
 exact commit it was built from (for example `builds.{pr}.sha` equal to `{sha}`). Redirects off the preview
 origin fail the check. Relative links and assets resolve against the
 page's first `<base href>` when it has one, even an empty one. `srcset` is split the way HTML does it, so a
-comma inside a `data:` URL is not a separator. The per-request timeout is a deadline for the whole
+comma inside a `data:` URL is not a separator. A `data:` or `javascript:` base URL is ignored, as the HTML
+standard says. The per-request timeout is a deadline for the whole
 attempt, headers and body included: a watchdog closes the connection when it passes, even while a read is
-blocked on a stalled sender. Connecting is bounded by the per-operation socket timeout. A body shorter
+blocked on a stalled sender or a TLS handshake never completes. Establishing the connection never waits longer
+than what is left of the attempt, and the TLS socket joins the watchdog before its handshake starts. A body shorter
 than its declared length counts as a network error and is retried.
 
 ## The comment
@@ -368,7 +372,9 @@ One comment per pull request and marker holds the preview. The helper:
 An old preview is never advertised as current: when a newer head commit or a closed pull request is
 detected, the comment is rewritten with the matching state and no URL. Only a verified cleanup writes
 `removed` or `cleanup-failed`, and a publisher that merely sees the closed pull request writes `closed`
-without replacing either of them.
+without replacing either of them. A `removed` comment records the close mark of the close it settled, and a
+`cleanup-failed` that arrives late for that same close (for example from a delayed publisher run) does not
+replace it. The late run still fails, and a failure for a later close is reported as usual.
 
 A reopen replaces a `closed`, `removed` or `cleanup-failed` comment with `pending`, and so it does a
 comment for another commit or a `ready` comment from before the pull request's latest close. The head SHA
@@ -377,8 +383,9 @@ a cleanup may have deleted it. Every result for a commit (`ready`, `build-failed
 and `unavailable`) therefore carries the pull request's close mark: the id of its newest `closed` event,
 which the resolve job reads before anything is deployed, and a `ready` comment records it in its metadata
 line. A publisher writes a result only while that mark is still current, and checks again right after
-writing. A publisher that started before a close can never advertise its possibly deleted preview, and a
-failure from before a close and reopen never replaces what a newer publisher wrote. A delayed reopen job
+writing. The check before the write keeps a result from before a close out of the comment. A close that slips
+in between the two checks can show a stale link for a moment, and the second check withdraws it. A failure from
+before a close and reopen never replaces what a newer publisher wrote. A delayed reopen job
 never erases a `ready` comment published after the reopen, which carries the current mark. The build a
 reopen triggers publishes a fresh preview. The workflow's `pull_request` trigger needs `reopened` for that.
 When a cleanup finishes after the pull request reopened, the comment is also withdrawn to `pending` if it
@@ -404,8 +411,9 @@ A closed pull request removes every preview deployment of its exact branch name 
 approved project, checks the list again, and probes that the immutable URLs no longer answer. Other pull
 requests, other branches and production are not touched. The cleanup reads the pull request state first, so a
 reopened pull request keeps its previews. Its closed-pull-request comment returns to `pending` until the
-next build publishes it. A cleanup that cannot delete every deployment, or still lists one afterwards,
-fails the run and writes `cleanup-failed`.
+next build publishes it. A cleanup that cannot delete every deployment, still lists one afterwards, or cannot
+read the final listing to prove removal fails the run and writes `cleanup-failed`. The URLs it did delete
+are still reported in `removed-urls`, so a comment that advertised one of them after a reopen is withdrawn.
 
 The Cloudflare API behaviour for deleting deployments could not be exercised against a real account while
 writing this. The helper reports an error instead of assuming success. Verify the first real removal.

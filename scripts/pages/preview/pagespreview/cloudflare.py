@@ -197,11 +197,17 @@ class Cloudflare:
                 urls.append(item["url"])
             urls.extend(str(alias) for alias in item.get("aliases") or [] if isinstance(alias, str))
         remaining: list[str] = []
-        for attempt in range(1, 4):
-            remaining = [str(item.get("id")) for item in self.for_branch(self.list_deployments(), branch)]
-            if not remaining or attempt == 3:
-                break
-            util.SLEEP(2 * attempt)
+        verified = True
+        try:
+            for attempt in range(1, 4):
+                remaining = [str(item.get("id")) for item in self.for_branch(self.list_deployments(), branch)]
+                if not remaining or attempt == 3:
+                    break
+                util.SLEEP(2 * attempt)
+        except (PreviewError, HttpError) as exc:
+            # The deletions above stay known even when the proof that nothing remains is missing.
+            verified = False
+            warning(f"Could not list the deployments of {branch} to verify the cleanup: {exc}")
         notice(
             f"Cloudflare preview cleanup for {branch}: {len(targets)} found, {deleted} deleted, {len(failed)} failed."
         )
@@ -214,6 +220,7 @@ class Cloudflare:
             "deleted": deleted,
             "failed": len(failed),
             "remaining": len(remaining),
+            "verified": verified,
             "urls": urls,
         }
 

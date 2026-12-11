@@ -124,9 +124,9 @@ on:
       state:
         description: >-
           State of the pull request comment as GitHub shows it after this run: ready, pending, build-failed, not-built,
-          failed, unavailable, closed, removed or cleanup-failed. none when the run had nothing to report or no comment
-          exists.
-        value: ${{ jobs.comment.outputs.state }}
+          failed, unavailable, closed, removed or cleanup-failed. none when the run had nothing to report, the build was
+          skipped, or no comment exists.
+        value: ${{ jobs.comment.outputs.state || 'none' }}
       comment-sha:
         description: "Full commit SHA the comment describes; empty when it names none"
         value: ${{ jobs.comment.outputs.comment-sha }}
@@ -236,7 +236,8 @@ jobs:
         id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          # Scoped to the project and the source artifact so two calls in one workflow run never collide.
+          # Scoped to the project and the source artifact, so builds and projects in one workflow run never
+          # collide. A second call for the same project and artifact fails closed here at staging.
           name: pages-preview-staged-${{ inputs.cloudflare-project-name }}-${{ needs.resolve.outputs.artifact-id }}
           path: ${{ runner.temp }}/preview-stage
           if-no-files-found: error

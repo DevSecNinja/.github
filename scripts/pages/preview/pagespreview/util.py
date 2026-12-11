@@ -180,6 +180,7 @@ class _Watchdog:
         self.expired = False
         self._lock = threading.Lock()
         self._sock: Any = None
+        self._ends = time.monotonic() + seconds
         self._timer = threading.Timer(seconds, self._fire)
         self._timer.daemon = True
 
@@ -190,6 +191,9 @@ class _Watchdog:
     def __exit__(self, *_exc: object) -> None:
         self._timer.cancel()
         _ACTIVE.watch = None
+
+    def remaining(self) -> float:
+        return max(0.001, self._ends - time.monotonic())
 
     def attach(self, sock: Any) -> None:
         with self._lock:
@@ -212,16 +216,32 @@ def _attach_to_watchdog(sock: Any) -> None:
         watch.attach(sock)
 
 
+def _bound_connect_timeout(connection: http.client.HTTPConnection) -> None:
+    """Never let establishing the connection take longer than what is left of the attempt."""
+    watch = getattr(_ACTIVE, "watch", None)
+    if watch is not None and isinstance(connection.timeout, (int, float)):
+        connection.timeout = min(connection.timeout, watch.remaining())
+
+
 class _WatchedHTTPConnection(http.client.HTTPConnection):
     def connect(self) -> None:
+        _bound_connect_timeout(self)
         super().connect()
         _attach_to_watchdog(self.sock)
 
 
 class _WatchedHTTPSConnection(http.client.HTTPSConnection):
     def connect(self) -> None:
-        super().connect()
+        # The steps of HTTPSConnection.connect, except that the TLS socket joins the watchdog before its
+        # handshake starts, so a server that never answers the handshake is cut at the deadline too.
+        _bound_connect_timeout(self)
+        http.client.HTTPConnection.connect(self)
         _attach_to_watchdog(self.sock)
+        self.sock = self._context.wrap_socket(
+            self.sock, server_hostname=self._tunnel_host or self.host, do_handshake_on_connect=False
+        )
+        _attach_to_watchdog(self.sock)
+        self.sock.do_handshake()
 
 
 class _WatchedHTTPHandler(urllib.request.HTTPHandler):

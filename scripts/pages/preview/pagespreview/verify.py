@@ -282,7 +282,12 @@ def check_references(origin: str, page: dict[str, Any], final_url: str, body: st
     problems: list[str] = []
     wanted: set[str] = set()
     # A browser resolves relative references against the first <base href>, falling back to the page URL.
-    document_base = urllib.parse.urljoin(final_url, parser.base) if parser.base is not None else final_url
+    # The HTML standard also falls back for a base that is a data: or javascript: URL.
+    document_base = final_url
+    if parser.base is not None:
+        candidate = urllib.parse.urljoin(final_url, parser.base)
+        if urllib.parse.urlsplit(candidate).scheme.lower() not in ("data", "javascript"):
+            document_base = candidate
     anchors = {
         target for target in (resolve_same_origin(origin, document_base, item) for item in parser.anchors) if target
     }

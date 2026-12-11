@@ -16,6 +16,7 @@ import io
 import json
 import os
 import re
+import socket
 import stat
 import struct
 import sys
@@ -122,6 +123,8 @@ class World:
         self.deployments = []
         self.fail_delete = set()
         self.keep_after_delete = set()
+        self.fail_list_after_delete = False
+        self.deleted_any = False
         self.site = {}
 
     # Builders --------------------------------------------------------------
@@ -255,6 +258,8 @@ class World:
         return js(404, {})
 
     def list_deployments(self, query):
+        if self.fail_list_after_delete and self.deleted_any:
+            return js(500, {"success": False})
         per_page, page = int(query["per_page"]), int(query["page"])
         chunk = [d for d in self.deployments if d["environment"] == query.get("env", d["environment"])]
         total_pages = max(1, -(-len(chunk) // per_page))
@@ -269,6 +274,7 @@ class World:
             return js(404, {"success": False})
         if deployment_id not in self.keep_after_delete:
             self.deployments.remove(known[0])
+        self.deleted_any = True
         return js(200, {"success": True, "result": None})
 
 
@@ -449,6 +455,28 @@ class UtilTests(Base):
         started = time.monotonic()
         with self.assertRaises(util.PreviewError) as caught:
             util.request("GET", self.url + "/stall-headers", retries=1, timeout=60, deadline_seconds=0.5)
+        self.assertIn("TimeoutError", str(caught.exception))
+        self.assertLess(time.monotonic() - started, 20)
+
+    def test_a_server_that_never_answers_the_tls_handshake_is_cut_at_the_deadline(self):
+        release = self.stalls()
+        listener = socket.socket()
+        self.addCleanup(listener.close)
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(1)
+        held = []
+
+        def accept():
+            held.append(listener.accept()[0])
+            release.wait(30)
+            held[0].close()
+
+        threading.Thread(target=accept, daemon=True).start()
+        started = time.monotonic()
+        with self.assertRaises(util.PreviewError) as caught:
+            util.request(
+                "GET", f"https://127.0.0.1:{listener.getsockname()[1]}/", retries=1, timeout=60, deadline_seconds=0.5
+            )
         self.assertIn("TimeoutError", str(caught.exception))
         self.assertLess(time.monotonic() - started, 20)
 
@@ -1029,6 +1057,15 @@ class CloudflareTests(Base):
         summary = client.cleanup_branch(client.check_project(), 12)
         self.assertEqual((summary["failed"], summary["deleted"], summary["remaining"]), (1, 2, 2))
 
+    def test_cleanup_keeps_the_deleted_urls_when_the_final_listing_fails(self):
+        self.world.add_deployment(1, "pr-12", SHA)
+        self.world.fail_list_after_delete = True
+        client = self.client()
+        summary = client.cleanup_branch(client.check_project(), 12)
+        self.assertEqual(
+            (summary["deleted"], summary["verified"], summary["urls"]), (1, False, [f"https://00000001.{SUBDOMAIN}"])
+        )
+
     def test_cleanup_treats_an_already_gone_deployment_as_done(self):
         item = self.world.add_deployment(1, "pr-12", SHA)
         client = self.client()
@@ -1413,6 +1450,28 @@ class CommentTests(Base):
         out, _ = self.fails("comment", "could not all be removed", **skipped)
         self.assertEqual((out["state"], out["comment-sha"]), ("pending", SHA))
 
+    def test_a_late_cleanup_failure_never_replaces_a_removal_recorded_for_the_same_close(self):
+        env = {"PR_NUMBER": "12", "PREVIEW_COMMENT_MARKER": MARKER}
+        self.ok("comment", **self.comment_env())
+        self.world.close_pull()
+        done = {"CLEANUP_ACTION": "closed", "CLEANUP_RESULT": "success", "CLEANUP_OUTCOME": "removed"}
+        self.ok("finalize-comment", **done, **env)
+        self.assertEqual(self.meta(self.world.comments[0]), ("none", "removed"))
+        late = self.comment_env(DEPLOY_OUTCOME="cleanup-failed", PREVIEW_URL="", VERIFY_RESULT="skipped")
+        out, _ = self.fails("comment", "could not all be removed", **late)
+        self.assertEqual(out["state"], "removed")
+        self.ok("finalize-comment", CLEANUP_ACTION="closed", CLEANUP_RESULT="failure", **env)
+        self.assertEqual(self.meta(self.world.comments[0]), ("none", "removed"))
+        # A failure for a later close is a new fact and is reported.
+        self.world.reopen_pull()
+        self.world.close_pull()
+        out, _ = self.fails("comment", "could not all be removed", **late)
+        self.assertEqual(
+            (out["state"], self.meta(self.world.comments[0])), ("cleanup-failed", ("none", "cleanup-failed"))
+        )
+        self.ok("finalize-comment", **done, **env)
+        self.assertEqual(self.meta(self.world.comments[0]), ("none", "removed"))
+
     def test_finalize_comment_command(self):
         env = {"PR_NUMBER": "12", "PREVIEW_COMMENT_MARKER": MARKER}
         self.ready()
@@ -1717,6 +1776,14 @@ class LifecycleTests(Base):
         self.assertEqual(out["outcome"], "failed")
         self.assertEqual({d["id"] for d in self.world.deployments}, {uid(1)})
 
+    def test_an_unverified_cleanup_still_reports_what_it_deleted_and_fails(self):
+        self.world.add_deployment(1, "pr-12", SHA)
+        self.world.fail_list_after_delete = True
+        self.world.pulls[12]["state"] = "closed"
+        out, _ = self.fails("cleanup", "unverified", **self.cleanup_env())
+        self.assertEqual((out["outcome"], out["removed-urls"]), ("failed", f"https://00000001.{SUBDOMAIN}"))
+        self.assertEqual(self.world.deployments, [])
+
     def test_cleanup_refuses_to_delete_from_a_project_that_is_not_the_pinned_direct_upload_project(self):
         self.world.add_deployment(1, "pr-12", SHA)
         self.world.pulls[12]["state"] = "closed"
@@ -1818,6 +1885,16 @@ class VerifyTests(Base):
         equals["labels"] = ["pr-{pr}-other"]
         with self.assertRaises(util.PreviewError):
             self.check(self.spec(path="/data.json", json=[{"path": "build", "equals": equals}]))
+
+    def test_a_data_or_javascript_base_falls_back_to_the_document_url(self):
+        self.world.site["/missing/"] = self.html('<base href="data:text/plain,ignored"><img src="/missing.png">')
+        with self.assertRaises(util.PreviewError):
+            self.check(self.spec(path="/missing/", check_assets=True))
+        self.world.site["/missing/"] = self.html('<base href="JavaScript:void(0)"><img src="/missing.png">')
+        with self.assertRaises(util.PreviewError):
+            self.check(self.spec(path="/missing/", check_assets=True))
+        self.world.site["/missing.png"] = (200, {}, b"x")
+        self.check(self.spec(path="/missing/", check_assets=True))
 
     def test_json_paths_take_the_same_placeholders(self):
         self.world.site["/data.json"] = self.html(json.dumps({"builds": {"12": {"sha": SHA}}}), "application/json")
