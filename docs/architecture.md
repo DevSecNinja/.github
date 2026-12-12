@@ -349,11 +349,11 @@ every ignore.
 | `upload-gitleaks-history`      | Upload the gitleaks history (see above). Default: on. After v5.2.1.    |
 | `gitleaks-history-blocking`    | Fail on private history findings (see above). Default: off. v5.3.0+.   |
 | `lint-dprint`                  | Markdown formatting (dprint). Default: `true`.                         |
-| `lint-dprint-exclude`          | More dprint excludes, one glob per line. Default: `""`. v6.0.0+.        |
+| `lint-dprint-exclude`          | More dprint excludes, one glob per line. Default: `""`. v6.0.0+.       |
 | `lint-yamlfmt`                 | YAML formatting (yamlfmt). Default: `true`.                            |
-| `lint-yamlfmt-exclude`         | Path globs yamlfmt skips, one per line. Default: `""`. v6.0.0+.         |
+| `lint-yamlfmt-exclude`         | Path globs yamlfmt skips, one per line. Default: `""`. v6.0.0+.        |
 | `lint-yamllint`                | YAML linting (yamllint). Default: `true`.                              |
-| `lint-yamllint-exclude`        | Path globs yamllint skips, one per line. Default: `""`. v6.0.0+.        |
+| `lint-yamllint-exclude`        | Path globs yamllint skips, one per line. Default: `""`. v6.0.0+.       |
 | `lint-actionlint`              | GitHub Actions linting. Default: `true`.                               |
 | `lint-gitleaks`                | Secret scanning (gitleaks). Default: `true`.                           |
 | `lint-go`                      | Go linting (golangci-lint). Default: `true`.                           |
@@ -697,7 +697,10 @@ run inside the caller's run, no extra permissions and no credential handoff are
 involved. Note that the same artifact is deployed to previews and to
 production; if previews must be built without credentials, branch on
 `github.event_name` in your own build job. See
-[ADR 0006](design-decisions/0006-prebuilt-artifact-deploys.md).
+[ADR 0006](design-decisions/0006-prebuilt-artifact-deploys.md). To publish previews of a build that
+must never hold a credential, use the trusted cross-run publisher instead (see
+[Trusted Pages previews](pages-preview.md) and
+[ADR 0016](design-decisions/0016-trusted-cross-run-pages-previews.md)).
 
 **Example caller:**
 
@@ -755,6 +758,18 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 ```
+
+### Pages previews (`pages-preview-publish.yml`, `pages-preview-cleanup.yml`)
+
+Publish a live Cloudflare Pages preview of a pull request whose build must not hold a credential.
+The caller builds with `contents: read` and no secrets, a `workflow_run` workflow on the default branch
+calls `pages-preview-publish.yml`, and a metadata-only `pull_request_target` workflow calls
+`pages-preview-cleanup.yml` when the pull request closes. The publisher validates the run, pull request
+and artifact through the GitHub API, stages the untrusted site with trusted code, deploys it from a
+dedicated environment, verifies it with caller-supplied checks, and keeps one bot comment current.
+`pages.yml` is unchanged. See [Trusted Pages previews](pages-preview.md) for the inputs, outputs,
+permissions, caller examples and limits, and
+[ADR 0016](design-decisions/0016-trusted-cross-run-pages-previews.md) for the decision.
 
 ### Config Sync (`config-sync.yml`)
 

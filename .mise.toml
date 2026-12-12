@@ -28,6 +28,8 @@ run = [
   "bash ./tests/pages-custom-domain-contract.sh",
   "bash ./tests/pages-test-report-contract.sh",
   "bash ./tests/pages-scripts.sh",
+  "python3 ./tests/pages-preview.py",
+  "uv run --script ./tests/pages-preview-workflow-contract.py",
   "bash ./tests/label-sync-scripts.sh",
   "bash ./tests/ci-failure-issue-scripts.sh",
   "bash ./tests/links-scripts.sh",

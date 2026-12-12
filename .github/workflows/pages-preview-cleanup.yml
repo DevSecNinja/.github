@@ -1,0 +1,138 @@
+---
+name: Reusable — Pages preview cleanup
+# Removes the Cloudflare Pages preview of a closed pull request and updates its bot comment.
+#
+# Call this from a workflow on `pull_request_target` (`closed` and `reopened`) that checks
+# out nothing from the pull request. The jobs here run only trusted code from this repository
+# and read the pull request through the API. See docs/pages-preview.md.
+on:
+  workflow_call:
+    inputs:
+      pull-request-number:
+        description: "Number of the pull request: `github.event.pull_request.number`"
+        required: true
+        type: string
+      action:
+        description: "`closed` removes the preview; `reopened` only refreshes the comment"
+        required: true
+        type: string
+      cloudflare-project-name:
+        description: "The one Cloudflare Pages Direct Upload project previews are published to (pinned and validated)"
+        required: true
+        type: string
+      deployment-environment:
+        description: >-
+          Name of the trusted GitHub environment that holds CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID. The same one the
+          publisher uses.
+        required: true
+        type: string
+      preview-comment-marker:
+        description: "First line of the bot comment; must match the publisher's"
+        required: false
+        type: string
+        default: "<!-- pages-preview -->"
+      comment-title:
+        description: "Heading of the comment"
+        required: false
+        type: string
+        default: "Preview"
+      comment-author-login:
+        description: "Login of the account that owns the comment; comments from any other account are ignored"
+        required: false
+        type: string
+        default: "github-actions[bot]"
+    secrets:
+      CLOUDFLARE_API_TOKEN:
+        description: "Normally left unset: the cleanup job reads it from the deployment environment"
+        required: false
+      CLOUDFLARE_ACCOUNT_ID:
+        description: "Normally left unset: the cleanup job reads it from the deployment environment"
+        required: false
+    outputs:
+      outcome:
+        description: "removed, reopened (the preview was kept), failed, or empty when the action is not `closed`"
+        value: ${{ jobs.cleanup.outputs.outcome }}
+permissions: {}
+jobs:
+  cleanup:
+    name: Remove the preview deployments
+    if: ${{ inputs.action == 'closed' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # Shares the publisher's group, so a deployment and a removal never interleave.
+    # Waiting jobs queue in order, so neither replaces the other.
+    concurrency:
+      group: pages-preview-${{ inputs.cloudflare-project-name }}-pr-${{ inputs.pull-request-number }}
+      cancel-in-progress: false
+      queue: max
+    environment: ${{ inputs.deployment-environment }}
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      outcome: ${{ steps.cleanup.outputs.outcome }}
+      removed-urls: ${{ steps.cleanup.outputs.removed-urls }}
+    steps:
+      - name: Checkout pages scripts
+        # The scripts ship with this reusable workflow: fetch them from the same
+        # commit of DevSecNinja/.github that the caller pinned.
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .devsecninja-pages
+          sparse-checkout: |-
+            scripts/pages/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Move pages scripts out of the workspace
+        run: mv .devsecninja-pages "${RUNNER_TEMP}/devsecninja-pages"
+      - name: Remove the preview deployments
+        id: cleanup
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+          GITHUB_TOKEN: ${{ github.token }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_PROJECT_NAME: ${{ inputs.cloudflare-project-name }}
+          PR_NUMBER: ${{ inputs.pull-request-number }}
+        run: python3 "${RUNNER_TEMP}/devsecninja-pages/scripts/pages/preview/main.py" cleanup
+  finalize-comment:
+    name: Update the pull request comment
+    needs: cleanup
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    concurrency:
+      group: pages-preview-comment-${{ inputs.cloudflare-project-name }}-pr-${{ inputs.pull-request-number }}
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Checkout pages scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .devsecninja-pages
+          sparse-checkout: |-
+            scripts/pages/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Move pages scripts out of the workspace
+        run: mv .devsecninja-pages "${RUNNER_TEMP}/devsecninja-pages"
+      - name: Write the comment
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ inputs.pull-request-number }}
+          CLEANUP_ACTION: ${{ inputs.action }}
+          CLEANUP_RESULT: ${{ needs.cleanup.result }}
+          CLEANUP_OUTCOME: ${{ needs.cleanup.outputs.outcome }}
+          CLEANUP_REMOVED_URLS: ${{ needs.cleanup.outputs.removed-urls }}
+          PREVIEW_COMMENT_MARKER: ${{ inputs.preview-comment-marker }}
+          COMMENT_AUTHOR_LOGIN: ${{ inputs.comment-author-login }}
+          COMMENT_TITLE: ${{ inputs.comment-title }}
+        run: python3 "${RUNNER_TEMP}/devsecninja-pages/scripts/pages/preview/main.py" finalize-comment
