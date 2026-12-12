@@ -39,8 +39,7 @@ Standing preferences of the repository owner for every agent and sub-session.
 - **Package feeds**: On Microsoft-managed machines `pypi.org` and `nuget.org` are
   blocked. Locally use `packagefeedproxy.microsoft.io/pypi/simple` (PyPI) and
   `packagefeedproxy.microsoft.io/nuget/v3/index.json` (NuGet). Never commit
-  those URLs to a repository's configuration unless it is a
-  `jeanpaulv_microsoft` EMU repository; this documentation is exempt.
+  those URLs to a repository's configuration; this documentation is exempt.
 - **Shell snippets for the owner**: Give zsh-safe one-liners without placeholders
   or comments, and never include secret values.
 - **Skills**: Reusable skills belong in `DevSecNinja/ai-toolkit` (`.apm/skills`),
