@@ -66,6 +66,10 @@ Standing preferences of the repository owner for every agent and sub-session.
 - **Lint suppressions**: No line-number ignores (such as zizmor `file.yml:NN`).
   Fix the finding, or use an inline ignore comment or a justified file-level
   ignore.
+- **Spec Kit**: Prefer [GitHub Spec Kit](https://github.com/github/spec-kit)
+  for feature work in repositories that have it (specify, clarify, plan, tasks,
+  implement) and ship the spec artifacts in the feature PR. Suggest setting it
+  up for new repositories.
 
 ## Tool Chain
 
