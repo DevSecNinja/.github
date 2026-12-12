@@ -193,7 +193,7 @@ jobs:
         run: bash "${RUNNER_TEMP}/devsecninja-config-sync/scripts/config-sync/ensure-label.sh"
       - name: Create PR if configs changed
         if: steps.pull.outputs.updated == '1'
-        uses: DevSecNinja/.github/actions/open-pr@660bafe52392fc9d8aa36a571ca8fbc3eb9895d7 # v4.12.2
+        uses: DevSecNinja/.github/actions/open-pr@9ff5eeebf97f7884479f42fc4b7aa9622604f85a # v6.0.1
         with:
           branch: chore/config-sync
           title: 'chore: sync config files from central repo'
