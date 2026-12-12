@@ -63,6 +63,9 @@ Standing preferences of the repository owner for every agent and sub-session.
   details in a private repository such as `DevSecNinja/repo-steward`.
 - **App updates**: After updating an app, start the updated executable so the
   owner can use it immediately.
+- **Lint suppressions**: No line-number ignores (such as zizmor `file.yml:NN`).
+  Fix the finding, or use an inline ignore comment or a justified file-level
+  ignore.
 
 ## Tool Chain
 
