@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [6.0.2](https://github.com/DevSecNinja/.github/compare/v6.0.1...v6.0.2) (2026-12-12)
+
+
+### 🐛 Bug Fixes
+
+* **apm:** materialize with apm 0.38 and fill a missing lock commit from git ls-remote ([#726](https://github.com/DevSecNinja/.github/issues/726)) ([fb16047](https://github.com/DevSecNinja/.github/commit/fb160474e0e9b1a3db038e7698fd9277d8c80958))
+* **deps:** update all non-major dependencies [automerge] ([#657](https://github.com/DevSecNinja/.github/issues/657)) ([d75e053](https://github.com/DevSecNinja/.github/commit/d75e053f6e453b0cf8190137ce8a1d4150abd1a1))
+* **deps:** update all non-major dependencies [automerge] ([#744](https://github.com/DevSecNinja/.github/issues/744)) ([d67c8a3](https://github.com/DevSecNinja/.github/commit/d67c8a3a02d5afa3a14ac6323b2a34205ea96bfc))
+
 ## [6.0.1](https://github.com/DevSecNinja/.github/compare/v6.0.0...v6.0.1) (2026-12-07)
 
 
