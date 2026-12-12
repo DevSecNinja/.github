@@ -322,6 +322,15 @@ to rewrite every workspace-relative `uses: ./...` as `uses: $/...`. We pick the
 form per workflow instead: `$/` where a reusable workflow must call a sibling at
 its own commit (`lint-include.yml` calling `lint.yml`), `./` in callers.
 
+**No line-number ignores.** A repository config may only ignore whole files
+under `rules.<audit>.ignore` (`- deploy.yml`, with a comment that gives the
+reason). An entry with a line or line:column suffix (`lint.yml:21`,
+`lint.yml:21:7`) goes stale as soon as the workflow changes, then silences the
+wrong line or nothing, so `zizmor.sh` fails the step on it
+([`zizmor-config.py`](../scripts/lint/zizmor-config.py)) after zizmor has run.
+Waive a single finding with an inline `# zizmor: ignore[<audit>]` comment
+instead: it moves with the code.
+
 **zizmor persona and gate.** zizmor runs with the pedantic persona, which also
 reports workflow-level write permissions (`excessive-permissions`) that the
 regular persona skips. The shared config turns off pedantic's three noise-only

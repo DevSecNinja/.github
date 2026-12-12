@@ -2,7 +2,10 @@
 # Shared zizmor configuration. scripts/lint/zizmor.sh passes it to zizmor for
 # every repo that has no zizmor config of its own (.github/zizmor.yml or
 # zizmor.yml). zizmor loads a single config, so a repo with its own config must
-# carry these rules itself.
+# carry these rules itself. A repo config may ignore whole files only
+# (`- deploy.yml` with a comment giving the reason): zizmor.sh fails on
+# line-number entries (`lint.yml:21`), which go stale when the workflow
+# changes. Waive one finding with an inline `# zizmor: ignore[<audit>]` comment.
 rules:
   # zizmor 1.30 added self-repository, which asks to rewrite every
   # workspace-relative `uses: ./...` as `uses: $/...`. We choose the form per
