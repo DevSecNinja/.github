@@ -16,6 +16,54 @@
 - **Security**: Never commit plaintext secrets. Use SOPS, Vault, or GitHub Secrets.
 - **Conventional commits**: Use conventional commits. Make sure that when a breaking change is added to a centralized component such as a new required input/parameter to a centralized workflow, it's logged as a major change. This will prevent that an automerged change by Renovate breaks a CI workflow.
 
+## Agent Operating Rules
+
+Standing preferences of the repository owner for every agent and sub-session.
+
+- **1Password CLI**: Never run the real `op` CLI (`op run`, `op read`, `op item`,
+  `op signin`, `op whoami`, …), access 1Password secrets through it, or run a
+  script or test that invokes it. Tests use a stub `op` only. If a task
+  truly needs the real `op` (for example a SOPS edit or decrypt), escalate with
+  the exact command, its purpose and what it reads, then wait for explicit
+  approval, or hand the owner a copy-paste command that names the item and field
+  in words instead of an `op://` reference. Never print or pass secret
+  values, decrypted content, age keys or `op://` references through chat.
+  Commit signing through the 1Password SSH agent is separate and allowed,
+  including its approval prompt, which the owner approves: commits stay signed,
+  and you halt when signing is unavailable.
+- **Windows/PowerShell changes**: Run them on the owner's real machine before
+  opening a PR; CI alone is not enough.
+- **AI models**: Pin models explicitly and never follow CLI defaults. A model
+  change needs advance notice, see the
+  [model policy](https://github.com/DevSecNinja/.github/blob/main/docs/copilot-model-policy.md).
+- **Package feeds**: On Microsoft-managed machines `pypi.org` and `nuget.org` are
+  blocked. Locally use `packagefeedproxy.microsoft.io/pypi/simple` (PyPI) and
+  `packagefeedproxy.microsoft.io/nuget/v3/index.json` (NuGet). Never commit
+  those URLs to a repository's configuration unless it is a
+  `jeanpaulv_microsoft` EMU repository; this documentation is exempt.
+- **Shell snippets for the owner**: Give zsh-safe one-liners without placeholders
+  or comments, and never include secret values.
+- **Skills**: Reusable skills belong in `DevSecNinja/ai-toolkit` (`.apm/skills`),
+  not in application repositories.
+- **PR reviews**: On public repositories, request a GitHub Copilot review. On
+  private repositories don't, because it consumes Actions minutes; run a local
+  rubber-duck review in a fresh session with an advanced model from a different
+  family than the one that wrote the change (Claude/Opus-written: review with
+  GPT; GPT-written: review with Claude Opus) and address its findings before
+  handing off. In both cases the owner merges; agents never merge.
+- **PR readiness**: A PR is ready only after the Copilot review (public
+  repositories) has completed and covers all major changes on the current head,
+  and all Copilot and bot findings are fixed or answered and their threads
+  resolved. Small doc or test fixes after a review don't need a re-review; major
+  fixes or code changes do.
+- **Stacked PRs**: Stack only when the upper PR's code builds on the lower PR's
+  code. A pure merge-order dependency is a separate PR that notes "merge after #n".
+- **Opsec**: Keep public issues, PRs and reports generic about security
+  weaknesses: no vulnerability details, recipients or secret identifiers. Discuss
+  details in a private repository such as `DevSecNinja/repo-steward`.
+- **App updates**: After updating an app, start the updated executable so the
+  owner can use it immediately.
+
 ## Tool Chain
 
 All linting/formatting tools are managed by [mise](https://mise.jdx.dev/) (`.mise.toml`).
