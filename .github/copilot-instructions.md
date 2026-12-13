@@ -89,8 +89,9 @@ Run `mise exec -- lefthook run pre-commit` before committing.
   staged files. Anything the hook can't map runs the full suite: shared test
   helpers, runner config, manifests, lockfiles, tool pins and unknown paths.
   CI always runs the full suite and is the gate. Every test hook has a `glob`
-  and a `timeout`, and a mapper script ships with a rot-guard test (see
-  [ADR 0016](https://github.com/DevSecNinja/.github/blob/main/docs/design-decisions/0016-scoped-pre-commit-tests.md)).
+  and a `timeout`, and a mapper script ships with a rot-guard test (see ADR
+  0016, `docs/design-decisions/0016-scoped-pre-commit-tests.md` in
+  `DevSecNinja/.github`).
 
 ## File Conventions
 

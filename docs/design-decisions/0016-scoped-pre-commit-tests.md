@@ -52,6 +52,9 @@ A mapper is a small script the hook calls as `script {staged_files}`.
   tests instead of running them, so tests can check the mapping.
 - It maps sources and tests explicitly, for example with a `case` statement.
   Unknown paths select the full suite.
+- The hook's `glob` lists the sources, the tests and every fallback path, so
+  the mapper sees a manifest, lockfile or tool-pin change and runs the full
+  suite. A path outside the `glob` never reaches the mapper.
 - A shared helper selects the full suite. Mapping a helper to only the tests
   that load it is allowed when a test derives that list from the `load`,
   `source` or `import` lines instead of a list kept by hand.

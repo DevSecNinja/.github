@@ -134,7 +134,7 @@ test hook a `glob` and a `timeout`.
 
 | Runner           | Scoped command                                                 | Run the full suite when these change                                           |
 | ---------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| vitest           | `vitest related --run {staged_files}`                          | `vitest.config.*`, `vite.config.*`, `tsconfig*.json`, `package.json`, lockfile |
+| vitest           | `vitest related --run --passWithNoTests {staged_files}`        | `vitest.config.*`, `vite.config.*`, `tsconfig*.json`, `package.json`, lockfile |
 | jest             | `jest --findRelatedTests --passWithNoTests {staged_files}`     | `jest.config.*`, `tsconfig*.json`, `package.json`, lockfile                    |
 | go test          | `go test` on the directories of the staged `*.go` files        | `go.mod`, `go.sum`                                                             |
 | pytest/unittest  | Mapper: `src/pkg/x.py` → `tests/test_x.py`                     | `conftest.py`, `pyproject.toml`, `uv.lock`, test helpers                       |
@@ -142,8 +142,11 @@ test hook a `glob` and a `timeout`.
 | bats             | Mapper: source paths → test directories                        | `tests/**/helpers/**`, shared setup scripts                                    |
 | a few test files | One command per test file, each with its own `glob`, no script | shared helpers, added to every command's `glob`                                |
 
-The template has commented examples for these. A full-suite fallback can be a
-second command whose `glob` lists the fallback paths.
+Tool pins (`.mise.toml`, `.python-version`) belong in every fallback list. The
+template has commented examples for these. With native selection, the fallback
+is a second command whose `glob` lists the fallback paths. A mapper's `glob`
+lists the sources, the tests and the fallback paths, so the mapper sees a
+manifest or tool-pin change and runs the full suite.
 
 How lefthook feeds the hook:
 
