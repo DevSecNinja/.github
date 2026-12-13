@@ -54,7 +54,8 @@ glob = ["**/*.md"]
 #
 # [pre-commit.commands.vitest-full]
 # run = "timeout 300 npx --no-install vitest run"
-# glob = ["vitest.config.*", "vite.config.*", "tsconfig*.json", "package.json", "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb", ".mise.toml", "mise.toml"]
+# # Add the setupFiles and shared test helpers your Vitest config uses.
+# glob = ["vitest.config.*", "vite.config.*", "vitest.setup.*", "test/setup.*", "tests/setup.*", "tsconfig*.json", "package.json", "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb", ".mise.toml", "mise.toml"]
 #
 # [pre-commit.commands.jest]
 # run = "timeout 300 npx --no-install jest --findRelatedTests --passWithNoTests {staged_files}"
@@ -64,13 +65,12 @@ glob = ["**/*.md"]
 # run = "timeout 300 npx --no-install jest"
 # glob = ["jest.config.*", "babel.config.*", "tsconfig*.json", "package.json", "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb", ".mise.toml", "mise.toml"]
 #
-# [pre-commit.commands.go-test]
-# run = "timeout 300 mise exec -- go test $(for f in {staged_files}; do dirname \"$f\"; done | sort -u | sed 's|^|./|')"
-# glob = ["*.go"]
+# Go's test cache reruns only the packages whose inputs changed, including the
+# packages that import a changed one, so `go test ./...` is already scoped.
 #
-# [pre-commit.commands.go-test-full]
+# [pre-commit.commands.go-test]
 # run = "timeout 300 mise exec -- go test ./..."
-# glob = ["go.mod", "go.sum", ".mise.toml", "mise.toml"]
+# glob = ["*.go", "go.mod", "go.sum", "testdata/**", ".mise.toml", "mise.toml"]
 #
 # Runners without their own selection (bats, unittest, pytest, Pester) call a
 # repo-local mapper that follows the contract in ADR 0016. Its glob lists the
@@ -79,7 +79,7 @@ glob = ["**/*.md"]
 #
 # [pre-commit.commands.tests]
 # run = "bash scripts/lefthook-tests.sh {staged_files}"
-# glob = ["src/**", "tests/**", "pyproject.toml", "uv.lock", "requirements*.txt", ".python-version", ".mise.toml", "mise.toml"]
+# glob = ["src/**", "tests/**", "conftest.py", "*/conftest.py", "pyproject.toml", "uv.lock", "requirements*.txt", ".python-version", ".mise.toml", "mise.toml"]
 
 [commit-msg.commands.cocogitto]
 run = "mise exec -- cog verify \"$(cat {1})\""

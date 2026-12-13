@@ -132,15 +132,15 @@ pre-commit runs only the tests affected by the staged files, anything the hook
 can't map runs the full suite, and CI always runs the full suite. Give every
 test hook a `glob` and a `timeout`.
 
-| Runner           | Scoped command                                                 | Run the full suite when these change                                           |
-| ---------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| vitest           | `vitest related --run --passWithNoTests {staged_files}`        | `vitest.config.*`, `vite.config.*`, `tsconfig*.json`, `package.json`, lockfile |
-| jest             | `jest --findRelatedTests --passWithNoTests {staged_files}`     | `jest.config.*`, `tsconfig*.json`, `package.json`, lockfile                    |
-| go test          | `go test` on the directories of the staged `*.go` files        | `go.mod`, `go.sum`                                                             |
-| pytest/unittest  | Mapper: `src/pkg/x.py` → `tests/test_x.py`                     | `conftest.py`, `pyproject.toml`, `uv.lock`, test helpers                       |
-| Pester           | Mapper: `Foo.ps1` → `Foo.Tests.ps1`                            | module manifests, shared test helpers                                          |
-| bats             | Mapper: source paths → test directories                        | `tests/**/helpers/**`, shared setup scripts                                    |
-| a few test files | One command per test file, each with its own `glob`, no script | shared helpers, added to every command's `glob`                                |
+| Runner           | Scoped command                                                                   | Run the full suite when these change                                           |
+| ---------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| vitest           | `vitest related --run --passWithNoTests {staged_files}`                          | `vitest.config.*`, `vite.config.*`, `tsconfig*.json`, `package.json`, lockfile |
+| jest             | `jest --findRelatedTests --passWithNoTests {staged_files}`                       | `jest.config.*`, `tsconfig*.json`, `package.json`, lockfile                    |
+| go test          | `go test ./...`; the test cache reruns only changed packages and their importers | `go.mod`, `go.sum` (the cache handles them)                                    |
+| pytest/unittest  | Mapper: `src/pkg/x.py` → `tests/test_x.py`                                       | `conftest.py`, `pyproject.toml`, `uv.lock`, test helpers                       |
+| Pester           | Mapper: `Foo.ps1` → `Foo.Tests.ps1`                                              | module manifests, shared test helpers                                          |
+| bats             | Mapper: source paths → test directories                                          | `tests/**/helpers/**`, shared setup scripts                                    |
+| a few test files | One command per test file, each with its own `glob`, no script                   | shared helpers, added to every command's `glob`                                |
 
 Tool pins (`.mise.toml`, `.python-version`) belong in every fallback list. The
 template has commented examples for these. With native selection, the fallback

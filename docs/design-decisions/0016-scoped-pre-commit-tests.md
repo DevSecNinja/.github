@@ -33,7 +33,8 @@ affected test be skipped without any signal.
    documents another budget) makes a hung run fail instead of blocking the
    commit.
 5. **Prefer the runner's own selection.** Use vitest `related`, jest
-   `--findRelatedTests` or go's package list where they exist. For runners
+   `--findRelatedTests` or go's test cache (`go test ./...` reruns only
+   packages whose inputs changed) where they exist. For runners
    without one (bats, unittest, pytest, Pester), write a mapper. When a repo
    has only a few test files, one lefthook command per test file with its own
    `glob` is enough and needs no script.
