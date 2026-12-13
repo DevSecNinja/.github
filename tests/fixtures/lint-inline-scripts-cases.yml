@@ -252,6 +252,7 @@
     - "step 'Command': inline code for shell 'pwsh'."
     - "step 'Expression': a ${{ }} expression (pass it through env: instead), inline code for shell 'pwsh'."
     - "step 'Typographic quotes': inline code for shell 'pwsh'."
+    - "step 'Non-ASCII quoted argument': inline code for shell 'pwsh'."
     - "step 'Redirection': inline code for shell 'pwsh'."
     - "step 'Dot-source': inline code for shell 'pwsh'."
     - "step 'Unquoted variable path': inline code for shell 'pwsh'."
@@ -288,6 +289,8 @@
               run: ./x.ps1 -Title '${{ github.event.pull_request.title }}'
             - name: Typographic quotes
               run: ./x.ps1 'a’; Remove-Item x; ‘b'
+            - name: Non-ASCII quoted argument
+              run: ./x.ps1 -Name "café" 'naïve'
             - name: Redirection
               run: ./x.ps1 *> out.log
             - name: Dot-source

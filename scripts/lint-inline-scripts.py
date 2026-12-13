@@ -83,11 +83,12 @@ HEREDOC_WORD = re.compile(r"-?[ \t]*(['\"]?)([^\s'\";&|<>()]+)\1")
 # plain arguments. Conservative: variables (other than an $env: directory
 # prefix in a double-quoted script path), subexpressions, script blocks,
 # operators, redirections, dot-sourcing and PowerShell's typographic quotes all
-# fall through to "inline code". ASCII-only, so no Unicode dash can pose as a
-# parameter.
+# fall through to "inline code". ASCII-only (quoted arguments included), so no
+# Unicode dash or typographic quote can pose as a parameter or a string end.
 _PS_PLAIN = r"[\w./\\][\w./\\-]*\.ps1"
 _PS_QUOTED = rf"(?:\"(?:\$env:[A-Za-z_]\w*[/\\])?{_PS_PLAIN}\"|'{_PS_PLAIN}')"
-_PS_ARG = r"(?:[\w./\\:=,+-]+|'[^'\u2018-\u201b\r\n]*'|\"[^\"`$\u201c-\u201e\r\n]*\")"
+# Printable ASCII in quotes: no ' in single quotes; no ", $ or ` in double quotes.
+_PS_ARG = r"(?:[\w./\\:=,+-]+|'[\x20-\x26\x28-\x7e]*'|\"[\x20\x21\x23\x25-\x5f\x61-\x7e]*\")"
 _PS_HOST = r"(?:pwsh|powershell)(?:\.exe)?(?:\s+-(?:NoProfile|NonInteractive|NoLogo|ExecutionPolicy\s+\w+))*\s+-File"
 POWERSHELL_SCRIPT_CALL = re.compile(
     rf"(?:{_PS_PLAIN}|(?:&\s*|{_PS_HOST}\s+)(?:{_PS_PLAIN}|{_PS_QUOTED}))(?:\s+{_PS_ARG})*(?:\s+#.*)?",
