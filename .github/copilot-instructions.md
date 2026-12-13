@@ -31,8 +31,14 @@ Standing preferences of the repository owner for every agent and sub-session.
   Commit signing through the 1Password SSH agent is separate and allowed,
   including its approval prompt, which the owner approves: commits stay signed,
   and you halt when signing is unavailable.
-- **Windows/PowerShell changes**: Run them on the owner's real machine before
-  opening a PR; CI alone is not enough.
+- **Windows/PowerShell changes that affect the owner's own environment**
+  (dotfiles/chezmoi, PowerShell profile and modules, workstation setup
+  scripts): a session running on the owner's machine runs the real change there
+  (for example `chezmoi apply` in a fresh `pwsh -NoProfile` session) before
+  opening the PR. Sessions that can't (cloud or remote agents) open the PR as a
+  draft, labelled as needing local validation, with the exact commands for the
+  owner to run. Other PowerShell code (CI scripts, Pester tests, `shell: pwsh`
+  steps) is covered by CI.
 - **AI models**: Pin models explicitly and never follow CLI defaults. A model
   change needs advance notice, see the
   [model policy](https://github.com/DevSecNinja/.github/blob/main/docs/copilot-model-policy.md).
