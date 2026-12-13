@@ -124,6 +124,50 @@ common tools. Remove entries you don’t use.
 Hook commands vary by repo. Include only the hooks that match your
 repo’s tech stack.
 
+### Test hooks
+
+Test hooks follow
+[ADR 0016](../../docs/design-decisions/0016-scoped-pre-commit-tests.md):
+pre-commit runs only the tests affected by the staged files, anything the hook
+can't map runs the full suite, and CI always runs the full suite. Give every
+test hook a `glob` and a `timeout`.
+
+| Runner           | Scoped command                                                 | Run the full suite when these change                                           |
+| ---------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| vitest           | `vitest related --run {staged_files}`                          | `vitest.config.*`, `vite.config.*`, `tsconfig*.json`, `package.json`, lockfile |
+| jest             | `jest --findRelatedTests --passWithNoTests {staged_files}`     | `jest.config.*`, `tsconfig*.json`, `package.json`, lockfile                    |
+| go test          | `go test` on the directories of the staged `*.go` files        | `go.mod`, `go.sum`                                                             |
+| pytest/unittest  | Mapper: `src/pkg/x.py` → `tests/test_x.py`                     | `conftest.py`, `pyproject.toml`, `uv.lock`, test helpers                       |
+| Pester           | Mapper: `Foo.ps1` → `Foo.Tests.ps1`                            | module manifests, shared test helpers                                          |
+| bats             | Mapper: source paths → test directories                        | `tests/**/helpers/**`, shared setup scripts                                    |
+| a few test files | One command per test file, each with its own `glob`, no script | shared helpers, added to every command's `glob`                                |
+
+The template has commented examples for these. A full-suite fallback can be a
+second command whose `glob` lists the fallback paths.
+
+How lefthook feeds the hook:
+
+- `glob` and `exclude` filter `{staged_files}`. A command with a `glob` is
+  skipped when no staged file matches, even without `{staged_files}` in `run`.
+- A `**` in a `glob` matches one or more directories, not zero: `src/**/*.py`
+  doesn't match `src/x.py`. List both patterns, or set
+  `glob_matcher = "doublestar"`.
+- `root` runs the command in a subdirectory and skips it when no staged file is
+  under that directory. Globs still match from the repository root.
+- Deleted files are not in `{staged_files}`, so deleting a file doesn't run its
+  tests. CI catches it.
+- lefthook splits a very long file list into several sequential runs, so a
+  mapper must give the same answer for each part.
+- `mise exec -- lefthook run pre-commit --all-files` passes every tracked file,
+  which hits the fallback and runs the full suite.
+
+Runners without their own selection use a small mapper script in the repo
+(there is no shared script). The ADR has its contract: a `--print` mode,
+full-suite fallback for unknown paths and shared helpers, a `timeout`, and a
+rot-guard test that fails when a test directory or helper has no mapping.
+[truenas-apps `scripts/lefthook-bats.sh`](https://github.com/DevSecNinja/truenas-apps/blob/main/scripts/lefthook-bats.sh)
+is the reference.
+
 ## trivy.yaml
 
 Base Trivy config. Add repo-specific `skip-files` entries as needed.

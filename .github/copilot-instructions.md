@@ -85,6 +85,13 @@ Run tools via `mise exec -- <tool>`.
 
 Run `mise exec -- lefthook run pre-commit` before committing.
 
+- **Scoped tests**: Pre-commit test hooks run only the tests affected by the
+  staged files. Anything the hook can't map runs the full suite: shared test
+  helpers, runner config, manifests, lockfiles, tool pins and unknown paths.
+  CI always runs the full suite and is the gate. Every test hook has a `glob`
+  and a `timeout`, and a mapper script ships with a rot-guard test (see
+  [ADR 0016](https://github.com/DevSecNinja/.github/blob/main/docs/design-decisions/0016-scoped-pre-commit-tests.md)).
+
 ## File Conventions
 
 - LF line endings, always end files with a newline.

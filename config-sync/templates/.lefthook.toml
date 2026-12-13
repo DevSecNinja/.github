@@ -41,5 +41,37 @@ glob = [".github/workflows/*.yml", ".github/workflows/*.yaml"]
 run = "mise exec -- dprint fmt {staged_files}"
 glob = ["**/*.md"]
 
+# Test hooks: run only the tests affected by the staged files, fall back to the
+# full suite for config and shared paths, and leave the full suite to CI. See
+# docs/design-decisions/0016-scoped-pre-commit-tests.md in DevSecNinja/.github.
+# Uncomment the block for your runner.
+#
+# [pre-commit.commands.vitest]
+# run = "timeout 300 npx --no-install vitest related --run {staged_files}"
+# glob = ["*.{js,jsx,ts,tsx,mjs,cjs,vue}"]
+#
+# [pre-commit.commands.vitest-full]
+# run = "timeout 300 npx --no-install vitest run"
+# glob = ["vitest.config.*", "vite.config.*", "tsconfig*.json", "package.json", "package-lock.json"]
+#
+# [pre-commit.commands.jest]
+# run = "timeout 300 npx --no-install jest --findRelatedTests --passWithNoTests {staged_files}"
+# glob = ["*.{js,jsx,ts,tsx}"]
+#
+# [pre-commit.commands.go-test]
+# run = "timeout 300 mise exec -- go test $(for f in {staged_files}; do dirname \"$f\"; done | sort -u | sed 's|^|./|')"
+# glob = ["*.go"]
+#
+# [pre-commit.commands.go-test-full]
+# run = "timeout 300 mise exec -- go test ./..."
+# glob = ["go.mod", "go.sum"]
+#
+# Runners without their own selection (bats, unittest, pytest, Pester) call a
+# repo-local mapper that follows the contract in ADR 0016:
+#
+# [pre-commit.commands.tests]
+# run = "bash scripts/lefthook-tests.sh {staged_files}"
+# glob = ["scripts/**", "src/**", "tests/**"]
+
 [commit-msg.commands.cocogitto]
 run = "mise exec -- cog verify \"$(cat {1})\""
