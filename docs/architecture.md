@@ -259,7 +259,12 @@ than one line; a pipe, `&&`, `||`, `;` or `&`; `$(…)`, backticks or `<(…)`; 
 heredoc or here-string; `if`/`for`/`while`/`case`; a `${{ }}` expression (pass
 it through `env:`, which also prevents template injection); or any code under a
 non-bash `shell:` (python, pwsh, cmd, …, including the implicit pwsh of a
-Windows `runs-on`). Move such code into a script under
+Windows `runs-on`). The one exception is a `pwsh` or `powershell` step whose
+single line runs one script file: `./tests/x.Tests.ps1`, `& ./scripts/x.ps1`,
+`& "$env:GITHUB_ACTION_PATH/x.ps1"` or `pwsh -NoProfile -File scripts/x.ps1`,
+optionally with plain arguments. Anything else under PowerShell (a cmdlet,
+`;`, a pipe, a variable or `$(…)` argument, a script block, control flow,
+redirection, dot-sourcing, `-Command`) is still inline code. Move such code into a script under
 `scripts/` or `.github/scripts/` (or the composite action's own directory),
 where shellcheck, shfmt and tests reach it. A step that must stay inline opts
 out with a comment that gives a reason, directly above the step or inside it
