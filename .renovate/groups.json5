@@ -75,9 +75,10 @@
       // `mise install` in CI fails (DevSecNinja/truenas-apps#985). On its own
       // branch there is no mise-manager update, so Renovate never runs
       // `mise lock` for it. Scoped to custom.regex so no mise [tools] entry
-      // can join this branch. Kept after the batch rule so it wins; groupSlug
-      // must be set too, or the batch rule's `all-non-major` slug (and so its
-      // branch) would stay.
+      // can join this branch. Kept after the batch rule so it wins. Renovate
+      // already derives the slug from a later groupName (applyPackageRules),
+      // so the explicit groupSlug is hardening: it keeps the `renovate/mise`
+      // branch name visible here and checked by the batching contract test.
       description: "Update the jdx/mise version pins on their own `mise` branch, never together with the mise [tools] updates, so `mise lock` is not asked to lock jdx/mise",
       matchManagers: ["custom.regex"],
       matchDepNames: ["jdx/mise"],
