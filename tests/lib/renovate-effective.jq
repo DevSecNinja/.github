@@ -40,6 +40,6 @@ def matches:
         or any($names[]; pattern_match($dep.depName // $dep.packageName)));
 
 reduce (.[] | select(matches)) as $r ({enabled: true, labels: []} + $base;
-    . + ($r | with_entries(select(.key | IN("enabled", "automerge", "groupName", "minimumGroupSize", "minimumReleaseAge",
+    . + ($r | with_entries(select(.key | IN("enabled", "automerge", "groupName", "groupSlug", "minimumGroupSize", "minimumReleaseAge",
         "minimumReleaseAgeBehaviour", "additionalBranchPrefix"))))
     | .labels += ($r.addLabels // []))

@@ -54,14 +54,43 @@ jq -e '.[0] | keys - ["description", "matchUpdateTypes", "groupName", "groupSlug
     fail "the all-non-major group must not be scoped by other matchers or settings"
 
 # Specific groups come first, so the batch rule overrides them for non-majors.
+# The one exception is the jdx/mise version pin group: it must follow the
+# batch rule (with its own groupSlug, or the batch slug and branch stay), so
+# the .mise.toml min_version pin never shares a branch with mise [tools]
+# updates. Renovate passes every updated dependency of .mise.toml to
+# `mise lock`, which rejects jdx/mise (DevSecNinja/truenas-apps#985).
+mise_pin_rule='.groupName == "mise" and .groupSlug == "mise"
+    and .matchManagers == ["custom.regex"] and .matchDepNames == ["jdx/mise"]
+    and (keys - ["description", "matchManagers", "matchDepNames", "groupName", "groupSlug", "_file", "_index"] | length == 0)'
+jq -e --argjson g "${group_index}" "[.[] | select(._index > \$g and (${mise_pin_rule}))] | length == 1" \
+    <<<"${rules_json}" >/dev/null ||
+    fail "expected exactly one rule after the all-non-major group that moves the custom.regex jdx/mise pins to groupName and groupSlug mise, with no other matchers or settings"
 late_groups="$(
     jq -r --argjson g "${group_index}" \
-        '.[] | select(._index > $g and has("groupName") and .groupName != null) | "\(._file): \(.description // .groupName)"' \
+        ".[] | select(._index > \$g and has(\"groupName\") and .groupName != null and ((${mise_pin_rule}) | not)) | \"\(._file): \(.description // .groupName)\"" \
         <<<"${rules_json}"
 )"
 [ -z "${late_groups}" ] ||
     fail "rules after the all-non-major group must not set a groupName (it would split the weekly batch):
 ${late_groups}"
+
+# Effective branch slugs: the jdx/mise pins get their own branch for every
+# update type; mise [tools] updates stay in the weekly batch.
+slug_of() {
+    jq -r --argjson dep "$1" --argjson base '{}' -f "${repo_root}/tests/lib/renovate-effective.jq" <<<"${rules_json}" |
+        jq -r '.groupSlug // "(none)"'
+}
+mise_dep() {
+    printf '{"manager":"%s","datasource":"%s","updateType":"%s","packageName":"%s","currentValue":"%s"}' "$@"
+}
+for update_type in patch minor major; do
+    slug="$(slug_of "$(mise_dep custom.regex github-releases "${update_type}" jdx/mise 2026.12.7)")"
+    [ "${slug}" = "mise" ] || fail "jdx/mise ${update_type} pin update must use groupSlug mise, got ${slug}"
+done
+for tool in shellcheck node "pipx:yamllint"; do
+    slug="$(slug_of "$(mise_dep mise github-releases minor "${tool}" 1.0.0)")"
+    [ "${slug}" = "all-non-major" ] || fail "mise [tools] minor update of ${tool} must stay in the weekly batch, got ${slug}"
+done
 
 # Rules that need their own branch come after the group and opt out of it.
 needs_own_branch="$(

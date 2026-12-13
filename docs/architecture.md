@@ -1428,14 +1428,19 @@ CI), Renovate batches its work
 ([ADR 0010](design-decisions/0010-batch-renovate-updates-to-save-actions-minutes.md)):
 
 - **One weekly PR for all non-major updates** — `renovate/all-non-major`
-  ("all non-major dependencies"). It overrides the specific groups (go, mise, vite,
+  ("all non-major dependencies"). It overrides the specific groups (go, vite,
   postgres, chezmoi) for non-major updates, which therefore still land
   together; those groups keep their own PR for major updates only.
 - **Not batched:** major updates (separate, manual), pins (separate, no soak), dprint plugins (separate, soaked), vulnerability fixes
   (separate, immediate), `docker-gated-` images (separate, so the
   [ADR 0005](design-decisions/0005-pr-age-cooldown-for-untrusted-timestamps.md)
-  cooldown keeps working), and the dotfiles devcontainer image (branch
-  automerge at any time).
+  cooldown keeps working), the dotfiles devcontainer image (branch
+  automerge at any time), and the `jdx/mise` version pins (`min_version` in
+  `.mise.toml` and annotated mise versions in workflows, branch
+  `renovate/mise`). Renovate hands every updated dependency of `.mise.toml`
+  to `mise lock`, which rejects `jdx/mise` because it is not a `[tools]`
+  entry; sharing a branch with mise tool updates would leave `mise.lock`
+  stale and break every locked `mise install`.
 - **Schedule:** one window, Saturday 00:00–07:59 (Europe/Amsterdam), for
   creating branches and PRs. With `updateNotScheduled: true` (Renovate's
   default), open PRs are still rebased and updated outside it, so a PR that
