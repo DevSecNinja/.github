@@ -55,10 +55,11 @@ jq -e '.[0] | keys - ["description", "matchUpdateTypes", "groupName", "groupSlug
 
 # Specific groups come first, so the batch rule overrides them for non-majors.
 # The one exception is the jdx/mise version pin group: it must follow the
-# batch rule (with its own groupSlug, or the batch slug and branch stay), so
-# the .mise.toml min_version pin never shares a branch with mise [tools]
-# updates. Renovate passes every updated dependency of .mise.toml to
-# `mise lock`, which rejects jdx/mise (DevSecNinja/truenas-apps#985).
+# batch rule, with an explicit groupSlug as hardening (Renovate would derive
+# it from groupName anyway), so the .mise.toml min_version pin never shares a
+# branch with mise [tools] updates. Renovate passes every updated dependency
+# of .mise.toml to `mise lock`, which rejects jdx/mise
+# (DevSecNinja/truenas-apps#985).
 mise_pin_rule='.groupName == "mise" and .groupSlug == "mise"
     and .matchManagers == ["custom.regex"] and .matchDepNames == ["jdx/mise"]
     and (keys - ["description", "matchManagers", "matchDepNames", "groupName", "groupSlug", "_file", "_index"] | length == 0)'
