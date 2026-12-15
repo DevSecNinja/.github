@@ -39,7 +39,7 @@ permissions: {}
 jobs:
   autofix:
     name: auto-fix formatting
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       # Pushes the auto-formatted changes back to the branch.
