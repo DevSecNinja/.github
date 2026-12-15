@@ -469,8 +469,14 @@ lint_scenarios = [
     ),
     ("public repo, config drift on", lint_context(config_drift=True), PER_LINTER | {"config-drift"}),
     ("public repo, inline scripts off", lint_context(inline_scripts=False), PER_LINTER - {"inline-scripts"}),
-    ("private repo, zizmor blocking", lint_context(private=True, zizmor_blocking=True), SINGLE | {"zizmor-gate"}),
+    ("private repo, zizmor blocking", lint_context(private=True, zizmor_blocking=True), SINGLE),
     ("public repo, zizmor blocking", lint_context(zizmor_blocking=True), PER_LINTER | {"zizmor-gate"}),
+    (
+        "private repo, parallel, zizmor blocking",
+        lint_context(mode="parallel", private=True, zizmor_blocking=True),
+        PER_LINTER | {"zizmor-gate"},
+    ),
+    ("public repo, single, zizmor blocking", lint_context(mode="single", zizmor_blocking=True), SINGLE),
     (
         "private repo, zizmor blocking but zizmor off",
         lint_context(private=True, zizmor=False, zizmor_blocking=True),
