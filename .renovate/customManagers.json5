@@ -88,6 +88,8 @@
       datasourceTemplate: "{{{datasource}}}",
     },
     {
+      // The depType lets packageRules.json5 give this floor a longer soak
+      // than the mise version that CI workflows install.
       customType: "regex",
       description: "Process min_version in .mise.toml",
       managerFilePatterns: ["/\\.mise\\.toml$/"],
@@ -95,6 +97,7 @@
         "# renovate: datasource=github-releases depName=(?<depName>\\S+)\\r?\\nmin_version = \"(?<currentValue>[^\"]+)\"",
       ],
       datasourceTemplate: "github-releases",
+      depTypeTemplate: "mise-min-version",
     },
     {
       customType: "regex",

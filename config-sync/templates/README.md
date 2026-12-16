@@ -119,6 +119,11 @@ a `.github/.config-sync-ignore` entry for it is no longer needed.
 Repos include only the tools they need. The template has a superset of
 common tools. Remove entries you don’t use.
 
+Renovate keeps `min_version` about 30 days behind the latest mise release, so
+a mise from WinGet or another package manager that ships releases late still
+satisfies it (see
+[Safety nets](../../docs/architecture.md#safety-nets)).
+
 ## .lefthook.toml
 
 Hook commands vary by repo. Include only the hooks that match your

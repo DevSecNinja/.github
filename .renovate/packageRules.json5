@@ -120,6 +120,21 @@
       minimumReleaseAge: "14 days",
     },
     {
+      // `min_version` in .mise.toml is the oldest mise that may run the
+      // repository locally, not the version CI uses. Package managers such as
+      // WinGet ship a mise release days or weeks after GitHub, so a 14-day
+      // floor regularly failed with "mise version X is required" until the
+      // package manager caught up. With 30 days Renovate proposes the
+      // newest release that is at least 30 days old (github-releases has
+      // trusted timestamps, so the strict default applies). The annotated mise
+      // version that CI workflows install keeps the 14-day soak: CI installs it
+      // fresh. Both stay on the `mise` branch (groups.json5). Kept after the
+      // github-releases and major soak rules so it wins.
+      description: "The .mise.toml min_version floor trails the latest mise release by 30 days, so a locally installed mise that lags a few days still satisfies it",
+      matchDepTypes: ["mise-min-version"],
+      minimumReleaseAge: "30 days",
+    },
+    {
       matchDatasources: ["docker"],
       minimumReleaseAge: "14 days",
     },
