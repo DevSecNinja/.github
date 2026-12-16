@@ -1517,6 +1517,16 @@ can still assign Code Owners if an automerge PR cannot merge cleanly.
 
 - **14-day `minimumReleaseAge`** on all dependency updates — ensures community
   vetting before adoption.
+- **The mise floor trails by 30 days.** `min_version` in `.mise.toml` is the
+  oldest mise that may run the repository locally. It gets
+  `minimumReleaseAge: "30 days"` (depType `mise-min-version`), so Renovate
+  proposes the newest mise release that is at least 30 days old. Package
+  managers such as WinGet ship mise releases days after GitHub, and a 14-day
+  floor regularly failed locally with `mise version X is required`. The mise
+  version that CI workflows install keeps the 14-day soak, because CI installs
+  it fresh. Both still share the `renovate/mise` branch. Renovate never lowers
+  a pin: when a repository needs a newer mise feature, raise `min_version` by
+  hand.
 - **CI must pass** — `platformAutomerge: true` uses GitHub's native
   auto-merge, which respects required status checks.
 - **Branch auto-merge exceptions** — `ghcr.io/devsecninja/dotfiles-devcontainer`

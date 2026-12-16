@@ -93,6 +93,29 @@ for tool in shellcheck node "pipx:yamllint"; do
     [ "${slug}" = "all-non-major" ] || fail "mise [tools] minor update of ${tool} must stay in the weekly batch, got ${slug}"
 done
 
+# The .mise.toml min_version floor soaks 30 days, so a locally installed mise
+# that a package manager such as WinGet ships late still satisfies it. The
+# mise version that CI installs keeps the global soak. Both share the mise
+# branch.
+min_version_manager="$(
+    to_json "${renovate_dir}/customManagers.json5" |
+        jq -c '[.customManagers[] | select(.description == "Process min_version in .mise.toml")]'
+)"
+jq -e 'length == 1 and .[0].depTypeTemplate == "mise-min-version"' <<<"${min_version_manager}" >/dev/null ||
+    fail "the .mise.toml min_version manager must set depTypeTemplate mise-min-version, which the 30-day soak rule matches"
+global_soak="$(to_json "${renovate_dir}/base.json5" | jq -c '{minimumReleaseAge}')"
+effective_of() {
+    jq -c --argjson dep "$1" --argjson base "${global_soak}" -f "${repo_root}/tests/lib/renovate-effective.jq" <<<"${rules_json}"
+}
+for update_type in patch minor major; do
+    floor="$(effective_of "$(printf '{"manager":"custom.regex","datasource":"github-releases","depType":"mise-min-version","updateType":"%s","packageName":"jdx/mise","currentValue":"2026.11.14"}' "${update_type}")")"
+    jq -e '.minimumReleaseAge == "30 days" and .groupSlug == "mise"' <<<"${floor}" >/dev/null ||
+        fail "the .mise.toml min_version ${update_type} update must soak 30 days on the mise branch, got ${floor}"
+    ci_pin="$(effective_of "$(mise_dep custom.regex github-releases "${update_type}" jdx/mise 2026.12.7)")"
+    jq -e '.minimumReleaseAge == "14 days" and .groupSlug == "mise"' <<<"${ci_pin}" >/dev/null ||
+        fail "the CI-installed jdx/mise ${update_type} update must keep the 14-day soak on the mise branch, got ${ci_pin}"
+done
+
 # Rules that need their own branch come after the group and opt out of it.
 needs_own_branch="$(
     jq -c --argjson g "${group_index}" \
