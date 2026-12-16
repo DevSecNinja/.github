@@ -179,9 +179,22 @@ is the reference.
 ### Pre-push conflict check
 
 Repos using lefthook add a `pre-push` command that catches a merge conflict
-before the push starts a CI run. Set `use_stdin = true` on it, otherwise
-lefthook doesn't pass Git's ref updates to the command and a `while read`
-loop hangs ([lefthook docs](https://lefthook.dev/configuration/use_stdin/)).
+before the push starts a CI run. config-sync ships the implementation,
+[`scripts/pre-push-conflict-check.sh`](../files/scripts/pre-push-conflict-check.sh),
+to every repo, and the [`.lefthook.toml`](.lefthook.toml) template runs it:
+
+```toml
+[pre-push.commands.conflict-check]
+run = "bash scripts/pre-push-conflict-check.sh {1} {2}"
+use_stdin = true
+```
+
+Run it with `bash`: the sync commits through the GitHub API, which can't set
+the executable bit on a new file. Set `use_stdin = true`, otherwise lefthook
+doesn't pass Git's ref updates to the command and a `while read` loop hangs
+([lefthook docs](https://lefthook.dev/configuration/use_stdin/)). The script
+needs Git 2.38 or later and uses `gh` when it is installed. It follows these
+steps, and `tests/pre-push-conflict-check.sh` covers them:
 
 1. Read the pushed refs from the hook's standard input
    (`<local ref> <local sha> <remote ref> <remote sha>` per line) and check

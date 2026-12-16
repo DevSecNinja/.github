@@ -125,7 +125,9 @@ Run `mise exec -- lefthook run pre-commit` before committing.
   otherwise the default branch) into a ref unique to that run and runs
   `git merge-tree --write-tree --name-only <base-ref> <pushed-sha>`. On
   conflicts it blocks the push with a clear message that lists the conflicting
-  files (see `config-sync/templates/README.md` in `DevSecNinja/.github`).
+  files. config-sync ships it as `scripts/pre-push-conflict-check.sh`; the
+  lefthook template runs it (see `config-sync/templates/README.md` in
+  `DevSecNinja/.github`).
 
 ## File Conventions
 
