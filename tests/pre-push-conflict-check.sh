@@ -169,6 +169,15 @@ run_hook "$(push_line clean)"
 expect "fork PR" 1
 grep -Fq "https://github.com/Upstream/demo" <<<"${output}" || fail "fork PR: wrong base repository: ${output}"
 
+# Fork PR from the fork's main into upstream's main: same name, other
+# repository, so it is still checked.
+git -C "${work}" checkout --quiet -b fork-main clean
+git -C "${work}" checkout --quiet main
+STUB_GH_PR="main https://github.com/Upstream/demo/pull/7"
+run_hook "refs/heads/fork-main $(git -C "${work}" rev-parse fork-main) refs/heads/main ${zero}"
+expect "fork PR from main" 1
+grep -Fq "git switch fork-main" <<<"${output}" || fail "fork PR from main: no switch hint for the pushed branch: ${output}"
+
 # Every run deletes its base ref.
 leftover="$(git -C "${work}" for-each-ref refs/pre-push/)"
 [ -z "${leftover}" ] || fail "base refs were left behind: ${leftover}"

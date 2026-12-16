@@ -46,7 +46,7 @@ default_branch() {
 
 # Returns 1 only when the branch conflicts with its base.
 check_branch() {
-    local branch="$1" sha="$2" base="" base_repo="${remote}" pr url output status base_slug remote_slug
+    local branch="$1" sha="$2" source="${3#refs/heads/}" base="" base_repo="${remote}" pr url output status base_slug remote_slug
 
     if command -v gh >/dev/null 2>&1 &&
         pr="$(gh pr view "${branch}" --json baseRefName,url,state \
@@ -69,8 +69,11 @@ check_branch() {
             return 0
         fi
     fi
-    # Pushing the base itself: there is nothing to merge it into.
-    [ "${branch}" != "${base}" ] || return 0
+    # Pushing the base itself to its own repository: nothing to merge it into.
+    # A fork's same-named branch (main into upstream main) is still checked.
+    if [ "${branch}" = "${base}" ] && [ "${base_repo}" = "${remote}" ]; then
+        return 0
+    fi
 
     if ! git fetch --quiet --no-tags "${base_repo}" "+refs/heads/${base}:${base_ref}" >/dev/null 2>&1; then
         warn "can't fetch ${base} from ${base_repo}"
@@ -92,7 +95,8 @@ check_branch() {
             echo "pre-push-conflict-check: ${branch} conflicts with ${base} (${base_repo}) in:"
             # The tree id comes first, then the conflicting files up to a blank line.
             printf '%s\n' "${output}" | sed -n '2,/^$/{/^$/!s/^/  /p;}'
-            echo "Merge ${base} into ${branch} and resolve the conflicts before pushing:"
+            echo "Merge ${base} into ${branch} and resolve the conflicts before pushing."
+            echo "With ${source} checked out (git switch ${source}), run:"
             echo "  git fetch ${base_repo} ${base} && git merge FETCH_HEAD"
         } >&2
         return 1
@@ -116,7 +120,7 @@ while read -r local_ref local_sha remote_ref _; do
     *) continue ;; # deletion
     esac
     # shellcheck disable=SC2310 # check_branch's status is the answer.
-    check_branch "${remote_ref#refs/heads/}" "${local_sha}" || result=1
+    check_branch "${remote_ref#refs/heads/}" "${local_sha}" "${local_ref}" || result=1
 done
 
 exit "${result}"
