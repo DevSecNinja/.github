@@ -171,6 +171,21 @@ rot-guard test that fails when a test directory or helper has no mapping.
 [truenas-apps `scripts/lefthook-bats.sh`](https://github.com/DevSecNinja/truenas-apps/blob/main/scripts/lefthook-bats.sh)
 is the reference.
 
+### Pre-push conflict check
+
+Repos using lefthook add a `pre-push` command that catches a merge conflict
+before the push starts a CI run:
+
+1. Find the PR's base with `gh pr view --json baseRefName --jq .baseRefName`
+   when `gh` and an open PR are available, otherwise the default branch. A
+   stacked PR's base is the branch below.
+2. `git fetch` that base and run
+   `git merge-tree --write-tree --name-only origin/<base> HEAD`.
+3. Exit status 1 means conflicts: block the push with a clear message that
+   lists the conflicting files and says to merge the base first. Exit status 0
+   passes, even when the branch is behind. Any other failure (no network, no
+   base) warns and lets the push continue, because CI is still the gate.
+
 ## trivy.yaml
 
 Base Trivy config. Add repo-specific `skip-files` entries as needed.

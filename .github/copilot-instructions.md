@@ -61,8 +61,23 @@ Standing preferences of the repository owner for every agent and sub-session.
   and all Copilot and bot findings are fixed or answered and their threads
   resolved. Small doc or test fixes after a review don't need a re-review; major
   fixes or code changes do.
-- **Stacked PRs**: Stack only when the upper PR's code builds on the lower PR's
-  code. A pure merge-order dependency is a separate PR that notes "merge after #n".
+- **Stacked PRs**: Stack when the upper PR's code builds on the lower PR's code,
+  or when parallel work overlaps. Before starting parallel sessions or branches,
+  compare the files they'll touch with each other and with open PRs. When they
+  overlap (shared docs, configs, hook scripts), stack from the start: base each
+  branch on the one below and register a native stack, instead of opening
+  sibling PRs against `main` that conflict once one merges. A pure merge-order
+  dependency without overlapping files is a separate PR that notes
+  "merge after #n".
+- **Conflict check before push**: Before every push to a branch with an open
+  PR, and again before reporting a PR ready, `git fetch` the PR's base (the
+  branch below for a stacked PR, not `main`) and run
+  `git merge-tree --write-tree --name-only origin/<base> HEAD`. Exit status 1
+  means conflicts: merge the base into the branch (a merge commit, no
+  force-push unless the repository's stacked-PR workflow says otherwise),
+  resolve, run the affected tests, then push once, so it costs one signed commit
+  and one CI run. Don't merge the base into a branch that is only behind but
+  conflict-free, unless the repository requires up-to-date branches.
 - **Opsec**: Keep public issues, PRs and reports generic about security
   weaknesses: no vulnerability details, recipients or secret identifiers. Discuss
   details in a private repository such as `DevSecNinja/repo-steward`.
@@ -92,6 +107,12 @@ Run `mise exec -- lefthook run pre-commit` before committing.
   and a `timeout`, and a mapper script ships with a rot-guard test (see ADR
   0016, `docs/design-decisions/0016-scoped-pre-commit-tests.md` in
   `DevSecNinja/.github`).
+- **Pre-push conflict check**: Repositories using lefthook add a `pre-push`
+  command that fetches the PR's base (`gh pr view --json baseRefName` when
+  available, otherwise the default branch) and runs
+  `git merge-tree --write-tree --name-only origin/<base> HEAD`. On conflicts it
+  blocks the push with a clear message that lists the conflicting files (see
+  `config-sync/templates/README.md` in `DevSecNinja/.github`).
 
 ## File Conventions
 
