@@ -70,14 +70,17 @@ Standing preferences of the repository owner for every agent and sub-session.
   dependency without overlapping files is a separate PR that notes
   "merge after #n".
 - **Conflict check before push**: Before every push to a branch with an open
-  PR, and again before reporting a PR ready, `git fetch` the PR's base (the
-  branch below for a stacked PR, not `main`) and run
-  `git merge-tree --write-tree --name-only origin/<base> HEAD`. Exit status 1
-  means conflicts: merge the base into the branch (a merge commit, no
-  force-push unless the repository's stacked-PR workflow says otherwise),
-  resolve, run the affected tests, then push once, so it costs one signed commit
-  and one CI run. Don't merge the base into a branch that is only behind but
-  conflict-free, unless the repository requires up-to-date branches.
+  PR, and again before reporting a PR ready, fetch the PR's base branch from
+  the PR's base repository (the branch below for a stacked PR, not `main`; the
+  upstream, not your fork, for a fork PR) and, with the branch you push checked
+  out, run `git merge-tree --write-tree --name-only FETCH_HEAD HEAD`.
+  `FETCH_HEAD` is the base you just fetched, so a stale `origin/<base>` can't
+  hide a conflict. Exit status 1 means conflicts: merge the base into the branch
+  (a merge commit, no force-push unless the repository's stacked-PR workflow
+  says otherwise), resolve, run the affected tests, then push once, so it costs
+  one signed commit and one CI run. Don't merge the base into a branch that is
+  only behind but conflict-free, unless the repository requires up-to-date
+  branches.
 - **Opsec**: Keep public issues, PRs and reports generic about security
   weaknesses: no vulnerability details, recipients or secret identifiers. Discuss
   details in a private repository such as `DevSecNinja/repo-steward`.
@@ -117,9 +120,9 @@ Run `mise exec -- lefthook run pre-commit` before committing.
   0016, `docs/design-decisions/0016-scoped-pre-commit-tests.md` in
   `DevSecNinja/.github`).
 - **Pre-push conflict check**: Repositories using lefthook add a `pre-push`
-  command that, for each pushed branch, fetches its PR's base (from
-  `gh pr view <branch> --json baseRefName,url` when available, otherwise the
-  default branch) into an explicit ref and runs
+  command with `use_stdin = true` that, for each pushed branch, fetches its PR's
+  base (from `gh pr view <branch> --json baseRefName,url` when available,
+  otherwise the default branch) into a ref unique to that run and runs
   `git merge-tree --write-tree --name-only <base-ref> <pushed-sha>`. On
   conflicts it blocks the push with a clear message that lists the conflicting
   files (see `config-sync/templates/README.md` in `DevSecNinja/.github`).
