@@ -176,15 +176,28 @@ is the reference.
 Repos using lefthook add a `pre-push` command that catches a merge conflict
 before the push starts a CI run:
 
-1. Find the PR's base with `gh pr view --json baseRefName --jq .baseRefName`
-   when `gh` and an open PR are available, otherwise the default branch. A
-   stacked PR's base is the branch below.
-2. `git fetch` that base and run
-   `git merge-tree --write-tree --name-only origin/<base> HEAD`.
-3. Exit status 1 means conflicts: block the push with a clear message that
+1. Read the pushed refs from the hook's standard input
+   (`<local ref> <local sha> <remote ref> <remote sha>` per line) and check
+   each pushed commit, not `HEAD`: `git push origin feature` can run from
+   another branch. Skip deletions (an all-zero local sha).
+2. Find each branch's PR with
+   `gh pr view <branch> --json baseRefName,url` when `gh` and an open PR are
+   available. The base repository is the PR URL without `/pull/<n>`, so a fork
+   PR is checked against the upstream base, not the fork's `origin`. Without a
+   PR, use the default branch of `origin`. A stacked PR's base is the branch
+   below.
+3. Fetch the base into an explicit ref, for example
+   `git fetch --quiet <base-repo-url> +refs/heads/<base>:refs/pre-push/base`,
+   so a single-branch clone or a stale `origin/<base>` can't give a wrong
+   answer. Verify both sides with `git rev-parse --verify --quiet` before the
+   check, because `merge-tree` also exits 1 for a missing ref.
+4. Run
+   `git merge-tree --write-tree --name-only refs/pre-push/base <local sha>`.
+   Exit status 1 means conflicts: block the push with a clear message that
    lists the conflicting files and says to merge the base first. Exit status 0
    passes, even when the branch is behind. Any other failure (no network, no
-   base) warns and lets the push continue, because CI is still the gate.
+   base, a ref that doesn't verify) warns and lets the push continue, because
+   CI is still the gate.
 
 ## trivy.yaml
 
