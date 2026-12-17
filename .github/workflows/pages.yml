@@ -233,6 +233,13 @@ jobs:
       github.actor != 'dependabot[bot]')))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    outputs:
+      enabled: ${{ steps.detect.outputs.enabled }}
+      project-name: ${{ steps.detect.outputs.project-name }}
+      deploy-production: ${{ steps.detect.outputs.deploy-production }}
+      # JSON array of production-style deploy targets ({target, environment,
+      # branch}) that should run for this event. Empty when nothing deploys.
+      targets: ${{ steps.detect.outputs.targets }}
     steps:
       - name: Checkout pages scripts
         # The pages scripts ship with this reusable workflow: fetch them from
@@ -270,44 +277,21 @@ jobs:
           CLOUDFLARE_DNS_ZONE: ${{ inputs.cloudflare-dns-zone }}
           CONFIGURED_PROJECT_NAME: ${{ inputs.cloudflare-project-name }}
         run: bash "${RUNNER_TEMP}/devsecninja-pages/scripts/pages/validate-inputs.sh"
-  detect-cloudflare:
-    name: Detect Cloudflare configuration
-    needs:
-      - validate-inputs
-    # On pull_request this job only feeds the preview jobs, which never run for
-    # Renovate/Dependabot PRs, so skip it for those PRs. Never skipped on push,
-    # release, or workflow_dispatch: production deploys depend on it.
-    if: >-
-      github.event_name != 'pull_request' || github.event.action == 'closed' || (github.event.pull_request.user.login != 'renovate[bot]'
-      && github.event.pull_request.user.login != 'dependabot[bot]' && github.actor != 'renovate[bot]' && github.actor != 'dependabot[bot]')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      enabled: ${{ steps.detect.outputs.enabled }}
-      project-name: ${{ steps.detect.outputs.project-name }}
-      deploy-production: ${{ steps.detect.outputs.deploy-production }}
-      # JSON array of production-style deploy targets ({target, environment,
-      # branch}) that should run for this event. Empty when nothing deploys.
-      targets: ${{ steps.detect.outputs.targets }}
-    steps:
-      - name: Checkout pages scripts
-        # The pages scripts ship with this reusable workflow: fetch them from
-        # the same commit of DevSecNinja/.github that the caller pinned.
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: ${{ job.workflow_repository }}
-          ref: ${{ job.workflow_sha }}
-          path: .devsecninja-pages
-          sparse-checkout: |-
-            scripts/pages/
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
-      - name: Move pages scripts out of the workspace
-        # Outside the workspace the caller's linters don't scan them, and a
-        # code checkout doesn't delete them.
-        run: mv .devsecninja-pages "${RUNNER_TEMP}/devsecninja-pages"
       - name: Detect Cloudflare secrets
+        # On pull_request this only feeds the preview jobs, which never run for
+        # Renovate/Dependabot or fork PRs, so skip it for those PRs: its
+        # outputs stay empty and every Cloudflare job skips. A fork PR also
+        # has no Cloudflare secrets, so detection would fail validate-inputs
+        # and skip the tests. Never skipped on push, release, or
+        # workflow_dispatch: production deploys depend on it. A step here
+        # rather than its own job, which billed a full minute for a few seconds
+        # of work on every run.
         id: detect
+        if: >-
+          github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository
+          && (github.event.action == 'closed' || (github.event.pull_request.user.login != 'renovate[bot]'
+          && github.event.pull_request.user.login != 'dependabot[bot]' && github.actor != 'renovate[bot]'
+          && github.actor != 'dependabot[bot]')))
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -532,22 +516,23 @@ jobs:
   deploy-cloudflare:
     name: Deploy Cloudflare ${{ matrix.target }}
     needs:
-      - detect-cloudflare
+      - validate-inputs
       - test
     if: >-
-      needs.detect-cloudflare.outputs.enabled == 'true' && needs.detect-cloudflare.outputs.targets != '[]'
+      needs.validate-inputs.outputs.enabled == 'true' && needs.validate-inputs.outputs.targets != '[]'
     strategy:
       fail-fast: false
       # Production and acceptance share the same build and deploy steps; the
-      # detect-cloudflare job decides which targets run for this event.
+      # Cloudflare detection in validate-inputs decides which targets run for
+      # this event.
       matrix:
-        include: ${{ fromJSON(needs.detect-cloudflare.outputs.targets) }}
+        include: ${{ fromJSON(needs.validate-inputs.outputs.targets) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     concurrency:
       # Scoped per Cloudflare project: a repository may call this workflow once
       # per site, and those deploys are independent of each other.
-      group: cloudflare-pages-${{ matrix.target }}-${{ needs.detect-cloudflare.outputs.project-name }}
+      group: cloudflare-pages-${{ matrix.target }}-${{ needs.validate-inputs.outputs.project-name }}
       cancel-in-progress: false
     environment:
       name: ${{ matrix.environment }}
@@ -624,7 +609,7 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           command: >-
-            pages project create ${{ needs.detect-cloudflare.outputs.project-name }} --production-branch ${{ inputs.cloudflare-production-branch
+            pages project create ${{ needs.validate-inputs.outputs.project-name }} --production-branch ${{ inputs.cloudflare-production-branch
             }}
           wranglerVersion: ${{ inputs.wrangler-version }}
       - name: Deploy to Cloudflare Pages
@@ -634,22 +619,22 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           command: >-
-            pages deploy ${{ inputs.artifact-path }} --project-name=${{ needs.detect-cloudflare.outputs.project-name }} --branch=${{
+            pages deploy ${{ inputs.artifact-path }} --project-name=${{ needs.validate-inputs.outputs.project-name }} --branch=${{
             matrix.branch }}
           wranglerVersion: ${{ inputs.wrangler-version }}
   register-cloudflare-domain:
     name: Register Cloudflare production domain
     needs:
-      - detect-cloudflare
+      - validate-inputs
       - deploy-cloudflare
     if: >-
-      needs.detect-cloudflare.outputs.deploy-production == 'true' && inputs.cloudflare-custom-domain != '' && needs.deploy-cloudflare.result
+      needs.validate-inputs.outputs.deploy-production == 'true' && inputs.cloudflare-custom-domain != '' && needs.deploy-cloudflare.result
       == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     concurrency:
       group: >-
-        cloudflare-pages-domain-${{ needs.detect-cloudflare.outputs.project-name }}-${{ inputs.cloudflare-custom-domain }}
+        cloudflare-pages-domain-${{ needs.validate-inputs.outputs.project-name }}-${{ inputs.cloudflare-custom-domain }}
       cancel-in-progress: false
     permissions:
       contents: read
@@ -683,19 +668,19 @@ jobs:
           MANAGE_DNS: ${{ inputs.cloudflare-manage-dns }}
           DNS_ZONE: ${{ inputs.cloudflare-dns-zone }}
           DNS_PROXIED: ${{ inputs.cloudflare-dns-proxied }}
-          PROJECT_NAME: ${{ needs.detect-cloudflare.outputs.project-name }}
+          PROJECT_NAME: ${{ needs.validate-inputs.outputs.project-name }}
         run: bash "${RUNNER_TEMP}/devsecninja-pages/scripts/pages/register-cloudflare-domain.sh"
   deploy-preview:
     name: Deploy Cloudflare preview
     needs:
-      - detect-cloudflare
+      - validate-inputs
       - test
     # Bot PRs are matched on the PR author as well as the triggering actor, so
     # a human pushing "Update branch" on a Renovate PR still deploys no preview.
     if: >-
       inputs.cloudflare-preview && github.event_name == 'pull_request' && github.event.action != 'closed' && github.event.pull_request.head.repo.full_name
       == github.repository && github.event.pull_request.user.login != 'renovate[bot]' && github.event.pull_request.user.login
-      != 'dependabot[bot]' && github.actor != 'renovate[bot]' && github.actor != 'dependabot[bot]' && needs.detect-cloudflare.outputs.enabled
+      != 'dependabot[bot]' && github.actor != 'renovate[bot]' && github.actor != 'dependabot[bot]' && needs.validate-inputs.outputs.enabled
       == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -703,7 +688,7 @@ jobs:
       # Scoped per Cloudflare project, as above. Without the project name two
       # calls from one repository share a group and, because this one cancels
       # in progress, the second preview kills the first.
-      group: preview-${{ github.event.pull_request.number }}-${{ needs.detect-cloudflare.outputs.project-name }}
+      group: preview-${{ github.event.pull_request.number }}-${{ needs.validate-inputs.outputs.project-name }}
       cancel-in-progress: true
     permissions:
       contents: read
@@ -775,7 +760,7 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           command: >-
-            pages project create ${{ needs.detect-cloudflare.outputs.project-name }} --production-branch ${{ inputs.cloudflare-production-branch
+            pages project create ${{ needs.validate-inputs.outputs.project-name }} --production-branch ${{ inputs.cloudflare-production-branch
             }}
           wranglerVersion: ${{ inputs.wrangler-version }}
       - name: Deploy to Cloudflare Pages
@@ -785,7 +770,7 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           command: >-
-            pages deploy ${{ inputs.artifact-path }} --project-name=${{ needs.detect-cloudflare.outputs.project-name }} --branch=${{
+            pages deploy ${{ inputs.artifact-path }} --project-name=${{ needs.validate-inputs.outputs.project-name }} --branch=${{
             github.head_ref }}
           wranglerVersion: ${{ inputs.wrangler-version }}
       - name: Post or update PR comment
@@ -826,11 +811,11 @@ jobs:
   close-preview:
     name: Close Cloudflare preview
     needs:
-      - detect-cloudflare
+      - validate-inputs
     if: >-
       inputs.cloudflare-preview && github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.head.repo.full_name
       == github.repository && github.event.pull_request.user.login != 'renovate[bot]' && github.event.pull_request.user.login
-      != 'dependabot[bot]' && github.actor != 'renovate[bot]' && github.actor != 'dependabot[bot]' && needs.detect-cloudflare.outputs.enabled
+      != 'dependabot[bot]' && github.actor != 'renovate[bot]' && github.actor != 'dependabot[bot]' && needs.validate-inputs.outputs.enabled
       == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -858,5 +843,5 @@ jobs:
           BRANCH: ${{ github.head_ref }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          PROJECT_NAME: ${{ needs.detect-cloudflare.outputs.project-name }}
+          PROJECT_NAME: ${{ needs.validate-inputs.outputs.project-name }}
         run: bash "${RUNNER_TEMP}/devsecninja-pages/scripts/pages/delete-preview-deployments.sh"
