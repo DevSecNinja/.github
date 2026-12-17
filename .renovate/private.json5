@@ -1,0 +1,19 @@
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  description: "Opt-in for private repositories: major updates wait for a tick on the Dependency Dashboard. Extend this from renovate.json5.",
+  // Private repositories pay for Actions minutes (2,000 a month on GitHub
+  // Free), and every push to a Renovate branch re-runs the repository's CI.
+  // Major updates aren't automerged, so an open major PR is rebased and
+  // re-tested again and again until someone merges or closes it. Here a new
+  // major update is only listed on the Dependency Dashboard until the owner
+  // ticks it there, and costs no CI until then. Public repositories don't
+  // need this: their minutes are free.
+  major: {
+    dependencyDashboardApproval: true,
+  },
+  // Renovate's default, stated explicitly: a security fix never waits for
+  // approval, major or not.
+  vulnerabilityAlerts: {
+    dependencyDashboardApproval: false,
+  },
+}
