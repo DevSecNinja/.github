@@ -24,4 +24,5 @@ jobs:
       # with:
       #   cooldown-days: 14
       #   gated-branch-prefixes: "renovate/docker-gated-"
+      #   digest-refresh-registries: ""
       #   status-context: "pr-cooldown"

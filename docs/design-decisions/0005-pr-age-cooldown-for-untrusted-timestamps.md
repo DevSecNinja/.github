@@ -7,7 +7,9 @@ Accepted. Amended by
 non-strict branch protection this relies on is now a stated requirement
 for repositories that require `pr-cooldown`. Amended again: the clock now
 starts when the PR began proposing its current change, not at the latest
-head commit (see "Clock start" below).
+head commit (see "Clock start" below). Amended a third time: callers can opt
+registries that rebuild the same tag in place out of the digest comparison
+(see "Same-tag digest refreshes" below).
 
 ## Context
 
@@ -102,6 +104,33 @@ one commit on the branch, a merge commit, a missing patch, a file list the
 API pages (more than 300 files), a push chain that does not end at the head,
 or an earlier commit that cannot be read.
 
+### Same-tag digest refreshes
+
+Some registries rebuild and re-push the same tag. Docker Hardened Images
+(`dhi.io`) rebuild their images daily, so Renovate refreshes the pinned
+`@sha256:` digest of an open PR every day. Each refresh changes the PR's
+changed lines, so with the rule above the 14-day clock restarted daily and
+no `dhi.io` update ever merged on its own (`DevSecNinja/truenas-apps#1030`,
+`#1209`, `#1404`); security fixes had to be merged by hand.
+
+The reusable workflow therefore takes an optional
+`digest-refresh-registries` input: comma-separated image reference prefixes,
+for example `dhi.io/`. Before the changed lines are compared, a tagged
+reference that starts with a listed prefix loses its `@sha256:` digest:
+
+- a digest refresh of the same tag keeps the clock;
+- a new tag still restarts it;
+- a reference without a tag keeps its digest, because nothing else
+  identifies its content;
+- registries that are not listed, and every caller that leaves the input
+  empty (the default), keep the full comparison.
+
+The trade-off is that the digest that merges may be newer than the one that
+started the clock. For an opted-in registry the soak covers the version, not
+the individual rebuild. That fits a vendor that rebuilds a fixed version to
+pick up patched base layers, and it is why the input is opt-in per
+registry rather than the default.
+
 The gated rule also sets **`rebaseWhen: "conflicted"`**. Renovate's default
 (`auto`, which becomes `behind-base-branch` once automerge is enabled) would
 rebase the PR every time `main` advances. Such a rebase no longer resets the
@@ -125,6 +154,9 @@ A repo that hosts images from the gated registries must:
 2. Add the `pr-cooldown` status check to the branch ruleset's **required status
    checks**. The workflow reports `success` for human and non-gated PRs, so the
    required check never blocks anything else.
+3. Optionally set `digest-refresh-registries` (for example `dhi.io/`) for
+   registries that rebuild the same tag in place; see "Same-tag digest
+   refreshes" above.
 
 A repo that passes an explicit `gated-branch-prefixes` input (rather than
 relying on the default) must switch it to `renovate/docker-gated-`, otherwise
@@ -166,7 +198,8 @@ Docker Hub branches are unaffected.
 - An upstream that releases more often than every 14 days never merges on its
   own: each release restarts the clock (`DevSecNinja/truenas-apps#724`,
   `#829`). That is the price of soaking the exact version that merges; such
-  PRs need the owner.
+  PRs need the owner. Same-tag rebuilds are the exception for registries a
+  caller lists in `digest-refresh-registries`.
 - `pr-cooldown` becomes a load-bearing required check: it must stay in the
   branch ruleset, and the scheduled workflow must keep running for soaked PRs to
   merge.
