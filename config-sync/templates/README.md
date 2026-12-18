@@ -166,13 +166,15 @@ The dprint hook also passes `--allow-no-files`: the shared `dprint.json`
 excludes some Markdown (`CHANGELOG.md`, synced instructions), and dprint exits
 14 when every path it gets is excluded. Each glob lists the root pattern
 (`*.md`) as well, because `**/*.md` doesn't match `README.md` (see the glob
-notes under [Test hooks](#test-hooks)).
+notes under [Test hooks](#test-hooks)). A root pattern also passes files such
+as `-x.sh`, so the linters that get them (shellcheck, yamllint) take `--`
+before `{staged_files}`.
 
 Config-sync never overwrites an existing `.lefthook.toml`, so a repo that
 already has one adopts this by hand: wrap each `stage_fixed` command as above,
 add `stage_fixed = true`, `--allow-no-files` and the `*.md` glob to its dprint
-hook, and add the root patterns to its other globs. The script itself arrives
-with the next config-sync PR.
+hook, and add the root patterns to its other globs with `--` before
+`{staged_files}`. The script itself arrives with the next config-sync PR.
 
 ### Test hooks
 

@@ -18,7 +18,7 @@ fail() {
     exit 1
 }
 
-for tool in dprint yamlfmt shfmt; do
+for tool in dprint yamlfmt shfmt shellcheck yamllint; do
     command -v "${tool}" >/dev/null 2>&1 || fail "${tool} is not installed; run 'mise install'"
 done
 
@@ -124,12 +124,18 @@ grep -Fqx "dprint" <<<"${stage_fixed_names}" || fail "template: dprint must set 
 [ "$(template_value dprint run)" = "${wrapper_prefix}mise exec -- dprint fmt --allow-no-files --' {staged_files}\"" ] ||
     fail "template: dprint must pass --allow-no-files and -- before the paths"
 
-# lefthook's "**/" needs a directory, so "**/*.md" alone skips README.md.
+# lefthook's "**/" needs a directory, so "**/*.md" alone skips README.md. A
+# root pattern passes files such as -x.sh, so the command needs "--" first.
 while IFS=$'\t' read -r name line; do
     while read -r pattern; do
         grep -Fq "\"${pattern#\*\*/}\"" <<<"${line}" ||
             fail "template: ${name} glob has ${pattern} but not ${pattern#\*\*/} for root files"
     done < <(grep -oE '"\*\*/[^"/]+"' <<<"${line}" | tr -d '"')
+    grep -oE '"[^"]*"' <<<"${line}" | grep -qv / || continue
+    run_value="$(template_value "${name}" run)"
+    [[ "${run_value}" == "${wrapper_prefix}"* || "${run_value}" != *"{staged_files}"* ||
+        "${run_value}" == *' -- {staged_files}"' ]] ||
+        fail "template: ${name} globs root files but doesn't pass -- before {staged_files}"
 done < <(template_lines | awk -F'\t' 'index($2, "glob = ") == 1')
 
 echo "✓ .lefthook.toml: stage_fixed commands use the script and globs cover root files."
@@ -143,7 +149,7 @@ cp "${repo_root}/config-sync/files/dprint.json" "${repo_root}/config-sync/files/
 printf '# Title\n\n|a|b|\n|-|-|\n|1|2|\n' >-x.md
 printf '# Changes\n\n|a|b|\n|-|-|\n' >CHANGELOG.md
 printf -- '---\nkey:   value\n' >-x.yaml
-printf 'if true;then\necho x\nfi\n' >-x.sh
+printf '#!/usr/bin/env bash\nif true;then\necho x\nfi\n' >-x.sh
 git add -- -x.md CHANGELOG.md -x.yaml -x.sh
 
 run_template() {
@@ -166,3 +172,21 @@ run_template shfmt -x.sh
 grep -Fxq 'if true; then' -- -x.sh || fail "shfmt: -x.sh was not formatted: $(cat -- -x.sh)"
 
 echo "✓ dprint, yamlfmt and shfmt run through the script with the template's arguments."
+
+# The linters take the formatted root files as paths, not options.
+run_linter() {
+    local name="$1" run_value
+    local -a command
+    shift
+    run_value="$(template_value "${name}" run)"
+    run_value="${run_value#\"mise exec -- }"
+    read -r -a command <<<"${run_value% \{staged_files\}\"}"
+    "${command[@]}" "$@" >"${tmp_dir}/log" 2>&1 ||
+        fail "template ${name} failed on $*: $(cat "${tmp_dir}/log")"
+}
+
+cp "${repo_root}/config-sync/files/.yamllint.yaml" "${repo_root}/config-sync/files/.shellcheckrc" .
+run_linter shellcheck -x.sh
+run_linter yamllint -x.yaml
+
+echo "✓ shellcheck and yamllint read root files that start with a dash."

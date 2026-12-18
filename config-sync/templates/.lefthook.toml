@@ -14,7 +14,8 @@ run = "mise exec -- checkov --skip-download -d ."
 # patterns and leaves out symlinks. See "Formatter hooks and stage_fixed" in
 # config-sync/templates/README.md in DevSecNinja/.github.
 # lefthook's default "**/" needs at least one directory, so each glob also lists
-# the root pattern.
+# the root pattern, and each command passes "--" before the paths so a root
+# file such as -x.sh isn't read as an option.
 [pre-commit.commands.format-yaml]
 run = "bash scripts/lefthook-stage-fixed.sh 'mise exec -- yamlfmt --' {staged_files}"
 glob = ["*.yaml", "*.yml", "**/*.yaml", "**/*.yml"]
@@ -24,7 +25,7 @@ stage_fixed = true
 run = "mise exec -- gitleaks git --staged --redact"
 
 [pre-commit.commands.shellcheck]
-run = "mise exec -- shellcheck {staged_files}"
+run = "mise exec -- shellcheck -- {staged_files}"
 glob = ["*.sh", "**/*.sh"]
 
 [pre-commit.commands.shfmt]
@@ -36,7 +37,7 @@ stage_fixed = true
 run = "mise exec -- trivy fs --scanners misconfig,secret ."
 
 [pre-commit.commands.yamllint]
-run = "mise exec -- yamllint {staged_files}"
+run = "mise exec -- yamllint -- {staged_files}"
 glob = ["*.yaml", "*.yml", "**/*.yaml", "**/*.yml"]
 
 [pre-commit.commands.zizmor]
