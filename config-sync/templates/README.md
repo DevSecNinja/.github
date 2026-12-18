@@ -129,6 +129,53 @@ satisfies it (see
 Hook commands vary by repo. Include only the hooks that match your
 repo’s tech stack.
 
+### Formatter hooks and stage_fixed
+
+A formatter hook sets `stage_fixed = true`, so lefthook re-stages the files it
+fixed and the commit records the formatted copy. Without it, `dprint fmt` or
+`yamlfmt` fixes only the working tree, the commit keeps the unformatted staged
+copy, and only CI's check catches it.
+
+lefthook re-stages with `git add -- <paths>`, and Git reads `*`, `?`, `[`,
+`\` and a leading `:` as pathspec syntax even after `--`, so a file named
+`n[1].md` would also stage unstaged edits to `n1.md`. On a checkout with
+`core.symlinks=false` (the Windows default) a symlink is a plain text file
+holding its target, and a formatter that appends a newline would get a broken
+target committed. config-sync ships
+[`scripts/lefthook-stage-fixed.sh`](../files/scripts/lefthook-stage-fixed.sh)
+for this, and every `stage_fixed` command in the template runs through it:
+
+```toml
+[pre-commit.commands.dprint]
+run = "bash scripts/lefthook-stage-fixed.sh 'mise exec -- dprint fmt --allow-no-files --' {staged_files}"
+glob = ["*.md", "**/*.md"]
+stage_fixed = true
+```
+
+The script fails, before anything is formatted, on a path with pathspec syntax.
+A failed command stages nothing, so the index is unchanged; rename the file. It
+leaves symlinks (mode `120000` in the index) out of the formatter's paths and
+runs nothing when no path is left, because dprint and yamlfmt format the whole
+repository when they get no paths. Its first argument is the command as one
+string, split on whitespace and never evaluated, so it can't hold quotes or
+shell syntax. End it with `--` when the tool accepts it, so a path starting
+with `-` isn't read as an option. `tests/lefthook-stage-fixed.sh` covers the
+script and these template settings.
+
+The dprint hook also passes `--allow-no-files`: the shared `dprint.json`
+excludes some Markdown (`CHANGELOG.md`, synced instructions), and dprint exits
+14 when every path it gets is excluded. Each glob lists the root pattern
+(`*.md`) as well, because `**/*.md` doesn't match `README.md` (see the glob
+notes under [Test hooks](#test-hooks)). A root pattern also passes files such
+as `-x.sh`, so the linters that get them (shellcheck, yamllint) take `--`
+before `{staged_files}`.
+
+Config-sync never overwrites an existing `.lefthook.toml`, so a repo that
+already has one adopts this by hand: wrap each `stage_fixed` command as above,
+add `stage_fixed = true`, `--allow-no-files` and the `*.md` glob to its dprint
+hook, and add the root patterns to its other globs with `--` before
+`{staged_files}`. The script itself arrives with the next config-sync PR.
+
 ### Test hooks
 
 Test hooks follow
