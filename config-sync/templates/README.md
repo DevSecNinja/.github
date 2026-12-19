@@ -171,13 +171,17 @@ without shell scripts never needs shfmt. A repo that has them pins the tool in
 `.mise.toml`; otherwise the hook fails with a missing command. `gitleaks` and
 `cocogitto` run on every commit, so every repo pins them or skips them.
 
-lefthook ignores an `extends` path that doesn't exist, so a repo can add the
-line before the sync PR delivers the file, and listing
-`.lefthook/shared.toml` in `.github/.config-sync-ignore` simply leaves only
-the repo's own hooks.
+lefthook ignores an `extends` path that doesn't exist, so a repo's own hooks
+keep running when the file is missing. Listing `.lefthook/shared.toml` in
+`.github/.config-sync-ignore` only stops updates: a copy that config-sync
+already delivered stays and `extends` keeps loading it. To stop running the
+shared hooks, remove the `extends` line.
 
-**Adopting it in a repo with its own `.lefthook.toml`:** add the `extends`
-line at the top, delete the commands the shared file now provides
+**Adopting it in a repo with its own `.lefthook.toml`:** first merge the
+config-sync PR that delivers `.lefthook/shared.toml` and
+`scripts/lefthook-stage-fixed.sh`; deleting the local commands before that
+leaves the repo without those checks until the sync lands. Then add the
+`extends` line at the top, delete the commands the shared file now provides
 (`actionlint`, `format-yaml`, `gitleaks`, `shellcheck`, `shfmt`, `yamllint`,
 `zizmor`, `dprint`, `commit-msg` `cocogitto` or its local name, and
 `pre-push` `conflict-check`), and keep the rest. Where the repo's version

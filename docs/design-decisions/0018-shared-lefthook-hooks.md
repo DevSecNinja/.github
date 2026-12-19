@@ -73,18 +73,20 @@ or a `.github/.config-sync-ignore` entry before this could ship.
 
 - A fix to a shared command reaches every repo that extends the file with its
   next config-sync pull request, without a pull request per repo.
-- Repos with their own `.lefthook.toml` adopt it once: add the `extends` line,
-  delete the duplicated commands, and add `skip` or `exclude` where they
-  differed. Until then they keep their own commands; the shared file is inert
-  without the `extends` line.
+- Repos with their own `.lefthook.toml` adopt it once, after their config-sync
+  pull request has delivered the shared file: add the `extends` line, delete
+  the duplicated commands, and add `skip` or `exclude` where they differed.
+  Until then they keep their own commands; the shared file is inert without
+  the `extends` line.
 - A repo can't change a shared command's `run` or `glob` under the same name.
   It skips the shared command and adds its own, which keeps the deviation
   visible.
 - Every shared tool a repo's files need must be pinned in its `.mise.toml`.
   `gitleaks` and `cocogitto` run on every commit, so every adopting repo pins
   them or skips them.
-- lefthook ignores a missing `extends` path, so a repo that adds the line
-  first, or lists `.lefthook/shared.toml` in `.github/.config-sync-ignore`,
-  still runs its own hooks.
+- lefthook ignores a missing `extends` path, so a repo's own hooks keep
+  running without the shared file. Listing `.lefthook/shared.toml` in
+  `.github/.config-sync-ignore` only stops updates to a delivered copy; removing
+  the `extends` line stops loading it.
 - A future lefthook release that changes the merge order would break the
   contract; the test runs the pinned version, so a Renovate bump surfaces it.
