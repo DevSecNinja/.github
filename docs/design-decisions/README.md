@@ -29,3 +29,4 @@ that supersedes the old one.
 | [0014](0014-own-test-report-action.md)                         | Report test results with our own JUnit summary action                  | Accepted |
 | [0015](0015-stable-gitleaks-history-fingerprints.md)           | Match gitleaks history alerts on gitleaks' own fingerprint             | Accepted |
 | [0016](0016-scoped-pre-commit-tests.md)                        | Scope pre-commit tests to the staged files                             | Accepted |
+| [0018](0018-shared-lefthook-hooks.md)                          | Share lefthook hooks through a synced file that each repo extends      | Accepted |

@@ -129,6 +129,61 @@ satisfies it (see
 Hook commands vary by repo. Include only the hooks that match your
 repo’s tech stack.
 
+### Shared hooks
+
+The commands every repo runs live in
+[`.lefthook/shared.toml`](../files/.lefthook/shared.toml), which config-sync
+**overwrites** like any file under `config-sync/files/`: actionlint, zizmor,
+yamlfmt, yamllint, shellcheck, shfmt, dprint and gitleaks in `pre-commit`,
+cocogitto in `commit-msg` and the conflict check in `pre-push`. A fix there
+reaches every repo with the next sync PR. The repo's `.lefthook.toml` stays its
+own: the template creates it once and config-sync never touches it again. It
+loads the shared file and adds the repo's hooks (tests, `checkov`, `trivy`,
+Compose checks):
+
+```toml
+extends = [".lefthook/shared.toml"]
+
+[pre-commit]
+parallel = true
+
+[pre-commit.commands.bats]
+run = "bash scripts/lefthook-bats.sh {staged_files}"
+glob = ["scripts/**", "tests/**", ".mise.toml"]
+```
+
+lefthook applies `extends` after the main config
+([order](https://lefthook.dev/configuration/extends/)): a key the shared file
+sets wins over the same key in `.lefthook.toml`, and lefthook merges the two
+key by key. So the shared file sets no hook-level options (`parallel`, `piped`,
+`exclude_tags`) and never sets `skip`, `only`, `exclude` or `tags` on a
+command; `tests/lefthook-shared-config.sh` enforces that and checks the merge
+with the pinned lefthook. A repo:
+
+- turns a shared command off with `skip = true` under the same name, for
+  example `[pre-commit.commands.shfmt]`;
+- narrows one with `exclude = ["vendor/**"]` under the same name;
+- replaces one by skipping it and adding its own command under another name.
+  Redefining `run` or `glob` under the shared name has no effect.
+
+A command with a `glob` runs only when a matching file is staged, so a repo
+without shell scripts never needs shfmt. A repo that has them pins the tool in
+`.mise.toml`; otherwise the hook fails with a missing command. `gitleaks` and
+`cocogitto` run on every commit, so every repo pins them or skips them.
+
+lefthook ignores an `extends` path that doesn't exist, so a repo can add the
+line before the sync PR delivers the file, and listing
+`.lefthook/shared.toml` in `.github/.config-sync-ignore` simply leaves only
+the repo's own hooks.
+
+**Adopting it in a repo with its own `.lefthook.toml`:** add the `extends`
+line at the top, delete the commands the shared file now provides
+(`actionlint`, `format-yaml`, `gitleaks`, `shellcheck`, `shfmt`, `yamllint`,
+`zizmor`, `dprint`, `commit-msg` `cocogitto` or its local name, and
+`pre-push` `conflict-check`), and keep the rest. Where the repo's version
+differed, add `skip` or `exclude` as above. Check that `.mise.toml` pins every
+shared tool the repo's files need.
+
 ### Formatter hooks and stage_fixed
 
 A formatter hook sets `stage_fixed = true`, so lefthook re-stages the files it
@@ -143,7 +198,7 @@ lefthook re-stages with `git add -- <paths>`, and Git reads `*`, `?`, `[`,
 holding its target, and a formatter that appends a newline would get a broken
 target committed. config-sync ships
 [`scripts/lefthook-stage-fixed.sh`](../files/scripts/lefthook-stage-fixed.sh)
-for this, and every `stage_fixed` command in the template runs through it:
+for this, and every `stage_fixed` command in the shared hooks runs through it:
 
 ```toml
 [pre-commit.commands.dprint]
@@ -160,7 +215,7 @@ repository when they get no paths. Its first argument is the command as one
 string, split on whitespace and never evaluated, so it can't hold quotes or
 shell syntax. End it with `--` when the tool accepts it, so a path starting
 with `-` isn't read as an option. `tests/lefthook-stage-fixed.sh` covers the
-script and these template settings.
+script and these settings in the shared hooks and the template.
 
 The dprint hook also passes `--allow-no-files`: the shared `dprint.json`
 excludes some Markdown (`CHANGELOG.md`, synced instructions), and dprint exits
@@ -170,11 +225,12 @@ notes under [Test hooks](#test-hooks)). A root pattern also passes files such
 as `-x.sh`, so the linters that get them (shellcheck, yamllint) take `--`
 before `{staged_files}`.
 
-Config-sync never overwrites an existing `.lefthook.toml`, so a repo that
-already has one adopts this by hand: wrap each `stage_fixed` command as above,
-add `stage_fixed = true`, `--allow-no-files` and the `*.md` glob to its dprint
-hook, and add the root patterns to its other globs with `--` before
-`{staged_files}`. The script itself arrives with the next config-sync PR.
+The shared hooks already have these settings, so a repo that extends
+`.lefthook/shared.toml` gets them with the next sync PR. A repo that keeps its
+own formatter commands wraps each `stage_fixed` command as above, adds
+`stage_fixed = true`, `--allow-no-files` and the `*.md` glob to its dprint
+hook, and adds the root patterns to its other globs with `--` before
+`{staged_files}`.
 
 ### Test hooks
 
@@ -225,10 +281,10 @@ is the reference.
 
 ### Pre-push conflict check
 
-Repos using lefthook add a `pre-push` command that catches a merge conflict
+Repos using lefthook run a `pre-push` command that catches a merge conflict
 before the push starts a CI run. config-sync ships the implementation,
 [`scripts/pre-push-conflict-check.sh`](../files/scripts/pre-push-conflict-check.sh),
-to every repo, and the [`.lefthook.toml`](.lefthook.toml) template runs it:
+to every repo, and the [shared hooks](#shared-hooks) run it:
 
 ```toml
 [pre-push.commands.conflict-check]

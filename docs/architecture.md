@@ -1336,22 +1336,23 @@ The directory tree mirrors the layout in the calling repo: a file at
 repo out of a specific path, list it in `.github/.config-sync-ignore` at
 the repo root.
 
-| File                                                           | Purpose                                               |
-| -------------------------------------------------------------- | ----------------------------------------------------- |
-| `.editorconfig`                                                | Editor formatting defaults                            |
-| `.github/CODEOWNERS`                                           | Canonical CODEOWNERS (default `@DevSecNinja`)         |
-| `.github/instructions/devsecninja-conventions.instructions.md` | Org engineering conventions for AI agents (generated) |
-| `.github/instructions/untrusted-repositories.instructions.md`  | When agents may execute code (generated)              |
-| `.github/instructions/writing-style.instructions.md`           | Writing style for agent-written prose (generated)     |
-| `.github/labels-base.yaml`                                     | Base label set synced to all repos                    |
-| `.gitleaks.toml`                                               | Gitleaks with its default rules                       |
-| `.markdownlint.yaml`                                           | Markdown lint rules                                   |
-| `.shellcheckrc`                                                | ShellCheck configuration                              |
-| `.yamlfmt.yaml`                                                | yamlfmt formatting rules                              |
-| `.yamllint.yaml`                                               | yamllint rules                                        |
-| `dprint.json`                                                  | dprint Markdown formatter config                      |
-| `issue-labeler.yaml`                                           | Issue auto-label rules                                |
-| `pr-labeler.yaml`                                              | PR auto-label rules                                   |
+| File                                                           | Purpose                                                |
+| -------------------------------------------------------------- | ------------------------------------------------------ |
+| `.editorconfig`                                                | Editor formatting defaults                             |
+| `.github/CODEOWNERS`                                           | Canonical CODEOWNERS (default `@DevSecNinja`)          |
+| `.github/instructions/devsecninja-conventions.instructions.md` | Org engineering conventions for AI agents (generated)  |
+| `.github/instructions/untrusted-repositories.instructions.md`  | When agents may execute code (generated)               |
+| `.github/instructions/writing-style.instructions.md`           | Writing style for agent-written prose (generated)      |
+| `.github/labels-base.yaml`                                     | Base label set synced to all repos                     |
+| `.gitleaks.toml`                                               | Gitleaks with its default rules                        |
+| `.lefthook/shared.toml`                                        | Shared lefthook commands that `.lefthook.toml` extends |
+| `.markdownlint.yaml`                                           | Markdown lint rules                                    |
+| `.shellcheckrc`                                                | ShellCheck configuration                               |
+| `.yamlfmt.yaml`                                                | yamlfmt formatting rules                               |
+| `.yamllint.yaml`                                               | yamllint rules                                         |
+| `dprint.json`                                                  | dprint Markdown formatter config                       |
+| `issue-labeler.yaml`                                           | Issue auto-label rules                                 |
+| `pr-labeler.yaml`                                              | PR auto-label rules                                    |
 
 ### Org-wide AI instructions (ai-toolkit)
 
@@ -1416,6 +1417,12 @@ it makes LF the line ending of every text file, and each sync warns when an
 existing `.gitattributes` has no LF default. See
 [`config-sync/templates/README.md`](../config-sync/templates/README.md) for
 details.
+
+A template that holds shared settings stays a thin, repo-owned file that loads
+a synced one, so fixes to the shared part still reach every repo: the
+`.lefthook.toml` template extends the synced `.lefthook/shared.toml`
+([ADR 0018](design-decisions/0018-shared-lefthook-hooks.md)), as
+`renovate.json5` extends the central preset.
 
 ---
 
