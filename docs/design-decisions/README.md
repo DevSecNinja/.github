@@ -29,3 +29,4 @@ that supersedes the old one.
 | [0014](0014-own-test-report-action.md)                         | Report test results with our own JUnit summary action                  | Accepted |
 | [0015](0015-stable-gitleaks-history-fingerprints.md)           | Match gitleaks history alerts on gitleaks' own fingerprint             | Accepted |
 | [0016](0016-scoped-pre-commit-tests.md)                        | Scope pre-commit tests to the staged files                             | Accepted |
+| [0017](0017-test-public-repos-on-push-to-main.md)              | Test public repositories on every push to main                         | Accepted |
