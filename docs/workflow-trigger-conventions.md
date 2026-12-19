@@ -39,9 +39,11 @@ available to repos owned by a personal account.
 Test workflows in **public** repos also run on `push: branches: [main]`, so a
 broken `main` fails on the merge that broke it. That red run on `main` opens a
 [CI failure issue](#ci-failure-issues) right away, instead of the breakage
-surfacing as an unrelated red check on the next PR. Public repos don't use
-Actions minutes, so the extra run is free; in a repo with strict checks it's a
-duplicate run that costs nothing.
+surfacing as an unrelated red check on the next PR. (The issue needs Issues
+enabled; `ci-failure-issue.yml` skips repos without them, leaving the red run
+on `main` as the only signal.) Public repos don't use Actions minutes, so the
+extra run is free; in a repo with strict checks it's a duplicate run that costs
+nothing.
 
 **Private repos stay `pull_request`-only**, because every push run would bill
 minutes. Gate the push run on the repository's visibility rather than leaving
