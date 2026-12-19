@@ -24,12 +24,15 @@ workflow file.
 **Default for CI workflows: `on: pull_request` only**, with one exception:
 test workflows in public repos also run on `push: main` (below).
 
-A green PR does **not** guarantee a green `main`. A `pull_request` run tests
-the PR merged into `main` as it was when the run started. Our branch
-protection doesn't require branches to be up to date before merging, so two
-PRs can each pass against an older `main` and still break it together once
-both land. Only strict status checks ("Require branches to be up to date") or
-a merge queue rule that out, and we don't use either by default.
+A green PR doesn't always mean a green `main`. A `pull_request` run tests
+the PR merged into `main` as it was when the run started. Only strict status
+checks ("Require branches to be up to date") make that the commit that lands.
+[ADR 0013](design-decisions/0013-rebase-automerge-branches-when-behind.md)
+makes them the standard for public repos, but not every repo has them:
+repos that require `pr-cooldown` keep them off, and the setting can be missing
+or drift. Without them, two PRs can each pass against an older `main` and
+still break it together once both land. Merge queues, the other fix, aren't
+available to repos owned by a personal account.
 
 ### Test workflows on `push: main` (public repos only)
 
@@ -37,7 +40,8 @@ Test workflows in **public** repos also run on `push: branches: [main]`, so a
 broken `main` fails on the merge that broke it. That red run on `main` opens a
 [CI failure issue](#ci-failure-issues) right away, instead of the breakage
 surfacing as an unrelated red check on the next PR. Public repos don't use
-Actions minutes, so the extra run is free.
+Actions minutes, so the extra run is free; in a repo with strict checks it's a
+duplicate run that costs nothing.
 
 **Private repos stay `pull_request`-only**, because every push run would bill
 minutes. Gate the push run on the repository's visibility rather than leaving
