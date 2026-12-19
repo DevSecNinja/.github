@@ -28,8 +28,8 @@ pattern_for() {
 }
 
 WORKFLOW_PATTERN="$(pattern_for "Process tool versions in GitHub Actions workflows")" \
-ANSIBLE_PATTERN="$(pattern_for "Process versions in Ansible inventory YAML files")" \
-REPO_ROOT="${repo_root}" python3 - <<'PY'
+    ANSIBLE_PATTERN="$(pattern_for "Process versions in Ansible inventory YAML files")" \
+    REPO_ROOT="${repo_root}" python3 - <<'PY'
 import os
 import re
 import sys
