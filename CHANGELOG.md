@@ -2,6 +2,28 @@
 
 All notable changes to this project will be documented in this file.
 
+## [6.2.0](https://github.com/DevSecNinja/.github/compare/v6.1.0...v6.2.0) (2026-12-19)
+
+
+### 🚀 Features
+
+* **config-sync:** ship the pre-push conflict check script and lefthook command ([#765](https://github.com/DevSecNinja/.github/issues/765)) ([80cc984](https://github.com/DevSecNinja/.github/commit/80cc984c9e55ec68b7ffb9dbd7ef803697f6dd93))
+* **renovate:** keep the .mise.toml min_version floor 30 days behind mise releases ([#761](https://github.com/DevSecNinja/.github/issues/761)) ([b51387f](https://github.com/DevSecNinja/.github/commit/b51387fbc8a0e5eef6a93462ca84e6e631e4a4fd))
+
+
+### 🐛 Bug Fixes
+
+* **ci-failure-issue:** recognize successful workflow reruns ([#741](https://github.com/DevSecNinja/.github/issues/741)) ([7c7d7e1](https://github.com/DevSecNinja/.github/commit/7c7d7e10777a7e23a47778d1c7e14155562aaada))
+* **config-sync:** stage formatter fixes safely in the lefthook template ([#770](https://github.com/DevSecNinja/.github/issues/770)) ([412a122](https://github.com/DevSecNinja/.github/commit/412a1224cb9b5126925c3f44a1934d4fe0018b99))
+* **deps:** update all non-major dependencies [automerge] ([#771](https://github.com/DevSecNinja/.github/issues/771)) ([3012b10](https://github.com/DevSecNinja/.github/commit/3012b105704c80a66232868a7ddfa2b343540904))
+* **github-release:** update release dprint/dprint-plugin-markdown to v0.30.1 [automerge] ([#772](https://github.com/DevSecNinja/.github/issues/772)) ([f796b60](https://github.com/DevSecNinja/.github/commit/f796b607ca41d095c840ed2707383fe48ab5df31))
+* **renovate:** keep the jdx/mise version pins out of the weekly batch ([#753](https://github.com/DevSecNinja/.github/issues/753)) ([fb72353](https://github.com/DevSecNinja/.github/commit/fb72353fa54a4e96140bd1515a72951e05ccb19c))
+
+
+### ⚡ Performance
+
+* **lint:** fold the zizmor gate into all linters and share the mise tool cache ([#734](https://github.com/DevSecNinja/.github/issues/734)) ([965804d](https://github.com/DevSecNinja/.github/commit/965804d6bbf95714cc399d17afac666501d09507))
+
 ## [6.1.0](https://github.com/DevSecNinja/.github/compare/v6.0.1...v6.1.0) (2026-12-13)
 
 
