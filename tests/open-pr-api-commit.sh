@@ -450,6 +450,16 @@ grep -Fq "model.bin is a Git LFS pointer" "${tmp_dir}/run-7b.log" || fail "no cl
 [ "$(remote_tip "${branch}")" = "${before}" ] || fail "a failed run must not touch the branch"
 no_tmp_refs "lfs"
 
+# 7b2. A binary whose first line matches the LFS header only once its NUL
+# bytes are dropped is not a pointer and commits normally.
+nul_header="${tmp_dir}/nul-header"
+new_checkout "${nul_header}"
+printf 'ver\000sion https://git-lfs.github.com/spec/v1\n' >"${nul_header}/model.bin"
+run_action "${nul_header}" "${tmp_dir}/output-7b2" >"${tmp_dir}/run-7b2.log" 2>&1 ||
+    fail "a binary that only looks like an LFS pointer without its NUL bytes must commit: $(cat "${tmp_dir}/run-7b2.log")"
+no_tmp_refs "nul-header"
+before="$(remote_tip "${branch}")"
+
 # 7c. A mode change on an existing file fails instead of being dropped.
 chmod_dir="${tmp_dir}/chmod"
 new_checkout "${chmod_dir}"
