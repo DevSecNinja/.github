@@ -448,7 +448,7 @@ artifact_names="$(grep -E '^          name: gitleaks-findings' "${workflow}" | s
 # job is never continue-on-error, and in single-job mode the report step fails
 # on the gitleaks steps while the job can't be continue-on-error. The zizmor
 # gate (lint-zizmor-blocking) shares the same two expressions.
-gitleaks_job="$(sed -n '/^  gitleaks:$/,/^  [a-z-]*:$/p' "${workflow}" | sed '/^    steps:$/q')"
+gitleaks_job="$(sed -n '/^  gitleaks:$/,/^  [a-z-]*:$/p' "${workflow}" | sed -n '1,/^    steps:$/p')"
 grep -Fq 'continue-on-error' <<<"${gitleaks_job}" &&
     fail "the gitleaks job must not be continue-on-error: ${gitleaks_job}"
 

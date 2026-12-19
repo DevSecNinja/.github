@@ -32,7 +32,7 @@ grep -Fq 'run: bash "${GITHUB_ACTION_PATH}/commit.sh"' "${action}" ||
 # shellcheck disable=SC2016 # Literal text in action.yml.
 grep -Fq 'COMMIT_METHOD: ${{ inputs.commit-method }}' "${action}" ||
     fail "${action} does not pass commit-method to commit.sh"
-awk '/^  commit-method:/ { found = 1 } found && /^    default:/ { print $2; exit }' "${action}" | grep -Fxq git ||
+grep -Fxq git < <(awk '/^  commit-method:/ { found = 1 } found && /^    default:/ { print $2; exit }' "${action}") ||
     fail "commit-method must keep defaulting to git; changing it is a breaking change"
 
 export GIT_CONFIG_GLOBAL="${tmp_dir}/gitconfig"
@@ -393,7 +393,7 @@ new_tip="$(remote_tip "${branch}")"
 [ "${new_tip}" != "${tip}" ] || fail "branch was not updated"
 [ "$(git -C "${origin}" rev-parse "${new_tip}^")" = "$(remote_tip main)" ] || fail "updated branch must be one commit on main"
 [ "$(git -C "${origin}" show "${new_tip}:config.txt")" = "synced again" ] || fail "updated branch has the wrong content"
-git -C "${origin}" reflog show --format=%H "refs/heads/${branch}" | grep -Fxq "$(remote_tip main)" &&
+grep -Fxq "$(remote_tip main)" < <(git -C "${origin}" reflog show --format=%H "refs/heads/${branch}") &&
     fail "the working branch was reset to main, which would close its PR"
 no_tmp_refs "update"
 

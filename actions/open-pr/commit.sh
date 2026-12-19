@@ -207,7 +207,7 @@ commit_with_api() {
         # The API can't upload Git LFS objects, so a changed pointer would
         # reference content that only exists on the runner.
         if [ "${size}" -lt 1024 ] &&
-            git cat-file blob "${new_sha}" | head -n 1 | grep -Fxq 'version https://git-lfs.github.com/spec/v1'; then
+            [ "$(git cat-file blob "${new_sha}" | head -n 1)" = 'version https://git-lfs.github.com/spec/v1' ]; then
             echo "::error::${path} is a Git LFS pointer, and createCommitOnBranch can't upload LFS objects. Use commit-method: git for this change." >&2
             exit 1
         fi
@@ -278,10 +278,10 @@ commit_with_api() {
     tmp_ref="refs/heads/open-pr-tmp/${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-1}-${RANDOM}${RANDOM}"
     update_refs "$(jq -cn --arg name "${tmp_ref}" --arg before "${zero_oid}" --arg after "${parent}" \
         '[{name: $name, beforeOid: $before, afterOid: $after}]')" || {
-        tmp_ref=""
-        echo "::error::Could not create a temporary branch for the commit." >&2
-        exit 1
-    }
+            tmp_ref=""
+            echo "::error::Could not create a temporary branch for the commit." >&2
+            exit 1
+        }
 
     # shellcheck disable=SC2016 # GraphQL variables, not shell expansions.
     jq -n \

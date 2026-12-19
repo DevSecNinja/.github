@@ -352,7 +352,7 @@ fi
 # Label Sync deletes labels the org-wide base doesn't declare; the issue is found by its label.
 labels_base="${repo_root}/config-sync/files/.github/labels-base.yaml"
 color="$(sed -n 's/.*gh label create "${LABEL}" --color \([0-9a-f]*\).*/\1/p' "${sync_script}")"
-grep -A1 -x -- '- name: broken-links' "${labels_base}" | grep -Fqx -- "  color: \"${color}\"" ||
+grep -Fqx -- "  color: \"${color}\"" < <(grep -A1 -x -- '- name: broken-links' "${labels_base}") ||
     fail "labels-base.yaml must declare broken-links with color ${color}, as sync-issue.sh creates it"
 
 echo "✓ links: inputs.sh picks the changed files and sync-issue.sh keeps one broken-links issue."
