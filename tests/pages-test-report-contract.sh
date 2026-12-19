@@ -19,9 +19,9 @@ fail() {
 }
 
 # The new inputs are off by default, so existing callers are unchanged.
-grep -A8 -E '^      test-report-paths:' "${workflow}" | grep -Fq 'default: ""' ||
+grep -Fq 'default: ""' < <(grep -A8 -E '^      test-report-paths:' "${workflow}") ||
     fail "test-report-paths must default to an empty string"
-grep -A4 -E '^      test-report-title:' "${workflow}" | grep -Fq 'default: "Tests"' ||
+grep -Fq 'default: "Tests"' < <(grep -A4 -E '^      test-report-title:' "${workflow}") ||
     fail "test-report-title must default to Tests"
 
 test_job="$(sed -n '/^  test:$/,/^  deploy:$/p' "${workflow}")"

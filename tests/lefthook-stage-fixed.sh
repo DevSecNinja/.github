@@ -131,7 +131,7 @@ while IFS=$'\t' read -r name line; do
         grep -Fq "\"${pattern#\*\*/}\"" <<<"${line}" ||
             fail "template: ${name} glob has ${pattern} but not ${pattern#\*\*/} for root files"
     done < <(grep -oE '"\*\*/[^"/]+"' <<<"${line}" | tr -d '"')
-    grep -oE '"[^"]*"' <<<"${line}" | grep -qv / || continue
+    grep -qv / < <(grep -oE '"[^"]*"' <<<"${line}") || continue
     run_value="$(template_value "${name}" run)"
     [[ "${run_value}" == "${wrapper_prefix}"* || "${run_value}" != *"{staged_files}"* ||
         "${run_value}" == *' -- {staged_files}"' ]] ||
