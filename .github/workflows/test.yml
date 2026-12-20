@@ -10,9 +10,18 @@ on:
 permissions:
   contents: read
 
+# A newer push to a PR cancels its running run; a running main run is never
+# cancelled (workflow-trigger-conventions.md).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   renovate-presets:
     name: Renovate preset checks
+    # Public repos also test every push to main; private repos skip the push
+    # run before a runner starts, so it bills no Actions minutes (ADR 0017).
+    if: github.event_name != 'push' || !github.event.repository.private
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

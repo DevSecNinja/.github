@@ -520,6 +520,25 @@ links_scenarios = [
 for name, context, expected in links_scenarios:
     check("links.yml", name, running_jobs(links, context), expected)
 
+
+# test.yml: public repos test every push to main; private repos skip push runs
+# without starting a runner (ADR 0017).
+def test_context(event_name, *, private):
+    return {"github": {"event_name": event_name, "event": {"repository": {"private": private}}}}
+
+
+test = parse_jobs(WORKFLOWS / "test.yml")
+TESTS = {"renovate-presets"}
+test_scenarios = [
+    ("public repo, pull request", test_context("pull_request", private=False), TESTS),
+    ("public repo, push to main", test_context("push", private=False), TESTS),
+    ("private repo, pull request", test_context("pull_request", private=True), TESTS),
+    ("private repo, push to main", test_context("push", private=True), NOTHING),
+    ("private repo, workflow_dispatch", test_context("workflow_dispatch", private=True), TESTS),
+]
+for name, context, expected in test_scenarios:
+    check("test.yml", name, running_jobs(test, context), expected)
+
 if failures:
     print(f"✖ {len(failures)} job-condition scenario(s) failed:", file=sys.stderr)
     for failure in failures:
@@ -528,6 +547,6 @@ if failures:
 
 print(
     f"✓ Job conditions: {len(pages_scenarios)} pages.yml, {len(lint_scenarios)} lint.yml, "
-    f"{len(labeler_scenarios)} labeler.yml and {len(links_scenarios)} links.yml scenarios run exactly "
-    f"the expected jobs."
+    f"{len(labeler_scenarios)} labeler.yml, {len(links_scenarios)} links.yml and "
+    f"{len(test_scenarios)} test.yml scenarios run exactly the expected jobs."
 )
