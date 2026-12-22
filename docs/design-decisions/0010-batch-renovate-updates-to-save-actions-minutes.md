@@ -54,7 +54,12 @@ bumping a pin (workflows) or automatically (Renovate presets are read from
   is the last one in `groups.json5`, so it overrides the specific groups (mise,
   postgres, vite, chezmoi) for non-major updates — those still land together,
   just in the weekly PR — while the specific groups keep their own PRs for
-  major updates.
+  major updates. _Changed later: the `mise` group (the `jdx/mise` version
+  pins) now follows the batch rule and keeps its own `renovate/mise` branch.
+  In the batch, the `.mise.toml` `min_version` pin shared a branch with the
+  mise `[tools]` updates; Renovate passed it to `mise lock`, which rejects
+  `jdx/mise`, so `mise.lock` stayed stale and CI failed
+  (DevSecNinja/truenas-apps#985)._
 - **Opt-outs keep their own branch** (`packageRules.json5`, after the group):
   every `docker-gated-` dependency (ADR 0005) and the dotfiles devcontainer
   image set `groupName: null`. A gated dependency inside the group would lose

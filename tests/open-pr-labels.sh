@@ -111,7 +111,7 @@ grep -Fq -- "--label apm-sync --label merge: manual" "${STATE}/calls" || fail "P
 run_case uncreatable $'apm-sync\nbug' "" apm-sync || fail "PR creation failed when a label could not be created"
 grep -Fxq "created=true" "${STATE}/output" || fail "expected a new PR without the uncreatable label"
 grep -Fq "::warning::Label 'apm-sync'" "${STATE}/log" || fail "expected a warning for the dropped label"
-grep -F "pr create" "${STATE}/calls" | grep -Fq -- "--label apm-sync" && fail "uncreatable label must not be passed to gh"
+grep -Fq -- "--label apm-sync" < <(grep -F "pr create" "${STATE}/calls") && fail "uncreatable label must not be passed to gh"
 
 # 3. A reused PR gets the labels added.
 run_case reuse $'apm-sync\nbug' pr-exists || fail "reusing the existing PR failed: $(cat "${STATE}/log")"
@@ -127,12 +127,12 @@ grep -Fq "pr edit" "${STATE}/calls" && fail "no pr edit expected without labels"
 #    is kept, not dropped.
 run_case recheck $'bug' "" "" bug || fail "PR creation failed when a label lookup failed once"
 grep -Fq "::warning::" "${STATE}/log" && fail "an existing label must not be dropped after a failed lookup"
-grep -F "pr create" "${STATE}/calls" | grep -Fq -- "--label bug" || fail "existing label was dropped after a failed lookup"
+grep -Fq -- "--label bug" < <(grep -F "pr create" "${STATE}/calls") || fail "existing label was dropped after a failed lookup"
 
 # 6. draft: true opens a draft PR; the default does not.
-grep -F "pr create" "${tmp_dir}/none/calls" | grep -Fq -- "--draft" && fail "a PR must not be a draft by default"
+grep -Fq -- "--draft" < <(grep -F "pr create" "${tmp_dir}/none/calls") && fail "a PR must not be a draft by default"
 DRAFT_INPUT=true run_case draft "" || fail "draft PR creation failed"
-grep -F "pr create" "${STATE}/calls" | grep -Fq -- "--draft" || fail "draft: true did not open a draft PR"
+grep -Fq -- "--draft" < <(grep -F "pr create" "${STATE}/calls") || fail "draft: true did not open a draft PR"
 
 # 7. A failed create with no open PR to reuse fails the step.
 mkdir -p "${tmp_dir}/broken" && touch "${tmp_dir}/broken/create-fails"

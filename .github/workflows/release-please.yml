@@ -12,8 +12,11 @@ name: Reusable — Release Please
 #   2. When that release PR is merged, creates the `vX.Y.Z` git tag
 #      pointing at the merge commit. Depending on the caller's config,
 #      release-please either creates the GitHub Release directly
-#      (`skip-github-release: false`) or leaves release publication to a
-#      tag-triggered workflow (`skip-github-release: true`).
+#      (`draft: false`) or creates a draft Release and pushes the tag
+#      right away (`draft: true`, `force-tag-creation: true`) for a
+#      tag-triggered workflow to complete and publish. Callers keep
+#      `skip-github-release: false`: with `true`, release-please creates
+#      no tag either.
 #
 # Branch protection is fully respected: the chore commit always lands
 # via PR through normal CI. No bypass actor is needed.

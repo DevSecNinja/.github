@@ -21,13 +21,84 @@ workflow file.
 
 ## Trigger surface
 
-**Default for CI workflows: `on: pull_request` only.**
-Branch protection guarantees the merge commit is identical to the last
-PR head that passed checks, so re-running the same lint/test on
-`push: main` immediately after merge is duplicate work.
+**Default for CI workflows: `on: pull_request` only**, with one exception:
+test workflows in public repos also run on `push: main` (below).
 
-Keep `push: branches: [main]` **only** when the workflow has
-post-merge-only work to do:
+A green PR doesn't always mean a green `main`. A `pull_request` run tests
+the PR merged into `main` as it was when the run started. Only strict status
+checks ("Require branches to be up to date") make that the commit that lands.
+[ADR 0013](design-decisions/0013-rebase-automerge-branches-when-behind.md)
+makes them the standard for public repos, but not every repo has them:
+repos that require `pr-cooldown` keep them off, and the setting can be missing
+or drift. Without them, two PRs can each pass against an older `main` and
+still break it together once both land. Merge queues, the other fix, aren't
+available to repos owned by a personal account.
+
+### Test workflows on `push: main` (public repos only)
+
+Test workflows in **public** repos also run on `push: branches: [main]`, so a
+broken `main` fails on the merge that broke it. That red run on `main` opens a
+[CI failure issue](#ci-failure-issues) right away, instead of the breakage
+surfacing as an unrelated red check on the next PR. (The issue needs Issues
+enabled; `ci-failure-issue.yml` skips repos without them, leaving the red run
+on `main` as the only signal.) Public repos don't use Actions minutes, so the
+extra run is free; in a repo with strict checks it's a duplicate run that costs
+nothing.
+
+**Private repos stay `pull_request`-only**, because every push run would bill
+minutes. Gate the push run on the repository's visibility rather than leaving
+the trigger out, so a repo that turns private stops paying (and one that turns
+public starts testing `main`) without a workflow change:
+
+```yaml
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    # Public repos also test every push to main; private repos skip the push
+    # run before a runner starts, so it bills no Actions minutes.
+    if: github.event_name != 'push' || !github.event.repository.private
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # Your test steps.
+```
+
+- Put the `if:` on **every job without `needs:`**. Jobs that need a skipped job
+  are skipped too, unless their `if:` calls a status function such as
+  `always()` or `failure()`; repeat the gate on those.
+- A skipped job never gets a runner and bills nothing. A private repo's push
+  run still appears in the Actions tab, with every job skipped and the run
+  concluded `skipped`. `ci-failure-issue.yml` ignores that conclusion, so no
+  runner starts there either.
+- `pull_request` and `workflow_dispatch` runs are unaffected in every repo.
+- Concurrency cancels PR runs only. A running `main` run is never cancelled, so
+  a red result can't be wiped out by the next merge. A queued `main` run is
+  superseded by a newer push, which tests the same breakage plus the new
+  commit.
+- Don't skip Renovate's automerge pushes: two automerged updates can break
+  `main` together just as two human PRs can.
+
+Lint workflows keep their own rule: public repos already run lint on
+`push: main` for code scanning (below).
+
+See [ADR 0017](design-decisions/0017-test-public-repos-on-push-to-main.md).
+
+### Other `push: main` workflows
+
+Keep `push: branches: [main]` in other CI workflows **only** when the workflow
+has post-merge-only work to do:
 
 - **Documentation publishing** (e.g. `docs.yml` deploys mkdocs/Pages
   from `main`).
@@ -90,7 +161,7 @@ a lot of incidental events
 Always set workflow-level concurrency. The right shape depends on
 whether mid-run cancellation is safe.
 
-**For PR-validation CI (lint / test) — cancellable:**
+**For PR-only CI (lint / test without a `push` trigger) — cancellable:**
 
 ```yaml
 concurrency:
@@ -115,7 +186,7 @@ partially-deployed Pages builds, release-please's own retry-on-empty-PR
 logic interrupted mid-write. Let the run finish; queue the next one.
 
 **For workflows triggered by both PRs and pushes (Pages, lint with SARIF
-upload) — cancel PR runs only:**
+upload, tests in public repos) — cancel PR runs only:**
 
 ```yaml
 concurrency:
@@ -205,10 +276,12 @@ Conventions:
    [DevSecNinja/dotfiles#265](https://github.com/DevSecNinja/dotfiles/pull/265)
    and
    [DevSecNinja/truenas-apps#317](https://github.com/DevSecNinja/truenas-apps/pull/317).
-2. **Don't add `notify-irm` to PR-only CI workflows** (lint, test,
-   `ci`). Without `push: main` it's unreachable, and pages on
-   PR-validation are low-value: failed PRs can't merge anyway, and the
-   author is already looking at the run.
+2. **Don't add `notify-irm` to CI workflows** (lint, test, `ci`). In
+   PR-only workflows it's unreachable, and pages on PR-validation are
+   low-value: failed PRs can't merge anyway, and the author is already
+   looking at the run. A red `push: main` run of a test or lint workflow
+   opens a [CI failure issue](#ci-failure-issues) instead; a broken
+   `main` blocks merges but isn't an outage worth a page.
 3. **Page on workflows that produce real artifacts or modify shared
    state**: deploy, release publish, release-please, docs publish,
    scheduled scans.
@@ -257,11 +330,14 @@ Two publication patterns are supported:
    `skip-github-release: false` and do not add a competing tag publisher.
    Release Please creates both the `vX.Y.Z` tag and the GitHub Release.
    This is the default for simple consumers.
-2. **Split tag publisher.** Configure `skip-github-release: true` and
-   run `release.yml` on `push: tags: ["v*"]`. Release Please still
-   creates the tag; the option skips only the formal GitHub Release.
-   Use this only when the publisher must own assets, attestations,
-   custom notes, or publication.
+2. **Split tag publisher.** Configure `skip-github-release: false`,
+   `draft: true` and `force-tag-creation: true`, and run the publisher
+   on `push: tags: ["v*"]`. Release Please creates a draft release and
+   pushes the tag; the publisher adds its assets and notes and
+   publishes the draft with `gh release edit --draft=false`. Use this
+   only when the publisher must own assets, attestations, container
+   images or custom notes. Don't use `skip-github-release: true`: then
+   Release Please creates no tag and the publisher never runs.
 
 **Trigger downstream release workflows on `push: tags`, NOT on
 `release: created`.** Tag-push events are the stable handoff from
@@ -271,9 +347,15 @@ and
 [DevSecNinja/dotfiles#266](https://github.com/DevSecNinja/dotfiles/pull/266)
 for the diagnosis trail.
 
-Pattern B is compatible with **Immutable Releases** because only the
-publisher creates the formal release after its assets and attestations
-are ready.
+Pattern B is compatible with **Immutable Releases** because drafts are
+mutable: the release locks only when the publisher flips it to
+published, after its assets and attestations are ready. Release Please
+pushes the tag just before it creates the draft, so the publisher waits
+for the draft with a bounded retry before it touches it. Run the
+publishing job in a fixed concurrency group with `queue: max`, so a new
+run queues instead of cancelling a waiting one. The queue doesn't order
+runs by version, so the publisher moves `latest` only when no newer
+release already holds it.
 
 `workflow_dispatch` as a manual escape hatch is fine for one-offs
 (re-publish a botched release, etc.) but tightens immutability if
@@ -297,16 +379,17 @@ to make this automatic.
 
 ## Quick reference
 
-| Workflow type               | Triggers                                                    | Concurrency    | Notify IRM |
-| --------------------------- | ----------------------------------------------------------- | -------------- | ---------- |
-| Lint / test (PR-validation) | `pull_request`                                              | cancel=true    | no         |
-| Lint with SARIF upload      | `pull_request`, `push: main`                                | cancel=PR only | no         |
-| Docs publish                | `push: main`, `pull_request` (preview-only)                 | cancel=PR only | yes        |
-| release-please              | `push: main`, `workflow_dispatch`                           | cancel=false   | yes        |
-| Release publish             | `push: tags ["v*"]`                                         | cancel=false   | yes        |
-| Image security scan         | `schedule`, `workflow_dispatch`, `pull_request`             | cancel=false   | yes        |
-| Label sync                  | `push: main` (apply), `pull_request` (validate), `schedule` | cancel=false   | optional   |
-| Reusable workflow           | `workflow_call`                                             | none (caller)  | n/a        |
+| Workflow type             | Triggers                                                    | Concurrency    | Notify IRM |
+| ------------------------- | ----------------------------------------------------------- | -------------- | ---------- |
+| Lint without SARIF upload | `pull_request`                                              | cancel=true    | no         |
+| Lint with SARIF upload    | `pull_request`, `push: main`                                | cancel=PR only | no         |
+| Test                      | `pull_request`, `push: main` (jobs skip push when private)  | cancel=PR only | no         |
+| Docs publish              | `push: main`, `pull_request` (preview-only)                 | cancel=PR only | yes        |
+| release-please            | `push: main`, `workflow_dispatch`                           | cancel=false   | yes        |
+| Release publish           | `push: tags ["v*"]`                                         | cancel=false   | yes        |
+| Image security scan       | `schedule`, `workflow_dispatch`, `pull_request`             | cancel=false   | yes        |
+| Label sync                | `push: main` (apply), `pull_request` (validate), `schedule` | cancel=false   | optional   |
+| Reusable workflow         | `workflow_call`                                             | none (caller)  | n/a        |
 
 ---
 

@@ -136,8 +136,8 @@ for update in minor patch; do
     result="$(jq -c --argjson dep "${dep}" --argjson base "${base}" -f "${repo_root}/tests/lib/renovate-effective.jq" <<<"${rules}")"
     jq -e '.enabled == true and has("groupName") and .groupName == null and .minimumReleaseAge == "14 days" and .automerge == true' \
         <<<"${result}" >/dev/null || {
-        echo "error: dprint plugin ${update} update must keep the soak and automerge in its own PR: ${result}" >&2
-        exit 1
-    }
+            echo "error: dprint plugin ${update} update must keep the soak and automerge in its own PR: ${result}" >&2
+            exit 1
+        }
 done
 echo "Renovate dprint plugin updates: own PR, soaked"

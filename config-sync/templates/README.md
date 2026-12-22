@@ -119,10 +119,231 @@ a `.github/.config-sync-ignore` entry for it is no longer needed.
 Repos include only the tools they need. The template has a superset of
 common tools. Remove entries you don’t use.
 
+Renovate keeps `min_version` about 30 days behind the latest mise release, so
+a mise from WinGet or another package manager that ships releases late still
+satisfies it (see
+[Safety nets](../../docs/architecture.md#safety-nets)).
+
 ## .lefthook.toml
 
 Hook commands vary by repo. Include only the hooks that match your
 repo’s tech stack.
+
+### Shared hooks
+
+The commands every repo runs live in
+[`.lefthook/shared.toml`](../files/.lefthook/shared.toml), which config-sync
+**overwrites** like any file under `config-sync/files/`: actionlint, zizmor,
+yamlfmt, yamllint, shellcheck, shfmt, dprint and gitleaks in `pre-commit`,
+cocogitto in `commit-msg` and the conflict check in `pre-push`. A fix there
+reaches every repo with the next sync PR. The repo's `.lefthook.toml` stays its
+own: the template creates it once and config-sync never touches it again. It
+loads the shared file and adds the repo's hooks (tests, `checkov`, `trivy`,
+Compose checks):
+
+```toml
+extends = [".lefthook/shared.toml"]
+
+[pre-commit]
+parallel = true
+
+[pre-commit.commands.bats]
+run = "bash scripts/lefthook-bats.sh {staged_files}"
+glob = ["scripts/**", "tests/**", ".mise.toml"]
+```
+
+lefthook applies `extends` after the main config
+([order](https://lefthook.dev/configuration/extends/)): a key the shared file
+sets wins over the same key in `.lefthook.toml`, and lefthook merges the two
+key by key. So the shared file sets no hook-level options (`parallel`, `piped`,
+`exclude_tags`) and never sets `skip`, `only`, `exclude` or `tags` on a
+command; `tests/lefthook-shared-config.sh` enforces that and checks the merge
+with the pinned lefthook. A repo:
+
+- turns a shared command off with `skip = true` under the same name, for
+  example `[pre-commit.commands.shfmt]`;
+- narrows one with `exclude = ["vendor/**"]` under the same name;
+- replaces one by skipping it and adding its own command under another name.
+  Redefining `run` or `glob` under the shared name has no effect.
+
+A command with a `glob` runs only when a matching file is staged, so a repo
+without shell scripts never needs shfmt. A repo that has them pins the tool in
+`.mise.toml`, and `gitleaks` and `cocogitto` run on every commit, so every repo
+pins them or skips them. Only a repo pin fixes the version. The shared commands
+call `mise exec -- <tool>`: for a tool the repo doesn't pin, that runs the
+version in the developer's global mise config, otherwise the binary on `PATH`,
+and fails only when neither has it, as on a fresh CI runner or devcontainer.
+`mise exec <tool> --` would install only the named tool, but without a repo pin
+it always installs and runs `latest`, so a missing pin never shows up. The cost
+of the plain form is that the first hook run in a fresh clone installs every
+tool in `.mise.toml`, as `mise install` would.
+
+lefthook ignores an `extends` path that doesn't exist, so a repo's own hooks
+keep running when the file is missing, as long as every table in its
+`.lefthook.toml` has its own `run`. A table that only sets `skip` or `exclude`
+on a shared command has no `run` without the shared file, and lefthook then
+fails every hook run with `either run, script, or group must be provided`. A
+repo with such a table adopts the shared file only after the sync PR has
+merged. Listing `.lefthook/shared.toml` in `.github/.config-sync-ignore` only
+stops updates: a copy that config-sync already delivered stays and `extends`
+keeps loading it. To stop running the shared hooks, remove the `extends` line
+and any `skip` or `exclude` table for a shared command.
+
+**Adopting it in a repo with its own `.lefthook.toml`:** first merge the
+config-sync PR that delivers `.lefthook/shared.toml` and
+`scripts/lefthook-stage-fixed.sh`; deleting the local commands before that
+leaves the repo without those checks until the sync lands. Then add the
+`extends` line at the top, delete the commands the shared file now provides
+(`actionlint`, `format-yaml`, `gitleaks`, `shellcheck`, `shfmt`, `yamllint`,
+`zizmor`, `dprint`, `commit-msg` `cocogitto` or its local name, and
+`pre-push` `conflict-check`), and keep the rest. Where the repo's version
+differed, add `skip` or `exclude` as above; such a table is also why the sync
+PR has to merge first. Check that `.mise.toml` pins every shared tool the
+repo's files need.
+
+### Formatter hooks and stage_fixed
+
+A formatter hook sets `stage_fixed = true`, so lefthook re-stages the files it
+fixed and the commit records the formatted copy. Without it, `dprint fmt` or
+`yamlfmt` fixes only the working tree, the commit keeps the unformatted staged
+copy, and only CI's check catches it.
+
+lefthook re-stages with `git add -- <paths>`, and Git reads `*`, `?`, `[`,
+`\` and a leading `:` as pathspec syntax even after `--`, so a file named
+`n[1].md` would also stage unstaged edits to `n1.md`. On a checkout with
+`core.symlinks=false` (the Windows default) a symlink is a plain text file
+holding its target, and a formatter that appends a newline would get a broken
+target committed. config-sync ships
+[`scripts/lefthook-stage-fixed.sh`](../files/scripts/lefthook-stage-fixed.sh)
+for this, and every `stage_fixed` command in the shared hooks runs through it:
+
+```toml
+[pre-commit.commands.dprint]
+run = "bash scripts/lefthook-stage-fixed.sh 'mise exec -- dprint fmt --allow-no-files --' {staged_files}"
+glob = ["*.md", "**/*.md"]
+stage_fixed = true
+```
+
+The script fails, before anything is formatted, on a path with pathspec syntax.
+A failed command stages nothing, so the index is unchanged; rename the file. It
+leaves symlinks (mode `120000` in the index) out of the formatter's paths and
+runs nothing when no path is left, because dprint and yamlfmt format the whole
+repository when they get no paths. Its first argument is the command as one
+string, split on whitespace and never evaluated, so it can't hold quotes or
+shell syntax. End it with `--` when the tool accepts it, so a path starting
+with `-` isn't read as an option. It sticks to Bash 3.2 syntax (no associative
+arrays), because `bash` is Bash 3.2 on a stock macOS. `tests/lefthook-stage-fixed.sh`
+covers the script and these settings in the shared hooks and the template, and
+runs the script under Bash 3.2 in a `bash:3.2` container (CI needs docker or
+podman; a local run without either skips that part).
+
+The dprint hook also passes `--allow-no-files`: the shared `dprint.json`
+excludes some Markdown (`CHANGELOG.md`, synced instructions), and dprint exits
+14 when every path it gets is excluded. Each glob lists the root pattern
+(`*.md`) as well, because `**/*.md` doesn't match `README.md` (see the glob
+notes under [Test hooks](#test-hooks)). A root pattern also passes files such
+as `-x.sh`, so the linters that get them (shellcheck, yamllint) take `--`
+before `{staged_files}`.
+
+The shared hooks already have these settings, so a repo that extends
+`.lefthook/shared.toml` gets them with the next sync PR. A repo that keeps its
+own formatter commands wraps each `stage_fixed` command as above, adds
+`stage_fixed = true`, `--allow-no-files` and the `*.md` glob to its dprint
+hook, and adds the root patterns to its other globs with `--` before
+`{staged_files}`.
+
+### Test hooks
+
+Test hooks follow
+[ADR 0016](../../docs/design-decisions/0016-scoped-pre-commit-tests.md):
+pre-commit runs only the tests affected by the staged files, anything the hook
+can't map runs the full suite, and CI always runs the full suite. Give every
+test hook a `glob` and a `timeout`.
+
+| Runner           | Scoped command                                                                   | Run the full suite when these change                                           |
+| ---------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| vitest           | `vitest related --run --passWithNoTests {staged_files}`                          | `vitest.config.*`, `vite.config.*`, `tsconfig*.json`, `package.json`, lockfile |
+| jest             | `jest --findRelatedTests --passWithNoTests {staged_files}`                       | `jest.config.*`, `tsconfig*.json`, `package.json`, lockfile                    |
+| go test          | `go test ./...`; the test cache reruns only changed packages and their importers | `go.mod`, `go.sum` (the cache handles them)                                    |
+| pytest/unittest  | Mapper: `src/pkg/x.py` → `tests/test_x.py`                                       | `conftest.py`, `pyproject.toml`, `uv.lock`, test helpers                       |
+| Pester           | Mapper: `Foo.ps1` → `Foo.Tests.ps1`                                              | module manifests, shared test helpers                                          |
+| bats             | Mapper: source paths → test directories                                          | `tests/**/helpers/**`, shared setup scripts                                    |
+| a few test files | One command per test file, each with its own `glob`, no script                   | shared helpers, added to every command's `glob`                                |
+
+Tool pins (`.mise.toml`, `.python-version`) belong in every fallback list. The
+template has commented examples for these. With native selection, the fallback
+is a second command whose `glob` lists the fallback paths. A mapper's `glob`
+lists the sources, the tests and the fallback paths, so the mapper sees a
+manifest or tool-pin change and runs the full suite.
+
+How lefthook feeds the hook:
+
+- `glob` and `exclude` filter `{staged_files}`. A command with a `glob` is
+  skipped when no staged file matches, even without `{staged_files}` in `run`.
+- A `**` in a `glob` matches one or more directories, not zero: `src/**/*.py`
+  doesn't match `src/x.py`. List both patterns, or set
+  `glob_matcher = "doublestar"`.
+- `root` runs the command in a subdirectory and skips it when no staged file is
+  under that directory. Globs still match from the repository root.
+- Deleted files are not in `{staged_files}`, so deleting a file doesn't run its
+  tests. CI catches it.
+- lefthook splits a very long file list into several sequential runs, so a
+  mapper must give the same answer for each part.
+- `mise exec -- lefthook run pre-commit --all-files` passes every tracked file,
+  which hits the fallback and runs the full suite.
+
+Runners without their own selection use a small mapper script in the repo
+(there is no shared script). The ADR has its contract: a `--print` mode,
+full-suite fallback for unknown paths and shared helpers, a `timeout`, and a
+rot-guard test that fails when a test directory or helper has no mapping.
+[truenas-apps `scripts/lefthook-bats.sh`](https://github.com/DevSecNinja/truenas-apps/blob/main/scripts/lefthook-bats.sh)
+is the reference.
+
+### Pre-push conflict check
+
+Repos using lefthook run a `pre-push` command that catches a merge conflict
+before the push starts a CI run. config-sync ships the implementation,
+[`scripts/pre-push-conflict-check.sh`](../files/scripts/pre-push-conflict-check.sh),
+to every repo, and the [shared hooks](#shared-hooks) run it:
+
+```toml
+[pre-push.commands.conflict-check]
+run = "bash scripts/pre-push-conflict-check.sh {1} {2}"
+use_stdin = true
+```
+
+Run it with `bash`: the sync commits through the GitHub API, which can't set
+the executable bit on a new file. Set `use_stdin = true`, otherwise lefthook
+doesn't pass Git's ref updates to the command and a `while read` loop hangs
+([lefthook docs](https://lefthook.dev/configuration/use_stdin/)). The script
+needs Git 2.38 or later and uses `gh` when it is installed. It follows these
+steps, and `tests/pre-push-conflict-check.sh` covers them:
+
+1. Read the pushed refs from the hook's standard input
+   (`<local ref> <local sha> <remote ref> <remote sha>` per line) and check
+   each pushed commit, not `HEAD`: `git push origin feature` can run from
+   another branch. Check only branch updates (`refs/heads/*`); skip tags and
+   deletions (an all-zero local sha).
+2. Find each branch's PR with
+   `gh pr view <branch> --json baseRefName,url` when `gh` and an open PR are
+   available. The base repository is the PR URL without `/pull/<n>`, so a fork
+   PR is checked against the upstream base, not the fork's `origin`. Without a
+   PR, use the default branch of `origin`. A stacked PR's base is the branch
+   below.
+3. Fetch the base into a ref unique to this run, for example
+   `git fetch --quiet <base-repo-url> +refs/heads/<base>:refs/pre-push/base-$$`,
+   and delete it when done. A single-branch clone or a stale `origin/<base>`
+   then can't give a wrong answer, and concurrent pushes from linked worktrees
+   don't overwrite each other's base. Verify both sides with
+   `git rev-parse --verify --quiet` before the check, because `merge-tree`
+   also exits 1 for a missing ref.
+4. Run
+   `git merge-tree --write-tree --name-only refs/pre-push/base-$$ <local sha>`.
+   Exit status 1 means conflicts: block the push with a clear message that
+   lists the conflicting files and says to merge the base first. Exit status 0
+   passes, even when the branch is behind. Any other failure (no network, no
+   base, a ref that doesn't verify) warns and lets the push continue, because
+   CI is still the gate.
 
 ## trivy.yaml
 

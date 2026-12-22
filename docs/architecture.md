@@ -113,6 +113,18 @@ installs that Python first. Callers without a configured Python get no Python
 download. Releases up to v2.0.x installed only `uv pipx:<tool>` and fail for
 callers that configure Python; v2.1.0+ fixes this.
 
+**Tool cache.** The `all linters` and `gitleaks` jobs cache the installed
+tools (`~/.local/share/mise/installs` and `plugins`, not the mise binary) under
+a key made of the caller's mise config files, without the mise version (after
+v6.0.1). A pull request can't read another pull request's cache, but it can
+read the default branch's, so the default-branch runs of these jobs (a push, or
+the secret scan's push and schedule runs) save the tools every new pull request
+restores instead of installing them again. That keeps a typical single-job
+lint run under a minute, so it is billed one minute instead of two. After a
+change to the mise config, the previous tools are restored, mise installs only
+what changed, and `mise prune --tools` drops the old versions before the new
+cache is saved. The other jobs keep mise-action's own cache.
+
 **gitleaks.** gitleaks always runs with `--redact`, and what it scans depends
 on the event (v4.1.0+). Before either scan, a canary scan checks that the
 effective config (lint-config-dir's `.gitleaks.toml`, `GITLEAKS_CONFIG` or the
@@ -259,7 +271,12 @@ than one line; a pipe, `&&`, `||`, `;` or `&`; `$(…)`, backticks or `<(…)`; 
 heredoc or here-string; `if`/`for`/`while`/`case`; a `${{ }}` expression (pass
 it through `env:`, which also prevents template injection); or any code under a
 non-bash `shell:` (python, pwsh, cmd, …, including the implicit pwsh of a
-Windows `runs-on`). Move such code into a script under
+Windows `runs-on`). The one exception is a `pwsh` or `powershell` step whose
+single line runs one script file: `./tests/x.Tests.ps1`, `& ./scripts/x.ps1`,
+`& "$env:GITHUB_ACTION_PATH/x.ps1"` or `pwsh -NoProfile -File scripts/x.ps1`,
+optionally with plain arguments. Anything else under PowerShell (a cmdlet,
+`;`, a pipe, a variable or `$(…)` argument, a script block, control flow,
+redirection, dot-sourcing, `-Command`) is still inline code. Move such code into a script under
 `scripts/` or `.github/scripts/` (or the composite action's own directory),
 where shellcheck, shfmt and tests reach it. A step that must stay inline opts
 out with a comment that gives a reason, directly above the step or inside it
@@ -322,6 +339,15 @@ to rewrite every workspace-relative `uses: ./...` as `uses: $/...`. We pick the
 form per workflow instead: `$/` where a reusable workflow must call a sibling at
 its own commit (`lint-include.yml` calling `lint.yml`), `./` in callers.
 
+**No line-number ignores.** A repository config may only ignore whole files
+under `rules.<audit>.ignore` (`- deploy.yml`, with a comment that gives the
+reason). An entry with a line or line:column suffix (`lint.yml:21`,
+`lint.yml:21:7`) goes stale as soon as the workflow changes, then silences the
+wrong line or nothing, so `zizmor.sh` fails the step on it
+([`zizmor-config.py`](../scripts/lint/zizmor-config.py)) after zizmor has run.
+Waive a single finding with an inline `# zizmor: ignore[<audit>]` comment
+instead: it moves with the code.
+
 **zizmor persona and gate.** zizmor runs with the pedantic persona, which also
 reports workflow-level write permissions (`excessive-permissions`) that the
 regular persona skips. The shared config turns off pedantic's three noise-only
@@ -330,9 +356,11 @@ audits: `undocumented-permissions`, `anonymous-definition` and
 repository blocks on its alerts only once code scanning merge protection (a
 ruleset rule for the zizmor tool) is set up for its default branch. Without code
 scanning (private repositories on GitHub
-Free), `lint-zizmor-blocking: true` adds a `zizmor gate` job that fails the
-workflow on high-severity, high-confidence findings. That job doesn't continue
-on error, whatever `lint-fail-on-error` says. Waive a finding with an inline
+Free), `lint-zizmor-blocking: true` adds a zizmor gate that fails the
+workflow on high-severity, high-confidence findings, whatever
+`lint-fail-on-error` says: a `zizmor gate` job in parallel mode, and a blocking
+step of the `all linters` job in single-job mode (after v6.0.1), which saves a
+second billed job and mise install per run. Waive a finding with an inline
 `# zizmor: ignore[<audit>]` comment that gives the reason; repo-steward lists
 every ignore.
 
@@ -349,11 +377,11 @@ every ignore.
 | `upload-gitleaks-history`      | Upload the gitleaks history (see above). Default: on. After v5.2.1.    |
 | `gitleaks-history-blocking`    | Fail on private history findings (see above). Default: off. v5.3.0+.   |
 | `lint-dprint`                  | Markdown formatting (dprint). Default: `true`.                         |
-| `lint-dprint-exclude`          | More dprint excludes, one glob per line. Default: `""`. v6.0.0+.        |
+| `lint-dprint-exclude`          | More dprint excludes, one glob per line. Default: `""`. v6.0.0+.       |
 | `lint-yamlfmt`                 | YAML formatting (yamlfmt). Default: `true`.                            |
-| `lint-yamlfmt-exclude`         | Path globs yamlfmt skips, one per line. Default: `""`. v6.0.0+.         |
+| `lint-yamlfmt-exclude`         | Path globs yamlfmt skips, one per line. Default: `""`. v6.0.0+.        |
 | `lint-yamllint`                | YAML linting (yamllint). Default: `true`.                              |
-| `lint-yamllint-exclude`        | Path globs yamllint skips, one per line. Default: `""`. v6.0.0+.        |
+| `lint-yamllint-exclude`        | Path globs yamllint skips, one per line. Default: `""`. v6.0.0+.       |
 | `lint-actionlint`              | GitHub Actions linting. Default: `true`.                               |
 | `lint-gitleaks`                | Secret scanning (gitleaks). Default: `true`.                           |
 | `lint-go`                      | Go linting (golangci-lint). Default: `true`.                           |
@@ -497,10 +525,12 @@ Callers choose one publication pattern:
 1. Set `skip-github-release: false` for a direct Release Please GitHub
    Release, with no competing tag publisher. This is the default for
    simple consumers.
-2. Set `skip-github-release: true` with a tag-triggered `release.yml`
-   that owns assets, attestations, notes, and publication. Release
-   Please still creates the tag in this pattern; use it only when those
-   custom publication steps are needed.
+2. Set `skip-github-release: false`, `draft: true` and
+   `force-tag-creation: true` with a tag-triggered publisher that owns
+   assets, attestations and notes. Release Please creates a draft
+   release and pushes the tag; the publisher publishes the draft. Use it
+   only when those custom publication steps are needed. Don't set
+   `skip-github-release: true`: Release Please then creates no tag.
 
 See the [onboarding guide](release-please-onboarding.md),
 [ADR 0007](design-decisions/0007-mandatory-release-please-app-authentication.md)
@@ -979,7 +1009,9 @@ jobs:
 The caller's `name:` must match its `!` pattern, so it never watches itself.
 Handlers can run out of order (overlapping runs, re-runs), so the script acts
 only when the triggering run is still the workflow's newest decisive run on the
-branch: an older green run never closes a newer failure's issue.
+branch: an older green run never closes a newer failure's issue. A successful
+rerun of the latest failure closes its issue, even if a newer run is still in
+progress.
 
 ### Link check (`links.yml`)
 
@@ -1307,22 +1339,23 @@ The directory tree mirrors the layout in the calling repo: a file at
 repo out of a specific path, list it in `.github/.config-sync-ignore` at
 the repo root.
 
-| File                                                           | Purpose                                               |
-| -------------------------------------------------------------- | ----------------------------------------------------- |
-| `.editorconfig`                                                | Editor formatting defaults                            |
-| `.github/CODEOWNERS`                                           | Canonical CODEOWNERS (default `@DevSecNinja`)         |
-| `.github/instructions/devsecninja-conventions.instructions.md` | Org engineering conventions for AI agents (generated) |
-| `.github/instructions/untrusted-repositories.instructions.md`  | When agents may execute code (generated)              |
-| `.github/instructions/writing-style.instructions.md`           | Writing style for agent-written prose (generated)     |
-| `.github/labels-base.yaml`                                     | Base label set synced to all repos                    |
-| `.gitleaks.toml`                                               | Gitleaks with its default rules                       |
-| `.markdownlint.yaml`                                           | Markdown lint rules                                   |
-| `.shellcheckrc`                                                | ShellCheck configuration                              |
-| `.yamlfmt.yaml`                                                | yamlfmt formatting rules                              |
-| `.yamllint.yaml`                                               | yamllint rules                                        |
-| `dprint.json`                                                  | dprint Markdown formatter config                      |
-| `issue-labeler.yaml`                                           | Issue auto-label rules                                |
-| `pr-labeler.yaml`                                              | PR auto-label rules                                   |
+| File                                                           | Purpose                                                |
+| -------------------------------------------------------------- | ------------------------------------------------------ |
+| `.editorconfig`                                                | Editor formatting defaults                             |
+| `.github/CODEOWNERS`                                           | Canonical CODEOWNERS (default `@DevSecNinja`)          |
+| `.github/instructions/devsecninja-conventions.instructions.md` | Org engineering conventions for AI agents (generated)  |
+| `.github/instructions/untrusted-repositories.instructions.md`  | When agents may execute code (generated)               |
+| `.github/instructions/writing-style.instructions.md`           | Writing style for agent-written prose (generated)      |
+| `.github/labels-base.yaml`                                     | Base label set synced to all repos                     |
+| `.gitleaks.toml`                                               | Gitleaks with its default rules                        |
+| `.lefthook/shared.toml`                                        | Shared lefthook commands that `.lefthook.toml` extends |
+| `.markdownlint.yaml`                                           | Markdown lint rules                                    |
+| `.shellcheckrc`                                                | ShellCheck configuration                               |
+| `.yamlfmt.yaml`                                                | yamlfmt formatting rules                               |
+| `.yamllint.yaml`                                               | yamllint rules                                         |
+| `dprint.json`                                                  | dprint Markdown formatter config                       |
+| `issue-labeler.yaml`                                           | Issue auto-label rules                                 |
+| `pr-labeler.yaml`                                              | PR auto-label rules                                    |
 
 ### Org-wide AI instructions (ai-toolkit)
 
@@ -1388,6 +1421,12 @@ existing `.gitattributes` has no LF default. See
 [`config-sync/templates/README.md`](../config-sync/templates/README.md) for
 details.
 
+A template that holds shared settings stays a thin, repo-owned file that loads
+a synced one, so fixes to the shared part still reach every repo: the
+`.lefthook.toml` template extends the synced `.lefthook/shared.toml`
+([ADR 0018](design-decisions/0018-shared-lefthook-hooks.md)), as
+`renovate.json5` extends the central preset.
+
 ---
 
 ## Renovate configuration
@@ -1415,14 +1454,19 @@ CI), Renovate batches its work
 ([ADR 0010](design-decisions/0010-batch-renovate-updates-to-save-actions-minutes.md)):
 
 - **One weekly PR for all non-major updates** — `renovate/all-non-major`
-  ("all non-major dependencies"). It overrides the specific groups (go, mise, vite,
+  ("all non-major dependencies"). It overrides the specific groups (go, vite,
   postgres, chezmoi) for non-major updates, which therefore still land
   together; those groups keep their own PR for major updates only.
 - **Not batched:** major updates (separate, manual), pins (separate, no soak), dprint plugins (separate, soaked), vulnerability fixes
   (separate, immediate), `docker-gated-` images (separate, so the
   [ADR 0005](design-decisions/0005-pr-age-cooldown-for-untrusted-timestamps.md)
-  cooldown keeps working), and the dotfiles devcontainer image (branch
-  automerge at any time).
+  cooldown keeps working), the dotfiles devcontainer image (branch
+  automerge at any time), and the `jdx/mise` version pins (`min_version` in
+  `.mise.toml` and annotated mise versions in workflows, branch
+  `renovate/mise`). Renovate hands every updated dependency of `.mise.toml`
+  to `mise lock`, which rejects `jdx/mise` because it is not a `[tools]`
+  entry; sharing a branch with mise tool updates would leave `mise.lock`
+  stale and break every locked `mise install`.
 - **Schedule:** one window, Saturday 00:00–07:59 (Europe/Amsterdam), for
   creating branches and PRs. With `updateNotScheduled: true` (Renovate's
   default), open PRs are still rebased and updated outside it, so a PR that
@@ -1483,6 +1527,16 @@ can still assign Code Owners if an automerge PR cannot merge cleanly.
 
 - **14-day `minimumReleaseAge`** on all dependency updates — ensures community
   vetting before adoption.
+- **The mise floor trails by 30 days.** `min_version` in `.mise.toml` is the
+  oldest mise that may run the repository locally. It gets
+  `minimumReleaseAge: "30 days"` (depType `mise-min-version`), so Renovate
+  proposes the newest mise release that is at least 30 days old. Package
+  managers such as WinGet ship mise releases days after GitHub, and a 14-day
+  floor regularly failed locally with `mise version X is required`. The mise
+  version that CI workflows install keeps the 14-day soak, because CI installs
+  it fresh. Both still share the `renovate/mise` branch. Renovate never lowers
+  a pin: when a repository needs a newer mise feature, raise `min_version` by
+  hand.
 - **CI must pass** — `platformAutomerge: true` uses GitHub's native
   auto-merge, which respects required status checks.
 - **Branch auto-merge exceptions** — `ghcr.io/devsecninja/dotfiles-devcontainer`
