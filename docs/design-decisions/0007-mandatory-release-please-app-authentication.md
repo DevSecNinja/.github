@@ -4,7 +4,9 @@
 
 Accepted. Amended by [ADR 0011](0011-single-automation-github-app.md): the
 credentials may also come from the standard `AUTOMATION_APP_*` names, and the
-Actions PR-creation setting is no longer required.
+Actions PR-creation setting is no longer required. The split tag publisher
+configuration was corrected later: `skip-github-release: true` creates no tag,
+so that pattern uses a draft release with `force-tag-creation` instead.
 
 ## Context
 
@@ -22,8 +24,8 @@ known callers supply the corresponding variable and secret. Keeping a
 fallback provides no supported capability and hides broken onboarding.
 
 Repositories publish in two ways. Some let Release Please create the
-GitHub Release directly. Others let Release Please create only the tag
-and hand publication, assets, and attestations to a tag-triggered
+GitHub Release directly. Others let Release Please create a draft release
+and the tag, and hand assets, attestations, and publication to a tag-triggered
 workflow. Both depend on App-authenticated events.
 
 ## Decision
@@ -45,11 +47,12 @@ Two publication patterns are supported:
 1. **Direct Release Please GitHub Release:** set
    `skip-github-release: false` and do not configure a competing tag
    publisher. This is the default for simple consumers.
-2. **Split tag publisher:** set `skip-github-release: true` and publish
-   from a workflow triggered by `push` on version tags. Release Please
-   still creates the tag; this option skips only formal Release
-   creation. Use it only for assets, attestations, custom notes, or
-   other publication work.
+2. **Split tag publisher:** set `skip-github-release: false`,
+   `draft: true` and `force-tag-creation: true`, and publish from a
+   workflow triggered by `push` on version tags. Release Please creates
+   a draft release and pushes the tag; the publisher adds its assets
+   and notes and publishes the draft. Use it only for assets,
+   attestations, custom notes, or other publication work.
 
 ## Consequences
 

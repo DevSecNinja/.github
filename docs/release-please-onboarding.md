@@ -107,13 +107,43 @@ assets, attestations, or custom notes. This repository uses Pattern A.
 
 #### Pattern B: Split tag publisher
 
-Set `"skip-github-release": true` and provide a `release.yml` triggered
-by `push` on `v*` tags. Release Please still creates the version tag;
-the option skips only the formal GitHub Release. The tag-triggered
-workflow owns release notes, assets, attestations, and publication.
+Set `"skip-github-release": false`, `"draft": true` and
+`"force-tag-creation": true`, and provide a publisher workflow
+triggered by `push` on `v*` tags:
 
-Use Pattern B when a repository needs custom release assets or
-attestations, or must generate custom release notes at publication time.
+1. When the release PR merges, Release Please creates a **draft** GitHub
+   Release and pushes the `vX.Y.Z` tag with the App token.
+   `force-tag-creation` makes it push the tag right away instead of
+   waiting until the draft is published.
+2. The tag push starts the publisher. It builds and attests the assets
+   (or the container image), uploads them to the draft, appends its
+   own notes (such as the image digest and the verify command) to the
+   body that Release Please wrote, and publishes the draft with
+   `gh release edit "${TAG}" --notes-file <notes> --draft=false`.
+3. Run the publishing job one release at a time with a fixed
+   concurrency group (for example `group: publish-release` and
+   `cancel-in-progress: false`), so an older release that publishes
+   later can't move `latest` back.
+
+Drafts are mutable, so uploading assets and editing the notes before
+publication works with Immutable Releases.
+
+Do **not** set `"skip-github-release": true` for this pattern. Release
+Please then creates neither the GitHub Release nor the tag; upstream
+says the option needs
+[separate tagging infrastructure](https://github.com/googleapis/release-please/blob/main/docs/manifest-releaser.md),
+and the central workflow has none. The tag-triggered publisher would
+never run.
+
+The central [`release-publish`](../actions/release-publish/README.md)
+composite and the central simple `release.yml` create the release
+themselves with `gh release create`, so they don't fit Pattern B, where
+Release Please has already created the draft. Pattern B publishers edit
+and publish the existing draft instead.
+
+Use Pattern B when a repository needs custom release assets,
+attestations or container images, or must add custom release notes at
+publication time.
 
 ### 4. Add the three release-please files
 
@@ -191,11 +221,10 @@ tracks a manifest, no language-specific bumping):
 }
 ```
 
-The example uses the Pattern A default. Switch to
-`skip-github-release: true` only when the repo has a tag-triggered
-publisher via `release-publish` or the central simple `release.yml`. It
-does **not** prevent tag creation; it prevents Release Please from
-creating the formal GitHub Release.
+The example uses the Pattern A default. For Pattern B, set
+`"draft": true` and add `"force-tag-creation": true`, and keep
+`"skip-github-release": false`. Never set `skip-github-release: true`:
+Release Please then creates no tag, so nothing triggers the publisher.
 
 #### `.release-please-manifest.json`
 
@@ -221,12 +250,11 @@ If the repo had `cog bump` driving releases (cog hooks in `cog.toml`,
   if they're useful for local previews.
 - Update any onboarding / contributor docs to point at this guide.
 
-Pattern B reference implementations:
+Pattern B reference implementation:
 
-- [`DevSecNinja/dotfiles`](https://github.com/DevSecNinja/dotfiles) —
-  with assets + Sigstore attestations.
-- [`DevSecNinja/truenas-apps`](https://github.com/DevSecNinja/truenas-apps) —
-  notes-only release.
+- [`DevSecNinja/dotfiles`](https://github.com/DevSecNinja/dotfiles):
+  `release-please-config.json` and `.github/workflows/release.yml`, with
+  assets and Sigstore attestations.
 
 ### 6. Merge the PR and watch the first release
 
@@ -238,8 +266,9 @@ On merge to `main`:
    the App, not `GITHUB_TOKEN`).
 4. Once green, you merge it like any normal PR.
 5. Release Please creates the `vX.Y.Z` tag on the merge commit.
-6. Pattern A has Release Please create the GitHub Release directly;
-   Pattern B has the tag-triggered `release.yml` publish it.
+6. Pattern A has Release Please create the GitHub Release directly.
+   Pattern B has Release Please create a draft release, and the
+   tag-triggered publisher completes and publishes it.
 
 > Trigger downstream release workflows on `push: tags`, **not** on
 > `release: created` — see

@@ -89,17 +89,22 @@ grep -Fq 'RELEASE_PLEASE_APP' "${template}" &&
 for file in "${onboarding}" "${triggers}"; do
     assert_contains "${file}" "Direct Release Please GitHub Release"
     assert_contains "${file}" "Split tag publisher"
-    assert_contains "${file}" "skip-github-release: true"
-    assert_matches_across_lines "${file}" \
-        'still[[:space:]]+creates[[:space:]]+the[[:space:]]+(version[[:space:]]+)?tag'
+    assert_contains "${file}" "force-tag-creation"
+    assert_contains "${file}" "--draft=false"
+    # skip-github-release: true creates no tag, so the docs must not claim
+    # that Release Please still creates one.
+    if grep -Ezq 'still[[:space:]]+creates[[:space:]]+the[[:space:]]+(version[[:space:]]+)?tag' "${file}"; then
+        fail "${file} must not claim Release Please creates the tag with skip-github-release: true"
+    fi
     assert_contains "${file}" "default for simple consumers"
     assert_matches_across_lines "${file}" \
         'Allow GitHub Actions to create and approve pull[[:space:]]+requests'
 done
 
 assert_contains "${onboarding}" '"skip-github-release": false'
+assert_contains "${onboarding}" '"force-tag-creation": true'
 assert_contains "${triggers}" "skip-github-release: false"
 assert_contains "${architecture}" "skip-github-release: false"
-assert_contains "${architecture}" "skip-github-release: true"
+assert_contains "${architecture}" "force-tag-creation: true"
 
 echo "Release Please App authentication contract is enforced."
