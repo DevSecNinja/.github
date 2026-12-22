@@ -218,8 +218,11 @@ runs nothing when no path is left, because dprint and yamlfmt format the whole
 repository when they get no paths. Its first argument is the command as one
 string, split on whitespace and never evaluated, so it can't hold quotes or
 shell syntax. End it with `--` when the tool accepts it, so a path starting
-with `-` isn't read as an option. `tests/lefthook-stage-fixed.sh` covers the
-script and these settings in the shared hooks and the template.
+with `-` isn't read as an option. It sticks to Bash 3.2 syntax (no associative
+arrays), because `bash` is Bash 3.2 on a stock macOS. `tests/lefthook-stage-fixed.sh`
+covers the script and these settings in the shared hooks and the template, and
+runs the script under Bash 3.2 in a `bash:3.2` container (CI needs docker or
+podman; a local run without either skips that part).
 
 The dprint hook also passes `--allow-no-files`: the shared `dprint.json`
 excludes some Markdown (`CHANGELOG.md`, synced instructions), and dprint exits
