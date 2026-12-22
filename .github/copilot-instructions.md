@@ -16,6 +16,20 @@
 - **Security**: Never commit plaintext secrets. Use SOPS, Vault, or GitHub Secrets.
 - **Conventional commits**: Use conventional commits. Make sure that when a breaking change is added to a centralized component such as a new required input/parameter to a centralized workflow, it's logged as a major change. This will prevent that an automerged change by Renovate breaks a CI workflow.
 
+## Versioning
+
+- Use [Semantic Versioning](https://semver.org) for everything that is
+  versioned: releases, container images, packages and tools. Never use
+  date-based (CalVer) versions or tags such as `YYYY.MM.DD`.
+- Cut releases through the central release-please workflow (see
+  [release-please onboarding](https://github.com/DevSecNinja/.github/blob/main/docs/release-please-onboarding.md)).
+- Git tags are `vX.Y.Z`. Container image tags are `X.Y.Z`, without the `v`.
+  Commit-SHA tags are fine as extra, non-release tags.
+- Repackaged upstream software reuses the upstream semver when it has one.
+  Otherwise the wrapper gets its own semver: an upstream bump is a minor
+  release, a rebuild only is a patch release.
+- Third-party versions you only pin keep their upstream format (mise is CalVer).
+
 ## Agent Operating Rules
 
 Standing preferences of the repository owner for every agent and sub-session.
