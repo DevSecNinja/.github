@@ -112,6 +112,9 @@ Standing preferences of the repository owner for every agent and sub-session.
 - **Lint suppressions**: No line-number ignores (such as zizmor `file.yml:NN`).
   Fix the finding, or use an inline ignore comment or a justified file-level
   ignore.
+- **Current-state docs**: Docs describe the current state. When a spike, pilot
+  or experiment ships, rewrite its wording in the same PR; keep the history in
+  the changelog or ADR, not in current docs.
 - **Spec Kit**: Prefer [GitHub Spec Kit](https://github.com/github/spec-kit)
   for feature work in repositories that have it (specify, clarify, plan, tasks,
   implement) and ship the spec artifacts in the feature PR. Suggest setting it
