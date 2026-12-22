@@ -22,6 +22,7 @@
 #   would rewrite the link's target file instead of a staged file.
 # It runs nothing when no path is left, because formatters such as dprint and
 # yamlfmt format the whole repository when they get no paths.
+# It runs under Bash 3.2, the /bin/bash on macOS.
 
 set -euo pipefail
 
@@ -45,16 +46,25 @@ done
 [ "${status}" -eq 0 ] || exit "${status}"
 [ "$#" -gt 0 ] || exit 0
 
-declare -A symlinks=()
+# Plain arrays and string comparison only: macOS ships Bash 3.2, which has no
+# associative arrays and treats an empty "${array[@]}" as unbound under set -u.
+symlinks=()
 while IFS= read -r -d '' entry; do
     if [ "${entry%% *}" = "120000" ]; then
-        symlinks["${entry#*$'\t'}"]=1
+        symlinks+=("${entry#*$'\t'}")
     fi
 done < <(GIT_LITERAL_PATHSPECS=1 git ls-files --stage -z -- "$@")
 
 paths=()
 for path in "$@"; do
-    [ -n "${symlinks[${path}]:-}" ] || paths+=("${path}")
+    is_symlink=0
+    for symlink in ${symlinks[@]+"${symlinks[@]}"}; do
+        if [ "${symlink}" = "${path}" ]; then
+            is_symlink=1
+            break
+        fi
+    done
+    [ "${is_symlink}" -eq 1 ] || paths+=("${path}")
 done
 [ "${#paths[@]}" -gt 0 ] || exit 0
 
