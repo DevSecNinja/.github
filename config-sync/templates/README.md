@@ -168,13 +168,15 @@ with the pinned lefthook. A repo:
 
 A command with a `glob` runs only when a matching file is staged, so a repo
 without shell scripts never needs shfmt. A repo that has them pins the tool in
-`.mise.toml`; otherwise the hook fails with a missing command. `gitleaks` and
-`cocogitto` run on every commit, so every repo pins them or skips them. The
-shared commands call `mise exec -- <tool>` rather than `mise exec <tool> --`.
-Naming the tool would install only that one, but for a tool the repo doesn't
-pin it silently installs and runs `latest`. The plain form fails instead, so a
-missing pin shows up. The cost is that the first hook run in a fresh clone
-installs every tool in `.mise.toml`, as `mise install` would.
+`.mise.toml`, and `gitleaks` and `cocogitto` run on every commit, so every repo
+pins them or skips them. Only a repo pin fixes the version. The shared commands
+call `mise exec -- <tool>`: for a tool the repo doesn't pin, that runs the
+version in the developer's global mise config, otherwise the binary on `PATH`,
+and fails only when neither has it, as on a fresh CI runner or devcontainer.
+`mise exec <tool> --` would install only the named tool, but without a repo pin
+it always installs and runs `latest`, so a missing pin never shows up. The cost
+of the plain form is that the first hook run in a fresh clone installs every
+tool in `.mise.toml`, as `mise install` would.
 
 lefthook ignores an `extends` path that doesn't exist, so a repo's own hooks
 keep running when the file is missing, as long as every table in its
