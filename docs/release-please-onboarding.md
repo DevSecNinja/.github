@@ -130,9 +130,11 @@ triggered by `push` on `v*` tags:
    `group: publish-release` and `queue: max`). Without `queue: max`, a
    new run cancels the run that is already waiting, which leaves its
    draft unpublished. The queue doesn't order runs by version, so the
-   publisher also moves `latest` (the image tag and the GitHub
-   release's latest flag, through `gh release edit --latest=false`)
-   only when no newer release already holds it.
+   publisher moves `latest` only when no newer release already holds
+   it: for the image tag, and for the GitHub release by adding
+   `--latest` to the publishing `gh release edit` call when this is the
+   newest release, or `--latest=false` when a newer one is already
+   published.
 
 Drafts are mutable, so uploading assets and editing the notes before
 publication works with Immutable Releases.
