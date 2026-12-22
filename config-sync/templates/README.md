@@ -169,13 +169,23 @@ with the pinned lefthook. A repo:
 A command with a `glob` runs only when a matching file is staged, so a repo
 without shell scripts never needs shfmt. A repo that has them pins the tool in
 `.mise.toml`; otherwise the hook fails with a missing command. `gitleaks` and
-`cocogitto` run on every commit, so every repo pins them or skips them.
+`cocogitto` run on every commit, so every repo pins them or skips them. The
+shared commands call `mise exec -- <tool>` rather than `mise exec <tool> --`.
+Naming the tool would install only that one, but for a tool the repo doesn't
+pin it silently installs and runs `latest`. The plain form fails instead, so a
+missing pin shows up. The cost is that the first hook run in a fresh clone
+installs every tool in `.mise.toml`, as `mise install` would.
 
 lefthook ignores an `extends` path that doesn't exist, so a repo's own hooks
-keep running when the file is missing. Listing `.lefthook/shared.toml` in
-`.github/.config-sync-ignore` only stops updates: a copy that config-sync
-already delivered stays and `extends` keeps loading it. To stop running the
-shared hooks, remove the `extends` line.
+keep running when the file is missing, as long as every table in its
+`.lefthook.toml` has its own `run`. A table that only sets `skip` or `exclude`
+on a shared command has no `run` without the shared file, and lefthook then
+fails every hook run with `either run, script, or group must be provided`. A
+repo with such a table adopts the shared file only after the sync PR has
+merged. Listing `.lefthook/shared.toml` in `.github/.config-sync-ignore` only
+stops updates: a copy that config-sync already delivered stays and `extends`
+keeps loading it. To stop running the shared hooks, remove the `extends` line
+and any `skip` or `exclude` table for a shared command.
 
 **Adopting it in a repo with its own `.lefthook.toml`:** first merge the
 config-sync PR that delivers `.lefthook/shared.toml` and
@@ -185,8 +195,9 @@ leaves the repo without those checks until the sync lands. Then add the
 (`actionlint`, `format-yaml`, `gitleaks`, `shellcheck`, `shfmt`, `yamllint`,
 `zizmor`, `dprint`, `commit-msg` `cocogitto` or its local name, and
 `pre-push` `conflict-check`), and keep the rest. Where the repo's version
-differed, add `skip` or `exclude` as above. Check that `.mise.toml` pins every
-shared tool the repo's files need.
+differed, add `skip` or `exclude` as above; such a table is also why the sync
+PR has to merge first. Check that `.mise.toml` pins every shared tool the
+repo's files need.
 
 ### Formatter hooks and stage_fixed
 

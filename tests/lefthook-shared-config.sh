@@ -118,10 +118,52 @@ check '.["pre-commit"].parallel == true' "the template's parallel = true is lost
 check '.["pre-commit"].commands | has("checkov") and has("trivy")' "the template's own commands are lost"
 check '.["commit-msg"].commands | has("cocogitto") and has("repo-check")' "commit-msg doesn't merge both files"
 
-# Before config-sync delivers the shared file, the repo's own hooks still run.
-rm .lefthook/shared.toml
-lefthook dump --format=json >"${merged}" 2>"${tmp_dir}/log" ||
-    fail "lefthook fails without .lefthook/shared.toml: $(cat "${tmp_dir}/log")"
-check '.["pre-commit"].commands | has("checkov") and (has("dprint") | not)' "without the shared file, the dump is wrong"
-
 echo "✓ lefthook merges shared.toml over the template and keeps the repo's skip and exclude."
+
+# The shared commit-msg hook accepts a Conventional Commit with Git's comment
+# lines and rejects anything else.
+command -v cog >/dev/null 2>&1 || fail "cog is not installed; run 'mise install'"
+# The hook runs `mise exec -- cog`, which resolves tools from this directory's
+# config, so the consumer pins cocogitto like the repository does.
+printf '[tools]\n%s\n' "$(grep -m1 -E '^cocogitto = ' "${repo_root}/.mise.toml")" >.mise.toml
+export MISE_TRUSTED_CONFIG_PATHS="${consumer}"
+msg_dir="${tmp_dir}/git-dir"
+mkdir -p "${msg_dir}"
+cat >.lefthook.toml <<'EOF'
+extends = [".lefthook/shared.toml"]
+EOF
+printf 'feat(x): add y\n\n# Please enter the commit message for your changes.\n' >"${msg_dir}/COMMIT_EDITMSG"
+lefthook run commit-msg "${msg_dir}/COMMIT_EDITMSG" >"${tmp_dir}/log" 2>&1 ||
+    fail "commit-msg rejects a valid message: $(cat "${tmp_dir}/log")"
+printf 'not conventional\n' >"${msg_dir}/COMMIT_EDITMSG"
+if lefthook run commit-msg "${msg_dir}/COMMIT_EDITMSG" >"${tmp_dir}/log" 2>&1; then
+    fail "commit-msg accepts a message that isn't a Conventional Commit"
+fi
+
+echo "✓ The shared commit-msg hook checks the message with cocogitto."
+
+# Before config-sync delivers the shared file, lefthook skips the missing
+# extends file and the repo's own commands still run.
+rm .lefthook/shared.toml
+cat >.lefthook.toml <<'EOF'
+extends = [".lefthook/shared.toml"]
+
+[pre-commit.commands.repo-own]
+run = "echo repo-own"
+EOF
+touch staged.txt
+git add staged.txt
+lefthook run pre-commit >"${tmp_dir}/log" 2>&1 ||
+    fail "lefthook fails without .lefthook/shared.toml: $(cat "${tmp_dir}/log")"
+grep -q "repo-own" "${tmp_dir}/log" || fail "without the shared file, the repo's own command didn't run"
+
+# A skip-only (or exclude-only) table for a shared command has no run without
+# the shared file, so lefthook fails until the sync lands (README: adopt only
+# after the sync PR has merged).
+printf '\n[pre-commit.commands.shfmt]\nskip = true\n' >>.lefthook.toml
+if lefthook run pre-commit >"${tmp_dir}/log" 2>&1; then
+    fail "lefthook now accepts a skip-only table without the shared file; update the README note"
+fi
+grep -q "must be provided" "${tmp_dir}/log" || fail "unexpected lefthook error: $(cat "${tmp_dir}/log")"
+
+echo "✓ Without the shared file the repo's own hooks run, and a skip-only table fails as documented."

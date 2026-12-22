@@ -59,6 +59,9 @@ run = "bash scripts/lefthook-stage-fixed.sh 'mise exec -- dprint fmt --allow-no-
 glob = ["*.md", "**/*.md"]
 stage_fixed = true
 
+# lefthook pastes {1} into the command without quoting, and it strips quotes
+# written around it, so a Git directory path with spaces can't be passed
+# intact; DevSecNinja/.github#790 has the probes.
 [commit-msg.commands.cocogitto]
 run = "mise exec -- cog verify \"$(cat {1})\""
 
