@@ -127,6 +127,10 @@ command -v cog >/dev/null 2>&1 || fail "cog is not installed; run 'mise install'
 # config, so the consumer pins cocogitto like the repository does.
 printf '[tools]\n%s\n' "$(grep -m1 -E '^cocogitto = ' "${repo_root}/.mise.toml")" >.mise.toml
 export MISE_TRUSTED_CONFIG_PATHS="${consumer}"
+# cog reads the author from the repository's Git config (libgit2 ignores
+# GIT_CONFIG_GLOBAL), and a CI runner has no identity.
+git config user.name test
+git config user.email test@example.invalid
 msg_dir="${tmp_dir}/git-dir"
 mkdir -p "${msg_dir}"
 cat >.lefthook.toml <<'EOF'
