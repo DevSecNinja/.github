@@ -349,10 +349,13 @@ for the diagnosis trail.
 
 Pattern B is compatible with **Immutable Releases** because drafts are
 mutable: the release locks only when the publisher flips it to
-published, after its assets and attestations are ready. Serialize the
-publishing job with a fixed concurrency group and
-`cancel-in-progress: false`, so `latest` can't move back to an older
-release.
+published, after its assets and attestations are ready. Release Please
+pushes the tag just before it creates the draft, so the publisher waits
+for the draft with a bounded retry before it touches it. Run the
+publishing job in a fixed concurrency group with `queue: max`, so a new
+run queues instead of cancelling a waiting one. The queue doesn't order
+runs by version, so the publisher moves `latest` only when no newer
+release already holds it.
 
 `workflow_dispatch` as a manual escape hatch is fine for one-offs
 (re-publish a botched release, etc.) but tightens immutability if

@@ -115,18 +115,33 @@ triggered by `push` on `v*` tags:
    Release and pushes the `vX.Y.Z` tag with the App token.
    `force-tag-creation` makes it push the tag right away instead of
    waiting until the draft is published.
-2. The tag push starts the publisher. It builds and attests the assets
-   (or the container image), uploads them to the draft, appends its
-   own notes (such as the image digest and the verify command) to the
-   body that Release Please wrote, and publishes the draft with
+2. The tag push starts the publisher. Release Please pushes the tag
+   just before it creates the draft, so the publisher first waits for
+   the draft with a bounded retry (for example
+   `gh release view "${TAG}" --json isDraft` every 10 seconds for a few
+   minutes) and fails clearly if none appears. It then builds and
+   attests the assets (or the container image), uploads them to the
+   draft, appends its own notes (such as the image digest and the
+   verify command) to the body that Release Please wrote, and
+   publishes the draft with
    `gh release edit "${TAG}" --notes-file <notes> --draft=false`.
-3. Run the publishing job one release at a time with a fixed
-   concurrency group (for example `group: publish-release` and
-   `cancel-in-progress: false`), so an older release that publishes
-   later can't move `latest` back.
+3. Run the publishing job one release at a time and queue the others:
+   a fixed concurrency group with `queue: max` (for example
+   `group: publish-release` and `queue: max`). Without `queue: max`, a
+   new run cancels the run that is already waiting, which leaves its
+   draft unpublished. The queue doesn't order runs by version, so the
+   publisher also moves `latest` (the image tag and the GitHub
+   release's latest flag, through `gh release edit --latest=false`)
+   only when no newer release already holds it.
 
 Drafts are mutable, so uploading assets and editing the notes before
 publication works with Immutable Releases.
+
+If a tag has no draft (the draft call failed after the tag push), or a
+publisher run was cancelled, create or keep the draft and re-run the
+publisher for that tag. For a missing draft, run
+`gh release create "${TAG}" --draft --verify-tag --title "${TAG}"`
+with that version's `CHANGELOG.md` section as `--notes-file`.
 
 Do **not** set `"skip-github-release": true` for this pattern. Release
 Please then creates neither the GitHub Release nor the tag; upstream

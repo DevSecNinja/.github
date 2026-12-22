@@ -91,9 +91,10 @@ for file in "${onboarding}" "${triggers}"; do
     assert_contains "${file}" "Split tag publisher"
     assert_contains "${file}" "force-tag-creation"
     assert_contains "${file}" "--draft=false"
+    assert_contains "${file}" "queue: max"
     # skip-github-release: true creates no tag, so the docs must not claim
     # that Release Please still creates one.
-    if grep -Ezq 'still[[:space:]]+creates[[:space:]]+the[[:space:]]+(version[[:space:]]+)?tag' "${file}"; then
+    if grep -Ezq 'still[[:space:]]+creates[[:space:]]+((the|a)[[:space:]]+)?(version[[:space:]]+)?tag' "${file}"; then
         fail "${file} must not claim Release Please creates the tag with skip-github-release: true"
     fi
     assert_contains "${file}" "default for simple consumers"
