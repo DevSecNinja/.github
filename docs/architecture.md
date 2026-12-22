@@ -1445,7 +1445,7 @@ by individual repositories via their `renovate.json5`.
 | `semanticCommits.json5`   | Commit types and scopes for Renovate PRs (see Commit types)        |
 | `go.json5`                | **Opt-in.** `go mod tidy` after Go module updates (Go source only) |
 | `typescript-eslint.json5` | **Opt-in.** Caps `typescript` to the typescript-eslint peer range  |
-| `private.json5`           | **Opt-in.** Private repos: majors wait for a Dashboard tick        |
+| `private.json5`           | **Opt-in.** Private repos: fewer CI runs per Renovate PR           |
 
 ### Batching and schedule
 
@@ -1492,6 +1492,25 @@ CI), Renovate batches its work
   while they soak (a Renovate rebase no longer restarts their cooldown clock,
   but "Update branch" does); repositories that require `pr-cooldown`
   therefore keep "require branches to be up to date" off for now.
+- **Private repositories** (opt-in,
+  [ADR 0019](design-decisions/0019-private-repo-renovate-preset.md)): they pay
+  for Actions minutes and, on GitHub Free, cannot require up-to-date branches,
+  so a repository extends `private.json5` after the default preset:
+
+  ```json5
+  extends: [
+    "github>DevSecNinja/.github//.renovate/default.json5",
+    "github>DevSecNinja/.github//.renovate/private.json5",
+  ],
+  ```
+
+  It rebases a branch only when it conflicts (`rebaseWhen: "conflicted"`),
+  lists new majors on the Dependency Dashboard until the owner ticks them
+  (security fixes are exempt), and updates open major PRs only in the Saturday
+  window (`updateNotScheduled: false` for majors only: Renovate merges
+  automerge PRs itself in these repositories and would not merge them outside
+  the window). The schedule, the weekly group, lock-file maintenance and
+  immediate security fixes stay as above.
 
 ### Auto-merge strategy
 

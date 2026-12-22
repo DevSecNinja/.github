@@ -63,6 +63,9 @@ legacy = {
 configs = {
     "legacy fleet config (config-sidecar)": legacy,
     "config-sync stub template": json.loads(os.environ["TEMPLATE"]),
+    "private repo (default preset + private.json5)": {
+        "extends": [local_prefix + "default.json5", local_prefix + "private.json5"],
+    },
     "renovate.json5": json.loads(os.environ["ROOT"]),
 }
 for label, config in configs.items():
