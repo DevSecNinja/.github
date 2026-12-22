@@ -8,6 +8,8 @@ cocogitto = "7.0.0"
 dprint = "0.66.1"
 gitleaks = "8.30.1"
 git-cliff = "2.14.2"
+# tests/lefthook-shared-config.sh checks how lefthook merges the shared hooks.
+lefthook = "2.3.1"
 "pipx:checkov" = "3.4.14"
 "pipx:json5" = "0.17.3"
 "pipx:yamllint" = "1.38.0"
@@ -37,6 +39,7 @@ run = [
   "bash ./tests/config-sync-scripts.sh",
   "bash ./tests/pre-push-conflict-check.sh",
   "bash ./tests/lefthook-stage-fixed.sh",
+  "bash ./tests/lefthook-shared-config.sh",
   "bash ./tests/vendored-file-sync-scripts.sh",
   "uv run --script ./tests/workflow-script-fetch.py",
   "uv run --script ./tests/workflow-caller-permissions.py",

@@ -1,15 +1,19 @@
 #!/usr/bin/env bash
 #
-# Tests config-sync/files/scripts/lefthook-stage-fixed.sh, which the
-# config-sync/templates/.lefthook.toml formatter hooks run (README.md there,
-# "Formatter hooks and stage_fixed"), and the template settings it relies on.
+# Tests config-sync/files/scripts/lefthook-stage-fixed.sh, which the formatter
+# hooks in config-sync/files/.lefthook/shared.toml run (config-sync/templates/
+# README.md, "Formatter hooks and stage_fixed"), and the hook settings it relies
+# on in that file and in the config-sync/templates/.lefthook.toml template.
 # Offline except for dprint's plugin download; the formatters come from mise.
 
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 script="${repo_root}/config-sync/files/scripts/lefthook-stage-fixed.sh"
-template="${repo_root}/config-sync/templates/.lefthook.toml"
+hook_configs=(
+    "${repo_root}/config-sync/files/.lefthook/shared.toml"
+    "${repo_root}/config-sync/templates/.lefthook.toml"
+)
 tmp_dir="$(mktemp -d)"
 trap 'rm -rf "${tmp_dir}"' EXIT
 
@@ -98,14 +102,15 @@ bash "${script}" " " README.md 2>/dev/null || status=$?
 
 echo "✓ lefthook-stage-fixed.sh rejects pathspec syntax, leaves out symlinks and passes the rest."
 
-# Template: every stage_fixed command runs through the script, so none of them
-# re-stages a pathspec pattern or a symlink.
+# Shared hooks and template: every stage_fixed command runs through the script,
+# so none of them re-stages a pathspec pattern or a symlink.
 # Prints "<name>\t<key> = <value>" for each line of each command table.
 template_lines() {
     awk '
+        FNR == 1 { name = "" }
         /^\[/ { name = ""; if (match($0, /^\[pre-commit\.commands\.[^]]+\]$/)) name = substr($0, 22, RLENGTH - 22); next }
         name != "" && /^[a-z_]+ = / { print name "\t" $0 }
-    ' "${template}"
+    ' "${hook_configs[@]}"
 }
 
 # Prints the value of key $2 in command table $1.
@@ -138,7 +143,7 @@ while IFS=$'\t' read -r name line; do
         fail "template: ${name} globs root files but doesn't pass -- before {staged_files}"
 done < <(template_lines | awk -F'\t' 'index($2, "glob = ") == 1')
 
-echo "✓ .lefthook.toml: stage_fixed commands use the script and globs cover root files."
+echo "✓ Shared hooks and template: stage_fixed commands use the script and globs cover root files."
 
 # Each template formatter command accepts "--" and paths through the script.
 # The tools come from PATH here, not from `mise exec`.

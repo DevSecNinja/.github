@@ -1,55 +1,30 @@
-# Template — adapt per repo. Include only the hooks that match your stack.
+# Template: config-sync creates this file once and never overwrites it, so it
+# holds this repo's own hooks. Include only the hooks that match your stack.
+#
+# The shared commands (actionlint, zizmor, yamlfmt, yamllint, shellcheck, shfmt,
+# dprint, gitleaks, cocogitto and the pre-push conflict check) live in
+# .lefthook/shared.toml, which config-sync overwrites on every sync. lefthook
+# applies it after this file, so a key it sets wins over the same key here;
+# don't redefine a shared command. To turn one off or narrow it, set only the
+# keys the shared file leaves unset, under the same command name:
+#
+# [pre-commit.commands.shfmt]
+# skip = true
+#
+# [pre-commit.commands.shellcheck]
+# exclude = ["vendor/**"]
+#
+# See "Shared hooks" in config-sync/templates/README.md in DevSecNinja/.github.
+extends = [".lefthook/shared.toml"]
+
 [pre-commit]
 parallel = true
-
-[pre-commit.commands.actionlint]
-run = "mise exec -- actionlint {staged_files}"
-glob = [".github/workflows/*.yml", ".github/workflows/*.yaml"]
 
 [pre-commit.commands.checkov]
 run = "mise exec -- checkov --skip-download -d ."
 
-# Formatters with stage_fixed run through scripts/lefthook-stage-fixed.sh, which
-# config-sync ships: it fails on paths that `git add` would read as pathspec
-# patterns and leaves out symlinks. See "Formatter hooks and stage_fixed" in
-# config-sync/templates/README.md in DevSecNinja/.github.
-# lefthook's default "**/" needs at least one directory, so each glob also lists
-# the root pattern, and each command passes "--" before the paths so a root
-# file such as -x.sh isn't read as an option.
-[pre-commit.commands.format-yaml]
-run = "bash scripts/lefthook-stage-fixed.sh 'mise exec -- yamlfmt --' {staged_files}"
-glob = ["*.yaml", "*.yml", "**/*.yaml", "**/*.yml"]
-stage_fixed = true
-
-[pre-commit.commands.gitleaks]
-run = "mise exec -- gitleaks git --staged --redact"
-
-[pre-commit.commands.shellcheck]
-run = "mise exec -- shellcheck -- {staged_files}"
-glob = ["*.sh", "**/*.sh"]
-
-[pre-commit.commands.shfmt]
-run = "bash scripts/lefthook-stage-fixed.sh 'mise exec -- shfmt --write --' {staged_files}"
-glob = ["*.sh", "**/*.sh"]
-stage_fixed = true
-
 [pre-commit.commands.trivy]
 run = "mise exec -- trivy fs --scanners misconfig,secret ."
-
-[pre-commit.commands.yamllint]
-run = "mise exec -- yamllint -- {staged_files}"
-glob = ["*.yaml", "*.yml", "**/*.yaml", "**/*.yml"]
-
-[pre-commit.commands.zizmor]
-run = "mise exec -- zizmor {staged_files}"
-glob = [".github/workflows/*.yml", ".github/workflows/*.yaml"]
-
-# --allow-no-files: dprint.json excludes some Markdown (CHANGELOG.md, synced
-# instructions); without it a commit that stages only those fails with exit 14.
-[pre-commit.commands.dprint]
-run = "bash scripts/lefthook-stage-fixed.sh 'mise exec -- dprint fmt --allow-no-files --' {staged_files}"
-glob = ["*.md", "**/*.md"]
-stage_fixed = true
 
 # Test hooks: run only the tests affected by the staged files, fall back to the
 # full suite for config and shared paths, and leave the full suite to CI. See
@@ -90,14 +65,3 @@ stage_fixed = true
 # [pre-commit.commands.tests]
 # run = "bash scripts/lefthook-tests.sh {staged_files}"
 # glob = ["src/**", "tests/**", "conftest.py", "*/conftest.py", "pyproject.toml", "uv.lock", "requirements*.txt", ".python-version", ".mise.toml", "mise.toml"]
-
-[commit-msg.commands.cocogitto]
-run = "mise exec -- cog verify \"$(cat {1})\""
-
-# Blocks a push whose branch conflicts with its PR's base, before CI runs.
-# config-sync ships the script; `bash` runs it whatever its file mode.
-# use_stdin passes Git's ref updates to the script. See "Pre-push conflict
-# check" in config-sync/templates/README.md in DevSecNinja/.github.
-[pre-push.commands.conflict-check]
-run = "bash scripts/pre-push-conflict-check.sh {1} {2}"
-use_stdin = true
