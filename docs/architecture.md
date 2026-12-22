@@ -525,10 +525,12 @@ Callers choose one publication pattern:
 1. Set `skip-github-release: false` for a direct Release Please GitHub
    Release, with no competing tag publisher. This is the default for
    simple consumers.
-2. Set `skip-github-release: true` with a tag-triggered `release.yml`
-   that owns assets, attestations, notes, and publication. Release
-   Please still creates the tag in this pattern; use it only when those
-   custom publication steps are needed.
+2. Set `skip-github-release: false`, `draft: true` and
+   `force-tag-creation: true` with a tag-triggered publisher that owns
+   assets, attestations and notes. Release Please creates a draft
+   release and pushes the tag; the publisher publishes the draft. Use it
+   only when those custom publication steps are needed. Don't set
+   `skip-github-release: true`: Release Please then creates no tag.
 
 See the [onboarding guide](release-please-onboarding.md),
 [ADR 0007](design-decisions/0007-mandatory-release-please-app-authentication.md)

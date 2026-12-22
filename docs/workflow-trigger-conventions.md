@@ -330,11 +330,14 @@ Two publication patterns are supported:
    `skip-github-release: false` and do not add a competing tag publisher.
    Release Please creates both the `vX.Y.Z` tag and the GitHub Release.
    This is the default for simple consumers.
-2. **Split tag publisher.** Configure `skip-github-release: true` and
-   run `release.yml` on `push: tags: ["v*"]`. Release Please still
-   creates the tag; the option skips only the formal GitHub Release.
-   Use this only when the publisher must own assets, attestations,
-   custom notes, or publication.
+2. **Split tag publisher.** Configure `skip-github-release: false`,
+   `draft: true` and `force-tag-creation: true`, and run the publisher
+   on `push: tags: ["v*"]`. Release Please creates a draft release and
+   pushes the tag; the publisher adds its assets and notes and
+   publishes the draft with `gh release edit --draft=false`. Use this
+   only when the publisher must own assets, attestations, container
+   images or custom notes. Don't use `skip-github-release: true`: then
+   Release Please creates no tag and the publisher never runs.
 
 **Trigger downstream release workflows on `push: tags`, NOT on
 `release: created`.** Tag-push events are the stable handoff from
@@ -344,9 +347,15 @@ and
 [DevSecNinja/dotfiles#266](https://github.com/DevSecNinja/dotfiles/pull/266)
 for the diagnosis trail.
 
-Pattern B is compatible with **Immutable Releases** because only the
-publisher creates the formal release after its assets and attestations
-are ready.
+Pattern B is compatible with **Immutable Releases** because drafts are
+mutable: the release locks only when the publisher flips it to
+published, after its assets and attestations are ready. Release Please
+pushes the tag just before it creates the draft, so the publisher waits
+for the draft with a bounded retry before it touches it. Run the
+publishing job in a fixed concurrency group with `queue: max`, so a new
+run queues instead of cancelling a waiting one. The queue doesn't order
+runs by version, so the publisher moves `latest` only when no newer
+release already holds it.
 
 `workflow_dispatch` as a manual escape hatch is fine for one-offs
 (re-publish a botched release, etc.) but tightens immutability if
