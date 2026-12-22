@@ -132,10 +132,15 @@ else
     b32="${tmp_dir}/bash32"
     mkdir -p "${b32}/bin"
     cp "${script}" "${b32}/stage-fixed.sh"
-    # git ls-files --stage -z output: a regular file and a symlink.
+    # git ls-files --stage -z output: a regular file and a symlink, and a
+    # regular file alone, which leaves the symlink list empty (the set -u case).
     printf '%s\0' "100644 $(printf '%040d' 1) 0"$'\t'README.md \
         "120000 $(printf '%040d' 2) 0"$'\t'link.md >"${b32}/ls-files"
-    printf '#!/bin/sh\ncat /t/ls-files\n' >"${b32}/bin/git"
+    printf '%s\0' "100644 $(printf '%040d' 1) 0"$'\t'README.md >"${b32}/ls-files-regular"
+    cat >"${b32}/bin/git" <<'EOF'
+#!/bin/sh
+cat "/t/${LS_FILES:-ls-files}"
+EOF
     cat >"${b32}/bin/fmt" <<'EOF'
 #!/bin/sh
 for a in "$@"; do printf '%s\n' "$a"; done >/t/args
@@ -149,6 +154,11 @@ case "${BASH_VERSION}" in 3.2.*) ;; *) fail "not Bash 3.2" ;; esac
 run README.md "a b.md" link.md
 [ "${status}" -eq 0 ] || fail "ordinary paths: exit ${status}: $(cat /t/err)"
 [ "$(cat /t/args)" = "$(printf -- '--\nREADME.md\na b.md')" ] || fail "ordinary paths: $(cat /t/args)"
+export LS_FILES=ls-files-regular
+run README.md
+[ "${status}" -eq 0 ] || fail "no symlinks: exit ${status}: $(cat /t/err)"
+[ "$(cat /t/args)" = "$(printf -- '--\nREADME.md')" ] || fail "no symlinks: $(cat /t/args)"
+unset LS_FILES
 run link.md
 [ "${status}" -eq 0 ] && [ ! -e /t/args ] || fail "only a symlink: exit ${status}, formatter ran: $(cat /t/args 2>&1)"
 run
@@ -158,9 +168,12 @@ run README.md 'a[1].md'
 grep -q 'rename a\[1\].md:' /t/err || fail "pathspec: $(cat /t/err)"
 echo ok
 EOF
+    # stdout carries only the cases' result; an image pull on a cold cache
+    # writes its progress to stderr.
     result="$("${runtime}" run --rm --network none -v "${b32}:/t" -e PATH=/t/bin:/usr/local/bin:/usr/bin:/bin \
-        "${bash32_ref}" bash /t/cases.sh 2>&1)" || fail "Bash 3.2 run failed: ${result}"
-    [ "${result}" = "ok" ] || fail "Bash 3.2 run: ${result}"
+        "${bash32_ref}" bash /t/cases.sh 2>"${tmp_dir}/bash32.err")" ||
+        fail "Bash 3.2 run failed: ${result} $(cat "${tmp_dir}/bash32.err")"
+    [ "${result}" = "ok" ] || fail "Bash 3.2 run: ${result} $(cat "${tmp_dir}/bash32.err")"
     echo "✓ lefthook-stage-fixed.sh runs under Bash 3.2 (${runtime})."
 fi
 
