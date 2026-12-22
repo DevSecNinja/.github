@@ -38,11 +38,11 @@ input_contract="$(
 )"
 grep -Fq 'cloudflare-manage-dns:' <<<"${input_contract}" ||
     fail "cloudflare-manage-dns input is missing"
-grep -A6 -F 'cloudflare-manage-dns:' <<<"${input_contract}" | grep -Fq 'default: false' ||
+grep -Fq 'default: false' < <(grep -A6 -F 'cloudflare-manage-dns:' <<<"${input_contract}") ||
     fail "cloudflare-manage-dns must default to false"
-grep -A6 -F 'cloudflare-dns-zone:' <<<"${input_contract}" | grep -Fq 'default: ""' ||
+grep -Fq 'default: ""' < <(grep -A6 -F 'cloudflare-dns-zone:' <<<"${input_contract}") ||
     fail "cloudflare-dns-zone must default to an empty string"
-grep -A6 -F 'cloudflare-dns-proxied:' <<<"${input_contract}" | grep -Fq 'default: true' ||
+grep -Fq 'default: true' < <(grep -A6 -F 'cloudflare-dns-proxied:' <<<"${input_contract}") ||
     fail "cloudflare-dns-proxied must default to true"
 
 assert_contains "${validation_script}" "cloudflare-manage-dns requires cloudflare-production: true."

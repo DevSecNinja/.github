@@ -156,7 +156,7 @@
           steps:
             - shell: python
               run: print("hello")
-            - run: ./x.ps1
+            - run: Get-ChildItem
             - shell: bash
               run: ./x.sh
         b:
@@ -189,13 +189,13 @@
         labels:
           runs-on: [self-hosted, Windows, "${{ matrix.arch }}"]
           steps:
-            - run: ./x.ps1
+            - run: Get-ChildItem
         group:
           runs-on:
             group: runners
             labels: windows-latest
           steps:
-            - run: ./x.ps1
+            - run: Get-ChildItem
         matrix:
           runs-on: ${{ matrix.os }}
           steps:
@@ -204,6 +204,107 @@
           runs-on: ubuntu-24.04
           steps:
             - run: ./x.sh
+
+- name: a pwsh or powershell step that runs one script file passes
+  expect: []
+  files:
+    .github/workflows/x.yml: |-
+      jobs:
+        windows:
+          runs-on: windows-2025
+          steps:
+            - name: Run PowerShell SOPS tests
+              run: ./tests/sops-secrets/powershell/New-SopsEncryptedEnvFile.Tests.ps1
+            - run: .\scripts\Build.PS1 -Configuration Release -Verbose
+            - run: scripts/x.ps1 -Name 'a; b | c' -Tags a,b "x y" # a trailing comment
+            - run: '& ./scripts/x.ps1 -Path:out/report.json'
+            - run: '&"./scripts/x.ps1"'
+            - run: pwsh -NoProfile -NonInteractive -File tests/x.Tests.ps1
+            - run: powershell.exe -ExecutionPolicy Bypass -File '.\x.ps1' 42
+            - run: |
+                ./scripts/x.ps1
+        linux:
+          runs-on: ubuntu-24.04
+          steps:
+            - shell: pwsh
+              run: ./tests/x.Tests.ps1
+            - shell: powershell
+              run: '& "$env:RUNNER_TEMP/scripts/x.ps1"'
+            - shell: pwsh -command ". '{0}'"
+              run: pwsh -File "$env:GITHUB_WORKSPACE\x.ps1"
+    actions/a/action.yml: |-
+      runs:
+        using: composite
+        steps:
+          - shell: pwsh
+            run: '& "$env:GITHUB_ACTION_PATH/build.ps1" -Mode release'
+
+- name: pwsh code other than one script call, and other shells, are still flagged
+  expect:
+    - "step 'Cmdlet': inline code for shell 'pwsh'."
+    - "step 'Two statements': a command list"
+    - "step 'Pipe': a pipe (|), inline code for shell 'pwsh'."
+    - "step 'Variable argument': inline code for shell 'pwsh'."
+    - "step 'Subexpression': command substitution"
+    - "step 'Script block': a command list"
+    - "step 'Control flow': shell control flow"
+    - "step 'Two lines': multiple lines, inline code for shell 'pwsh'."
+    - "step 'Command': inline code for shell 'pwsh'."
+    - "step 'Expression': a ${{ }} expression (pass it through env: instead), inline code for shell 'pwsh'."
+    - "step 'Typographic quotes': inline code for shell 'pwsh'."
+    - "step 'Non-ASCII quoted argument': inline code for shell 'pwsh'."
+    - "step 'Redirection': inline code for shell 'pwsh'."
+    - "step 'Dot-source': inline code for shell 'pwsh'."
+    - "step 'Unquoted variable path': inline code for shell 'pwsh'."
+    - "step 'Not a script file': inline code for shell 'pwsh'."
+    - "step 'Python': inline code for shell 'python'."
+    - "step 'cmd': inline code for shell 'cmd'."
+  files:
+    .github/workflows/x.yml: |-
+      jobs:
+        windows:
+          runs-on: windows-2025
+          steps:
+            - name: Cmdlet
+              run: Write-Output 'hello'
+            - name: Two statements
+              run: ./x.ps1; ./y.ps1
+            - name: Pipe
+              run: ./x.ps1 | Out-File log.txt
+            - name: Variable argument
+              run: ./x.ps1 -Name $env:NAME
+            - name: Subexpression
+              run: ./x.ps1 -Name "$(Get-Date)"
+            - name: Script block
+              run: '& { ./x.ps1 }'
+            - name: Control flow
+              run: if ($IsWindows) { ./x.ps1 }
+            - name: Two lines
+              run: |
+                ./x.ps1
+                ./y.ps1
+            - name: Command
+              run: pwsh -NoProfile -Command ./x.ps1
+            - name: Expression
+              run: ./x.ps1 -Title '${{ github.event.pull_request.title }}'
+            - name: Typographic quotes
+              run: ./x.ps1 'a’; Remove-Item x; ‘b'
+            - name: Non-ASCII quoted argument
+              run: ./x.ps1 -Name "café" 'naïve'
+            - name: Redirection
+              run: ./x.ps1 *> out.log
+            - name: Dot-source
+              run: . ./x.ps1
+            - name: Unquoted variable path
+              run: $env:GITHUB_ACTION_PATH/x.ps1
+            - name: Not a script file
+              run: ./x.sh
+            - name: Python
+              shell: python
+              run: ./x.ps1
+            - name: cmd
+              shell: cmd
+              run: x.ps1
 
 - name: composite actions are checked, other actions and node_modules are not
   expect:

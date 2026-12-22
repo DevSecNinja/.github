@@ -32,7 +32,7 @@ grep -Fq 'run: bash "${GITHUB_ACTION_PATH}/commit.sh"' "${action}" ||
 # shellcheck disable=SC2016 # Literal text in action.yml.
 grep -Fq 'COMMIT_METHOD: ${{ inputs.commit-method }}' "${action}" ||
     fail "${action} does not pass commit-method to commit.sh"
-awk '/^  commit-method:/ { found = 1 } found && /^    default:/ { print $2; exit }' "${action}" | grep -Fxq git ||
+grep -Fxq git < <(awk '/^  commit-method:/ { found = 1 } found && /^    default:/ { print $2; exit }' "${action}") ||
     fail "commit-method must keep defaulting to git; changing it is a breaking change"
 
 export GIT_CONFIG_GLOBAL="${tmp_dir}/gitconfig"
@@ -393,7 +393,7 @@ new_tip="$(remote_tip "${branch}")"
 [ "${new_tip}" != "${tip}" ] || fail "branch was not updated"
 [ "$(git -C "${origin}" rev-parse "${new_tip}^")" = "$(remote_tip main)" ] || fail "updated branch must be one commit on main"
 [ "$(git -C "${origin}" show "${new_tip}:config.txt")" = "synced again" ] || fail "updated branch has the wrong content"
-git -C "${origin}" reflog show --format=%H "refs/heads/${branch}" | grep -Fxq "$(remote_tip main)" &&
+grep -Fxq "$(remote_tip main)" < <(git -C "${origin}" reflog show --format=%H "refs/heads/${branch}") &&
     fail "the working branch was reset to main, which would close its PR"
 no_tmp_refs "update"
 
@@ -449,6 +449,16 @@ fi
 grep -Fq "model.bin is a Git LFS pointer" "${tmp_dir}/run-7b.log" || fail "no clear error for an LFS pointer"
 [ "$(remote_tip "${branch}")" = "${before}" ] || fail "a failed run must not touch the branch"
 no_tmp_refs "lfs"
+
+# 7b2. A binary whose first line matches the LFS header only once its NUL
+# bytes are dropped is not a pointer and commits normally.
+nul_header="${tmp_dir}/nul-header"
+new_checkout "${nul_header}"
+printf 'ver\000sion https://git-lfs.github.com/spec/v1\n' >"${nul_header}/model.bin"
+run_action "${nul_header}" "${tmp_dir}/output-7b2" >"${tmp_dir}/run-7b2.log" 2>&1 ||
+    fail "a binary that only looks like an LFS pointer without its NUL bytes must commit: $(cat "${tmp_dir}/run-7b2.log")"
+no_tmp_refs "nul-header"
+before="$(remote_tip "${branch}")"
 
 # 7c. A mode change on an existing file fails instead of being dropped.
 chmod_dir="${tmp_dir}/chmod"

@@ -54,12 +54,12 @@ for file in "${repo_root}"/.renovate/*.json5; do
     for optional in "${opt_in[@]}"; do
         [ "${preset}" = "${optional}" ] && continue 2
     done
-    printf '%s\n' "${default_presets[@]}" | grep -Fxq -- "${preset}" ||
+    grep -Fxq -- "${preset}" < <(printf '%s\n' "${default_presets[@]}") ||
         fail ".renovate/default.json5 does not extend ${preset}; extend it or list it as opt-in in this test"
 done
 for optional in "${opt_in[@]}"; do
     [ -f "${repo_root}/.renovate/${optional}" ] || fail "opt-in preset ${optional} does not exist"
-    ! printf '%s\n' "${default_presets[@]}" | grep -Fxq -- "${optional}" ||
+    ! grep -Fxq -- "${optional}" < <(printf '%s\n' "${default_presets[@]}") ||
         fail ".renovate/default.json5 must not extend the opt-in preset ${optional}"
 done
 [ "$(printf '%s\n' "${default_presets[@]}")" = "$(shared_presets "${repo_root}/renovate.json5")" ] ||

@@ -19,7 +19,10 @@ contains any of:
 - a `${{ }}` expression (pass the value through `env:` instead, which also
   prevents template injection);
 - any code under a non-bash `shell:` (python, pwsh, ...), whether set on the
-  step, by `defaults.run.shell`, or implied by a Windows `runs-on` (pwsh).
+  step, by `defaults.run.shell`, or implied by a Windows `runs-on` (pwsh). The
+  one exception is a pwsh or powershell step whose single line runs one script
+  file: `./scripts/x.ps1`, `& ./scripts/x.ps1` or
+  `pwsh -NoProfile -File scripts/x.ps1`, optionally with simple arguments.
 
 A step opts out with a comment `# lint: allow-inline-script <reason>`: a YAML
 comment directly above the step or inside it, or a shell comment in its script.
@@ -53,6 +56,7 @@ except ImportError:
 OPT_OUT = re.compile(r"#\s*lint:\s*allow-inline-script(?![\w-])(?P<reason>.*)$")
 SKIP_DIRS = {".git", "node_modules"}
 BASH_SHELLS = {"bash", "sh"}
+POWERSHELL_SHELLS = {"pwsh", "powershell"}
 CONTROL_WORDS = {
     "if", "then", "elif", "else", "fi", "for", "while", "until", "do", "done",
     "case", "esac", "select", "function", "{", "}", "(", ")", "[[",
@@ -73,6 +77,29 @@ GUIDANCE = (
 
 
 HEREDOC_WORD = re.compile(r"-?[ \t]*(['\"]?)([^\s'\";&|<>()]+)\1")
+
+# One PowerShell script file, run directly (`./x.ps1`), with the call operator
+# (`& ./x.ps1`, `& "$env:GITHUB_ACTION_PATH/x.ps1"`) or by `pwsh -File`, with
+# plain arguments. Conservative: variables (other than an $env: directory
+# prefix in a double-quoted script path), subexpressions, script blocks,
+# operators, redirections, dot-sourcing and PowerShell's typographic quotes all
+# fall through to "inline code". ASCII-only (quoted arguments included), so no
+# Unicode dash or typographic quote can pose as a parameter or a string end.
+_PS_PLAIN = r"[\w./\\][\w./\\-]*\.ps1"
+_PS_QUOTED = rf"(?:\"(?:\$env:[A-Za-z_]\w*[/\\])?{_PS_PLAIN}\"|'{_PS_PLAIN}')"
+# Printable ASCII in quotes: no ' in single quotes; no ", $ or ` in double quotes.
+_PS_ARG = r"(?:[\w./\\:=,+-]+|'[\x20-\x26\x28-\x7e]*'|\"[\x20\x21\x23\x25-\x5f\x61-\x7e]*\")"
+_PS_HOST = r"(?:pwsh|powershell)(?:\.exe)?(?:\s+-(?:NoProfile|NonInteractive|NoLogo|ExecutionPolicy\s+\w+))*\s+-File"
+POWERSHELL_SCRIPT_CALL = re.compile(
+    rf"(?:{_PS_PLAIN}|(?:&\s*|{_PS_HOST}\s+)(?:{_PS_PLAIN}|{_PS_QUOTED}))(?:\s+{_PS_ARG})*(?:\s+#.*)?",
+    re.ASCII | re.IGNORECASE,
+)
+
+
+def powershell_script_call(script: str) -> bool:
+    """Whether a pwsh/powershell `run:` is one line that runs one script file."""
+    lines = [line.strip() for line in script.splitlines() if line.strip()]
+    return len(lines) == 1 and "${{" not in script and POWERSHELL_SCRIPT_CALL.fullmatch(lines[0]) is not None
 
 
 def scan_script(script: str) -> tuple[set[str], list[str]]:
@@ -163,15 +190,19 @@ def scan_script(script: str) -> tuple[set[str], list[str]]:
 
 def run_problems(script: str, shell: str | None, found: set[str]) -> list[str]:
     """Why a `run:` script is not one simple command (empty when it is)."""
+    words = (shell or "").split()
+    dynamic = "${{" in (shell or "")
+    name = words[0].replace("\\", "/").rsplit("/", 1)[-1].lower() if words else ""
+    if not dynamic and name.removesuffix(".exe") in POWERSHELL_SHELLS and powershell_script_call(script):
+        return []
     problems = set(found)
     if len([line for line in script.splitlines() if line.strip()]) > 1:
         problems.add(MULTILINE)
     if "${{" in script:
         problems.add(EXPRESSION)
     ordered = [reason for reason in REASON_ORDER if reason in problems]
-    words = (shell or "").split()
     # A shell given by an expression can't be resolved statically.
-    if words and "${{" not in shell and words[0].rsplit("/", 1)[-1] not in BASH_SHELLS:
+    if words and not dynamic and words[0].rsplit("/", 1)[-1] not in BASH_SHELLS:
         ordered.append(f"inline code for shell '{words[0]}'")
     return ordered
 

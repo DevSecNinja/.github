@@ -2,11 +2,6 @@
   $schema: "https://docs.renovatebot.com/renovate-schema.json",
   packageRules: [
     {
-      description: "Group Mise updates",
-      groupName: "mise",
-      matchDepNames: ["jdx/mise"],
-    },
-    {
       description: "Group Postgres updates",
       groupName: "postgres",
       matchDepNames: [
@@ -55,10 +50,11 @@
       matchPackageNames: ["go"],
     },
     {
-      // Keep this the LAST rule in this file. It overrides the specific groups
-      // above for non-major updates (which then still land together, just in
-      // the one weekly PR), so those groups only keep their own PR for major
-      // updates. It must also stay BEFORE packageRules.json5 (see the extends
+      // Keep this after the specific groups above and before the mise rule
+      // below. It overrides the specific groups for non-major updates (which
+      // then still land together, just in the one weekly PR), so those groups
+      // only keep their own PR for major updates. It must also stay BEFORE
+      // packageRules.json5 (see the extends
       // order in renovate.json5): rules there opt dependencies back out with
       // `groupName: null` — notably every `docker-gated-` dependency, whose
       // 14-day pr-cooldown soak needs its own branch (ADR 0005).
@@ -68,6 +64,26 @@
       matchUpdateTypes: ["minor", "patch", "pin", "pinDigest", "digest"],
       groupName: "all non-major dependencies",
       groupSlug: "all-non-major",
+    },
+    {
+      // The mise version pins (`min_version` in .mise.toml and the annotated
+      // mise version in workflows) are custom.regex dependencies named
+      // jdx/mise. In the weekly batch, the .mise.toml pin shares a branch with
+      // the mise [tools] updates. Renovate then hands every updated dependency
+      // of .mise.toml to `mise lock`, which rejects jdx/mise ("not configured
+      // in this project"). mise.lock keeps the old versions and every locked
+      // `mise install` in CI fails (DevSecNinja/truenas-apps#985). On its own
+      // branch there is no mise-manager update, so Renovate never runs
+      // `mise lock` for it. Scoped to custom.regex so no mise [tools] entry
+      // can join this branch. Kept after the batch rule so it wins. Renovate
+      // already derives the slug from a later groupName (applyPackageRules),
+      // so the explicit groupSlug is hardening: it keeps the `renovate/mise`
+      // branch name visible here and checked by the batching contract test.
+      description: "Update the jdx/mise version pins on their own `mise` branch, never together with the mise [tools] updates, so `mise lock` is not asked to lock jdx/mise",
+      matchManagers: ["custom.regex"],
+      matchDepNames: ["jdx/mise"],
+      groupName: "mise",
+      groupSlug: "mise",
     },
   ],
 }

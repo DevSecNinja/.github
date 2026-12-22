@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [6.1.0](https://github.com/DevSecNinja/.github/compare/v6.0.1...v6.1.0) (2026-12-13)
+
+
+### 🚀 Features
+
+* **lint:** allow a single PowerShell script call under shell: pwsh ([#749](https://github.com/DevSecNinja/.github/issues/749)) ([2a67910](https://github.com/DevSecNinja/.github/commit/2a67910222f5e3020675eea7fe4b1bcc5eb4a047))
+* **lint:** reject line-number ignores in repo zizmor configs ([#747](https://github.com/DevSecNinja/.github/issues/747)) ([2f95218](https://github.com/DevSecNinja/.github/commit/2f95218cf07a3e5fd15f1f8feb34e24180ea9739))
+
+
+### 🐛 Bug Fixes
+
+* **apm:** materialize with apm 0.38 and fill a missing lock commit from git ls-remote ([#726](https://github.com/DevSecNinja/.github/issues/726)) ([fb16047](https://github.com/DevSecNinja/.github/commit/fb160474e0e9b1a3db038e7698fd9277d8c80958))
+* **deps:** update all non-major dependencies [automerge] ([#657](https://github.com/DevSecNinja/.github/issues/657)) ([d75e053](https://github.com/DevSecNinja/.github/commit/d75e053f6e453b0cf8190137ce8a1d4150abd1a1))
+* **deps:** update all non-major dependencies [automerge] ([#744](https://github.com/DevSecNinja/.github/issues/744)) ([d67c8a3](https://github.com/DevSecNinja/.github/commit/d67c8a3a02d5afa3a14ac6323b2a34205ea96bfc))
+
 ## [6.0.1](https://github.com/DevSecNinja/.github/compare/v6.0.0...v6.0.1) (2026-12-07)
 
 

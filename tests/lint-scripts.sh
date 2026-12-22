@@ -261,6 +261,29 @@ for own in .github/zizmor.yml zizmor.yaml; do
     expect_status 0 "zizmor with its own ${own}"
     expect_log "${own_repo}: zizmor --persona pedantic ." "zizmor with its own ${own}"
 done
+# A repo config may ignore whole files, never lines (file.yml:LINE or
+# file.yml:LINE:COLUMN): those go stale when the workflow changes. zizmor still
+# runs and writes SARIF; the step then fails. Comments don't count.
+zizmor_ignores="${tmp_dir}/zizmor-ignores"
+mkdir -p "${zizmor_ignores}/.github"
+printf -- '---\nrules:\n  template-injection:\n    ignore:\n      # was deploy.yml:12\n      - deploy.yml\n' \
+    >"${zizmor_ignores}/.github/zizmor.yml"
+run_in "${zizmor_ignores}" zizmor
+expect_status 0 "a file-level zizmor ignore"
+printf -- '---\nrules:\n  ref-version-mismatch:\n    ignore:\n      - lint.yml:21\n      - deploy.yml\n  unpinned-uses:\n    ignore: ["test.yml:26:7"]\n' \
+    >"${zizmor_ignores}/.github/zizmor.yml"
+run_in "${zizmor_ignores}" zizmor
+expect_status 1 "zizmor line ignores"
+expect_out "::error file=.github/zizmor.yml,line=5,title=zizmor line ignore::rules.ref-version-mismatch.ignore lists 'lint.yml:21'" \
+    "a line ignore"
+expect_out "::error file=.github/zizmor.yml,line=8,title=zizmor line ignore::rules.unpinned-uses.ignore lists 'test.yml:26:7'" \
+    "a line:column ignore"
+expect_out "inline '# zizmor: ignore[unpinned-uses]' comment" "the inline alternative"
+expect_out "ignore the whole file ('test.yml')" "the file-level alternative"
+! grep -Fq "lists 'deploy.yml'" <<<"${out}" || fail "a file-level ignore must be allowed: ${out}"
+expect_out "2 line-number ignore(s) in .github/zizmor.yml." "zizmor line ignores"
+expect_log "${zizmor_ignores}: zizmor --persona pedantic --format sarif ." "zizmor line ignores"
+[ -f "${RUNNER_TEMP}/zizmor.sarif" ] || fail "zizmor must still write SARIF with line ignores"
 
 # The language linters see the tracked files of their language, minus every
 # path the shared dprint.json excludes (vendored and generated files).

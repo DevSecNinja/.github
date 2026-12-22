@@ -62,7 +62,7 @@ grep -Fxq "exec -- git-cliff --latest --strip all" "${case_dir}/calls" || fail "
 [ "$(cat "${case_dir}/notes.md")" = "### Features" ] || fail "notes without a preset must be git-cliff's output only"
 
 run release-notes EXTRA=log-sh || fail "notes with the log-sh preset failed: $(cat "${case_dir}/log")"
-head -n1 "${case_dir}/notes.md" | grep -Fxq "### Features" || fail "the preset must follow git-cliff's output"
+grep -Fxq "### Features" < <(head -n1 "${case_dir}/notes.md") || fail "the preset must follow git-cliff's output"
 # shellcheck disable=SC2016 # Backticks are Markdown.
 for line in \
     '## log.sh distribution' \

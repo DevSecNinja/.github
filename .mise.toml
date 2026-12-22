@@ -1,23 +1,25 @@
 # renovate: datasource=github-releases depName=jdx/mise
-min_version = "2026.11.13"
+min_version = "2026.11.14"
 
 [tools]
 actionlint = "1.7.12"
 biome = "2.6.8"
 cocogitto = "7.0.0"
-dprint = "0.65.0"
+dprint = "0.66.1"
 gitleaks = "8.30.1"
 git-cliff = "2.14.2"
-"pipx:checkov" = "3.4.7"
+# tests/lefthook-shared-config.sh checks how lefthook merges the shared hooks.
+lefthook = "2.3.1"
+"pipx:checkov" = "3.4.14"
 "pipx:json5" = "0.17.3"
 "pipx:yamllint" = "1.38.0"
 # tests/renovate-pr-cooldown.py runs the pr-cooldown github-script under Node.
-node = "26.13.1"
+node = "26.14.0"
 ruff = "0.17.6"
-shellcheck = "0.11.0"
-shfmt = "3.14.1"
-trivy = "0.76.2"
-uv = "0.13.9"
+shellcheck = "0.12.0"
+shfmt = "3.15.0"
+trivy = "0.77.0"
+uv = "0.13.13"
 yamlfmt = "0.21.0"
 zizmor = "1.33.1"
 
@@ -35,6 +37,9 @@ run = [
   "bash ./tests/apm-scripts.sh",
   "bash ./tests/autofix-scripts.sh",
   "bash ./tests/config-sync-scripts.sh",
+  "bash ./tests/pre-push-conflict-check.sh",
+  "bash ./tests/lefthook-stage-fixed.sh",
+  "bash ./tests/lefthook-shared-config.sh",
   "bash ./tests/vendored-file-sync-scripts.sh",
   "uv run --script ./tests/workflow-script-fetch.py",
   "uv run --script ./tests/workflow-caller-permissions.py",
