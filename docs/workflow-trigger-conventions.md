@@ -90,10 +90,84 @@ jobs:
 - Don't skip Renovate's automerge pushes: two automerged updates can break
   `main` together just as two human PRs can.
 
-Lint workflows keep their own rule: public repos already run lint on
-`push: main` for code scanning (below).
+Lint callers follow the same visibility split for a different reason: pull
+requests always lint, and a push to the default branch runs only in public
+repos, where results go to code scanning ([below](#lint-callers-by-visibility)).
 
 See [ADR 0017](design-decisions/0017-test-public-repos-on-push-to-main.md).
+
+### Lint callers by visibility
+
+`workflow-templates/lint.yml` is one caller for every repository. It subscribes
+to `pull_request` and to `push` on `$default-branch`, and the calling job
+decides from `github.event.repository.visibility` before a runner starts:
+
+```yaml
+jobs:
+  lint:
+    # Pull requests always lint; a push runs only in a public repository.
+    if: ${{ github.event_name != 'push' || github.event.repository.visibility == 'public' }}
+    uses: DevSecNinja/.github/.github/workflows/lint.yml@<sha> # vX.Y.Z
+    permissions:
+      contents: read
+      security-events: write
+    with:
+      # Public and not a fork PR: upload SARIF and only report failing linters.
+      # Otherwise fail the run on a failing linter and add the zizmor gate.
+      upload-sarif: ${{ github.event.repository.visibility == 'public' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+      lint-fail-on-error: ${{ github.event.repository.visibility != 'public' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) }}
+      lint-zizmor-blocking: ${{ github.event.repository.visibility != 'public' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) }}
+      lint-job-mode: ${{ github.event.repository.visibility == 'public' && 'parallel' || 'single' }}
+```
+
+| Repository                       | Pull request | Push to the default branch | Jobs                                              | SARIF                 | Failing linter | zizmor gate |
+| -------------------------------- | ------------ | -------------------------- | ------------------------------------------------- | --------------------- | -------------- | ----------- |
+| Public                           | lints        | lints                      | one per linter                                    | uploaded              | reported       | off         |
+| Public, pull request from a fork | lints        | n/a                        | one per linter, plus the `zizmor gate` job        | off (read-only token) | fails the run  | on          |
+| Private, internal or unknown     | lints        | skipped, no runner starts  | one `all linters` job, plus a `zizmor gate` job\* | off                   | fails the run  | on          |
+
+\* In `lint.yml` v6.1.0 the zizmor gate is its own job in both layouts. The
+default branch already runs it as a step of the `all linters` job; the next
+release carries that.
+
+- **Explicit `public` check.** Test workflows above gate on
+  `!github.event.repository.private`, where a missing field counts as public.
+  A lint caller uploads results, so it fails closed instead: only the exact
+  value `public` gets the push run, the SARIF upload and per-linter jobs. The
+  caller sets `lint-job-mode` from the same check, because the reusable
+  workflow's `auto` negates `private` too and would run one job per linter when
+  the repository metadata is missing.
+- **Pull requests always lint.** Only the push run is gated, so a private repo
+  never has a skipped PR lint, and its PR run already covers the commit.
+- **Fork pull requests are separate from visibility.** GitHub gives them a
+  read-only `GITHUB_TOKEN` whatever the workflow requests, so the SARIF upload
+  would fail even in a public repo. They keep linting, skip the upload, fail
+  the run on a failing linter and get the zizmor gate, so the scan still blocks
+  without code scanning.
+- **No code scanning, no SARIF.** `lint.yml` only reports a failing linter by
+  default (`lint-fail-on-error: false`; the per-linter jobs continue on error
+  and the `all linters` summary warns), so the exit codes gate nothing unless
+  the caller turns it on. The starter turns `lint-fail-on-error` on exactly
+  where `upload-sarif` is off, and leaves the default where results are
+  uploaded. gitleaks fails the run either way. The zizmor gate stays an
+  independent high-severity, high-confidence check that doesn't depend on
+  `lint-fail-on-error`; with that on, zizmor's own step also fails on any
+  finding where nothing is uploaded. An internal repo takes this path too; one
+  with GitHub Advanced Security edits the expressions to treat `internal` like
+  `public`.
+- **One gitleaks history upload.** A public push run scans the full history and
+  uploads `gitleaks/history`, so the starter is the only uploader in a repo
+  that has no other caller. A repo that also has a Secret scan caller sets
+  `upload-gitleaks-history: false` in the Lint caller, so each commit gets one
+  upload. A private repo has no Lint push run, so its full-history report needs
+  that Secret scan caller (see
+  [Lint](architecture.md#lint-lintyml)).
+- `tests/workflow-job-conditions.py` runs the starter through public, private,
+  internal and missing visibility, fork pull requests and other default branch
+  names. It checks the inputs the starter decides (`upload-sarif`,
+  `lint-fail-on-error`, `lint-zizmor-blocking`, `lint-job-mode`), the jobs that
+  run and which of them tolerate a failing linter, against this repository's
+  `lint.yml` and the exact release the starter pins.
 
 ### Other `push: main` workflows
 
@@ -108,11 +182,12 @@ has post-merge-only work to do:
   `image-security.yml` runs weekly and on push to `main` so the latest
   shipped image set is always represented, and the secret-scan caller
   re-scans the full git history with the current gitleaks rules).
-- **Lint callers that upload SARIF to code scanning** (`upload-sarif: true`,
-  the default in public repos). Code scanning needs a default-branch
-  analysis: without a `main` run, alerts fixed on `main` never close and PR
-  alerts have no baseline. `workflow-templates/lint.yml` does this; drop the
-  push only when results aren't uploaded.
+- **Lint callers that upload SARIF to code scanning** (public repos). Code
+  scanning needs a default-branch analysis: without a `main` run, alerts fixed
+  on `main` never close and PR alerts have no baseline.
+  `workflow-templates/lint.yml` keeps the push trigger in every repo and gates
+  the calling job on visibility, so a private repo skips the push run before a
+  runner starts ([below](#lint-callers-by-visibility)).
 - **Label / repo config workflows** where the PR run validates and the
   `main` run applies (e.g. `label-sync.yml`).
 
@@ -185,8 +260,8 @@ Mid-run cancellation can corrupt state: half-uploaded release assets,
 partially-deployed Pages builds, release-please's own retry-on-empty-PR
 logic interrupted mid-write. Let the run finish; queue the next one.
 
-**For workflows triggered by both PRs and pushes (Pages, lint with SARIF
-upload, tests in public repos) — cancel PR runs only:**
+**For workflows triggered by both PRs and pushes (Pages, lint callers that also
+run on push, tests in public repos) — cancel PR runs only:**
 
 ```yaml
 concurrency:
@@ -382,7 +457,7 @@ to make this automatic.
 | Workflow type             | Triggers                                                    | Concurrency    | Notify IRM |
 | ------------------------- | ----------------------------------------------------------- | -------------- | ---------- |
 | Lint without SARIF upload | `pull_request`                                              | cancel=true    | no         |
-| Lint with SARIF upload    | `pull_request`, `push: main`                                | cancel=PR only | no         |
+| Lint, by visibility       | `pull_request`, `push: main` (job skips push unless public) | cancel=PR only | no         |
 | Test                      | `pull_request`, `push: main` (jobs skip push when private)  | cancel=PR only | no         |
 | Docs publish              | `push: main`, `pull_request` (preview-only)                 | cancel=PR only | yes        |
 | release-please            | `push: main`, `workflow_dispatch`                           | cancel=false   | yes        |

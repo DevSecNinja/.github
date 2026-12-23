@@ -1,6 +1,6 @@
 {
   "name": "Lint",
-  "description": "Centralized linting workflow with config-directory support and toggles for dprint, yamlfmt, yamllint, actionlint, gitleaks, shellcheck, shfmt, checkov, trivy, zizmor, and config-drift checking.",
+  "description": "Centralized linting workflow with config-directory support and toggles for dprint, yamlfmt, yamllint, actionlint, gitleaks, shellcheck, shfmt, checkov, trivy, zizmor, and config-drift checking. Public repositories also lint pushes to the default branch and upload SARIF; private ones lint pull requests and gate on exit codes.",
   "categories": ["Continuous integration"],
   "filePatterns": ["\\.ya?ml$", "\\.sh$", "\\.md$"]
 }
