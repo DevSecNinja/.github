@@ -6,7 +6,9 @@ name: Lint
 # - Public: pull requests and pushes to the default branch run, one job per
 #   linter, and results go to code scanning (SARIF).
 # - Private, internal or unknown visibility: only pull requests run, as one
-#   lint job that gates on exit codes, plus the zizmor gate, without SARIF.
+#   lint job that fails on linter errors, plus the zizmor gate, without SARIF.
+#   A pull request from a fork takes the same checks, one job per linter in a
+#   public repository: it has no token to upload with.
 on:
   pull_request:
   # Code scanning needs a default-branch analysis as the baseline for PR
@@ -47,25 +49,34 @@ jobs:
       # golangci-lint-version: "v2.12.2"
       # Optional: use configs from a non-root directory.
       # lint-config-dir: config-sync/files
-      # Optional: fail this workflow when a linter fails (default: false).
-      # gitleaks (the secret scan) fails it either way.
-      # lint-fail-on-error: true
       # Upload checkov/trivy/zizmor results to GitHub code scanning only for a
       # public repository, and not for a pull request from a fork: GitHub gives
       # that run a read-only token whatever the permissions above say, so the
-      # upload would fail. The linters still run and gate on exit codes with
-      # console output. Replace the expression with a literal to force a choice
-      # (`true` in a private repository needs GitHub Advanced Security).
+      # upload would fail. The linters still run. Replace the expression with a
+      # literal to force a choice (`true` in a private repository needs GitHub
+      # Advanced Security).
       upload-sarif: ${{ github.event.repository.visibility == 'public' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name
         == github.repository) }}
+      # Fail this workflow when a linter fails wherever results aren't
+      # uploaded: exactly where upload-sarif above is off. Without code
+      # scanning the exit codes are the only gate, and lint.yml's default
+      # (false) only reports a failing linter. Where results are uploaded the
+      # linters keep that default: code scanning reports their findings.
+      # gitleaks fails the workflow either way. Replace the expression with a
+      # literal to force a choice.
+      lint-fail-on-error: ${{ github.event.repository.visibility != 'public' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name
+        != github.repository) }}
       # The zizmor gate fails the workflow on high-severity, high-confidence
-      # zizmor findings wherever results aren't uploaded: exactly where
-      # upload-sarif above is off, so zizmor still blocks there. A public repo
-      # blocks on its code scanning alerts instead, once code scanning merge
-      # protection (a ruleset rule for zizmor) is set up for the default branch.
-      # The gate is its own `zizmor gate` job in this release (a step of the
-      # `all linters` job in later ones), so it bills one more job in a private
-      # repository. Replace the expression with `false` to drop it.
+      # zizmor findings wherever results aren't uploaded, whatever
+      # lint-fail-on-error says: exactly where upload-sarif above is off. With
+      # lint-fail-on-error on, zizmor's own step fails on any finding there
+      # too; the gate keeps the high-severity check if you turn that off. A
+      # public repo blocks on its code scanning alerts instead, once code
+      # scanning merge protection (a ruleset rule for zizmor) is set up for the
+      # default branch. The gate is its own `zizmor gate` job in this release
+      # (a step of the `all linters` job in later ones), so it bills one more
+      # job in a private repository. Replace the expression with `false` to
+      # drop it.
       lint-zizmor-blocking: ${{ github.event.repository.visibility != 'public' || (github.event_name == 'pull_request' &&
         github.event.pull_request.head.repo.full_name != github.repository) }}
       # Optional: when the repository also has a Secret scan caller
