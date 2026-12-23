@@ -409,8 +409,9 @@ every ignore.
 
 **Example caller:** `workflow-templates/lint.yml` is the starter. One caller
 serves every repository: it lints every pull request, runs on push to the
-default branch only in public repositories, and picks the SARIF upload, the
-zizmor gate and the job layout from `github.event.repository.visibility` (see
+default branch only in public repositories, and picks the SARIF upload, whether
+a failing linter fails the run, the zizmor gate and the job layout from
+`github.event.repository.visibility` (see
 [Lint callers by visibility](workflow-trigger-conventions.md#lint-callers-by-visibility)).
 Its shape:
 
@@ -443,10 +444,13 @@ jobs:
       # renovate: datasource=github-releases depName=golangci/golangci-lint
       golangci-lint-version: "v2.11.4"
       # lint-config-dir: config-sync/files
-      # lint-fail-on-error: true
-      # Public and not a fork PR (read-only token): upload SARIF. Otherwise gate
-      # on exit codes with the zizmor gate, in one `all linters` job.
+      # Public and not a fork PR (read-only token): upload SARIF and only
+      # report failing linters. Otherwise fail the run on a failing linter and
+      # add the zizmor gate. A private repo gets one `all linters` job; a public
+      # fork PR keeps one job per linter, and the pinned release runs the gate
+      # as its own job.
       upload-sarif: ${{ github.event.repository.visibility == 'public' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+      lint-fail-on-error: ${{ github.event.repository.visibility != 'public' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) }}
       lint-zizmor-blocking: ${{ github.event.repository.visibility != 'public' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) }}
       lint-job-mode: ${{ github.event.repository.visibility == 'public' && 'parallel' || 'single' }}
 ```

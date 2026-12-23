@@ -112,18 +112,23 @@ jobs:
       contents: read
       security-events: write
     with:
-      # Public and not a fork PR: upload SARIF. Otherwise gate on exit codes
-      # and add the zizmor gate.
+      # Public and not a fork PR: upload SARIF and only report failing linters.
+      # Otherwise fail the run on a failing linter and add the zizmor gate.
       upload-sarif: ${{ github.event.repository.visibility == 'public' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+      lint-fail-on-error: ${{ github.event.repository.visibility != 'public' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) }}
       lint-zizmor-blocking: ${{ github.event.repository.visibility != 'public' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) }}
       lint-job-mode: ${{ github.event.repository.visibility == 'public' && 'parallel' || 'single' }}
 ```
 
-| Repository                       | Pull request | Push to the default branch | Jobs                  | SARIF                 | zizmor gate |
-| -------------------------------- | ------------ | -------------------------- | --------------------- | --------------------- | ----------- |
-| Public                           | lints        | lints                      | one per linter        | uploaded              | off         |
-| Public, pull request from a fork | lints        | n/a                        | one per linter        | off (read-only token) | on          |
-| Private, internal or unknown     | lints        | skipped, no runner starts  | one `all linters` job | off                   | on          |
+| Repository                       | Pull request | Push to the default branch | Jobs                                              | SARIF                 | Failing linter | zizmor gate |
+| -------------------------------- | ------------ | -------------------------- | ------------------------------------------------- | --------------------- | -------------- | ----------- |
+| Public                           | lints        | lints                      | one per linter                                    | uploaded              | reported       | off         |
+| Public, pull request from a fork | lints        | n/a                        | one per linter, plus the `zizmor gate` job        | off (read-only token) | fails the run  | on          |
+| Private, internal or unknown     | lints        | skipped, no runner starts  | one `all linters` job, plus a `zizmor gate` job\* | off                   | fails the run  | on          |
+
+\* In `lint.yml` v6.1.0 the zizmor gate is its own job in both layouts. The
+default branch already runs it as a step of the `all linters` job; the next
+release carries that.
 
 - **Explicit `public` check.** Test workflows above gate on
   `!github.event.repository.private`, where a missing field counts as public.
@@ -136,14 +141,20 @@ jobs:
   never has a skipped PR lint, and its PR run already covers the commit.
 - **Fork pull requests are separate from visibility.** GitHub gives them a
   read-only `GITHUB_TOKEN` whatever the workflow requests, so the SARIF upload
-  would fail even in a public repo. They keep linting, skip the upload and get
-  the zizmor gate, so the scan still blocks without code scanning.
-- **No code scanning, no SARIF.** Private repos on GitHub Free gate on exit
-  codes (`lint-fail-on-error` decides whether findings fail the run, gitleaks
-  always does) and on the zizmor gate. The gate is its own job in `lint.yml`
-  v6.1.0 and a step of the `all linters` job in later releases. An internal repo
-  takes this path too; one with GitHub Advanced Security edits the expressions
-  to treat `internal` like `public`.
+  would fail even in a public repo. They keep linting, skip the upload, fail
+  the run on a failing linter and get the zizmor gate, so the scan still blocks
+  without code scanning.
+- **No code scanning, no SARIF.** `lint.yml` only reports a failing linter by
+  default (`lint-fail-on-error: false`; the per-linter jobs continue on error
+  and the `all linters` summary warns), so the exit codes gate nothing unless
+  the caller turns it on. The starter turns `lint-fail-on-error` on exactly
+  where `upload-sarif` is off, and leaves the default where results are
+  uploaded. gitleaks fails the run either way. The zizmor gate stays an
+  independent high-severity, high-confidence check that doesn't depend on
+  `lint-fail-on-error`; with that on, zizmor's own step also fails on any
+  finding where nothing is uploaded. An internal repo takes this path too; one
+  with GitHub Advanced Security edits the expressions to treat `internal` like
+  `public`.
 - **One gitleaks history upload.** A public push run scans the full history and
   uploads `gitleaks/history`, so the starter is the only uploader in a repo
   that has no other caller. A repo that also has a Secret scan caller sets
@@ -153,7 +164,10 @@ jobs:
   [Lint](architecture.md#lint-lintyml)).
 - `tests/workflow-job-conditions.py` runs the starter through public, private,
   internal and missing visibility, fork pull requests and other default branch
-  names.
+  names. It checks the inputs the starter decides (`upload-sarif`,
+  `lint-fail-on-error`, `lint-zizmor-blocking`, `lint-job-mode`), the jobs that
+  run and which of them tolerate a failing linter, against this repository's
+  `lint.yml` and the exact release the starter pins.
 
 ### Other `push: main` workflows
 
