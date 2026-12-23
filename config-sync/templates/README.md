@@ -382,10 +382,15 @@ usual template header. Config-sync doesn't add it to a repo that has
 `biome.jsonc`. The `customManagers:biomeVersions` Renovate preset, part of the
 shared Renovate config, updates the `$schema` version, and the shared package
 rules update the `biome` pin in `.mise.toml` to the same release (both wait 14
-days after a release, ADR 0020). If you edit one by hand, change the other to
-the same version: a schema that differs from the Biome CLI makes Biome report a
-mismatch. Repositories that sync this file don't get the check that
-`DevSecNinja/.github` runs on its own copy (`tests/renovate-biome-lockstep.sh`).
+days after a release, ADR 0020). That is no guarantee: npm and GitHub publish a
+release at slightly different times and a tag can be missing, so after a
+Renovate update compare the pin in `.mise.toml` with the `$schema` version in
+`biome.json`. If you edit one by hand, change the other to the same version: a
+schema that differs from the Biome CLI makes Biome report a mismatch.
+Repositories that sync this file don't get the check that `DevSecNinja/.github`
+runs on its own copy (`tests/renovate-biome-lockstep.sh`), and config-sync seeds
+`.mise.toml` and `biome.json` independently, so a template can land next to an
+existing counterpart with another version.
 
 ## PSScriptAnalyzerSettings.psd1
 

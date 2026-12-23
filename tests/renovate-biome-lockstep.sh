@@ -111,7 +111,7 @@ for dir in "${pairs[@]}"; do
     [ -f "${mise_file}" ] || fail "${dir}/.mise.toml not found"
     [ -f "${biome_file}" ] || fail "${dir}/biome.json not found"
 
-    pins="$(sed -nE 's/^biome[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' "${mise_file}" | tr -d '\r')"
+    pins="$(tr -d '\r' <"${mise_file}" | awk -F'"' '/^\[/ { in_tools = ($0 ~ /^\[tools\][[:space:]]*$/) } in_tools && /^biome[[:space:]]*=/ { print $2 }')"
     [ "$(wc -l <<<"${pins}")" -eq 1 ] && [ -n "${pins}" ] ||
         fail "${dir}/.mise.toml must pin biome exactly once under [tools], found: '${pins}'"
 
