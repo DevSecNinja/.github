@@ -110,6 +110,24 @@
       extractVersion: "^v?(?<version>.+)$",
     },
     {
+      // mise resolves the short name `biome` through its aqua registry entry
+      // to the github-tags datasource with extractVersion `^v?(?<version>.+)`.
+      // Biome's tags are `@biomejs/biome@2.6.10`, so that pattern keeps the
+      // `@biomejs/biome@` prefix in every version. The repository also tags
+      // `@biomejs/js-api@x.y.z`, `cli/v...` and `lsp/v...`, which no version
+      // comparison can tell apart, and Renovate never offered a CLI update:
+      // the `$schema` in biome.json advanced and the pin stayed behind (code
+      // scanning alert "The configuration schema version does not match the
+      // CLI version"). Reading only the `@biomejs/biome@` tags gives the CLI
+      // real versions, GitHub release timestamps and the mise 14-day soak.
+      description: "Read the biome CLI version (mise, github-tags) from the @biomejs/biome@x.y.z tags only, so it is updated at all and in step with the biome.json $schema (ADR 0020)",
+      matchManagers: ["mise"],
+      matchDatasources: ["github-tags"],
+      matchPackageNames: ["biomejs/biome"],
+      extractVersion: "^@biomejs/biome@(?<version>.+)$",
+      versioning: "semver",
+    },
+    {
       description: "Regex custom managers track bare versions (e.g. 2026.10.19) against v-prefixed github-releases tags. A digest cannot be resolved for the non-existent bare tag (\"Could not determine new digest\"), so disable digest pinning for them.",
       matchManagers: ["custom.regex"],
       matchDatasources: ["github-releases"],
@@ -117,6 +135,20 @@
     },
     {
       matchDatasources: ["github-releases"],
+      minimumReleaseAge: "14 days",
+    },
+    {
+      // config:best-practices (base.json5) gives every npm package a 3-day
+      // soak (security:minimumReleaseAgeNpm), which overrides the global 14
+      // days. The biome.json `$schema` (customManagers:biomeVersions, npm)
+      // therefore moved 11 days before the mise `biome` pin, and both are meant
+      // to be the same release. Match the 14-day soak of the CLI pin. The same
+      // rule keeps `@biomejs/biome` in package.json and in a pre-commit hook's
+      // additional_dependencies on the schema's schedule in repositories that
+      // have no mise pin. Kept after the best-practices rule so it wins.
+      description: "The biome.json $schema and every other @biomejs/biome npm dependency soak 14 days, like the mise biome CLI pin, so the two never differ (ADR 0020)",
+      matchDatasources: ["npm"],
+      matchPackageNames: ["@biomejs/biome"],
       minimumReleaseAge: "14 days",
     },
     {

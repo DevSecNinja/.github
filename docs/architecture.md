@@ -1640,6 +1640,31 @@ more shapes in every repository whose `extends` chain reaches that file: the
 `customManagers:makefileVersions` (`# renovate:` above `<NAME>_VERSION ?=` in
 Makefiles). Each one acts only on repositories with those files.
 
+### Biome CLI and schema
+
+The `biome` pin in `.mise.toml` and the `$schema` version in `biome.json` are one
+release: when they differ, Biome reports "The configuration schema version does
+not match the CLI version". Three rules keep Renovate from moving them apart
+(ADR 0020):
+
+- `packageRules.json5` makes the mise `biome` tool read only the
+  `@biomejs/biome@x.y.z` tags of `biomejs/biome` (`extractVersion`, semver). With
+  mise's default extractor the tags of Biome, `@biomejs/js-api`, `cli/` and
+  `lsp/` were mixed, and Renovate never proposed a CLI update while the schema
+  advanced.
+- `packageRules.json5` gives npm `@biomejs/biome` (the schema, a mise `npm:`
+  entry, a pre-commit hook's `additional_dependencies`) the 14-day soak of the
+  CLI, over the 3 days of `config:best-practices`. Both then target the newest
+  release that is 14 days old.
+- `groups.json5` puts the CLI and npm Biome in one `biome` PR for majors.
+  Non-majors share the weekly batch.
+
+This is no atomic guarantee: npm and GitHub publish with two clocks and a tag
+can be missing. `tests/renovate-biome-lockstep.sh` fails the test job when this
+repository's pin and schema, or the pair in `config-sync/templates/`, name
+different versions. A downstream repository gets the rules but not that check.
+A Biome 1.x pin (`cli/v1.x.y` tags) is not read, so it gets schema updates only.
+
 ### dprint plugins
 
 Renovate has no dprint manager, so `customManagers.json5` tracks the plugin URLs

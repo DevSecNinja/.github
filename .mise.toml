@@ -3,7 +3,7 @@ min_version = "2026.11.14"
 
 [tools]
 actionlint = "1.7.12"
-biome = "2.6.8"
+biome = "2.6.10"
 cocogitto = "7.0.0"
 dprint = "0.66.1"
 gitleaks = "8.30.1"
@@ -55,6 +55,7 @@ run = [
   "bash ./tests/renovate-dprint-plugins.sh",
   "bash ./tests/renovate-batching-contract.sh",
   "bash ./tests/renovate-ansible-group.sh",
+  "bash ./tests/renovate-biome-lockstep.sh",
   "bash ./tests/renovate-engines-range.sh",
   "bash ./tests/renovate-branch-pin-digests.sh",
   "bash ./tests/renovate-pin-no-soak.sh",
