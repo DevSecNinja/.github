@@ -7,7 +7,9 @@ This script reads those conditions straight from the workflow files, evaluates
 them with a small evaluator for the subset of the GitHub Actions expression
 language they use, propagates `needs:` the way Actions does (an unmet need
 skips a job unless its condition calls a status function), and compares the
-resulting set of running jobs with the expectations below.
+resulting set of running jobs with the expectations below. It also runs the
+lint starter template (`workflow-templates/lint.yml`) through the same
+evaluator for public, private, internal and unknown visibility.
 
 Standard library only, so it runs anywhere `python3` exists.
 """
@@ -587,6 +589,244 @@ test_scenarios = [
 for name, context, expected in test_scenarios:
     check("test.yml", name, running_jobs(test, context), expected)
 
+# workflow-templates/lint.yml (the starter): its `lint` caller job decides from
+# the repository visibility before a runner starts (#797). Each scenario runs
+# the starter's own conditions and `with:` expressions, then feeds the inputs
+# into this repository's lint.yml to get the jobs that would run. Fork pull
+# requests change the upload and the zizmor gate, never the job layout.
+STARTER = ROOT / "workflow-templates" / "lint.yml"
+
+
+def caller_inputs(path: Path, job: str) -> dict[str, str]:
+    """The active (uncommented) `with:` inputs of caller job `job`, line folding applied."""
+    lines = path.read_text(encoding="utf-8").splitlines()
+    inputs: dict[str, str] = {}
+    key = None
+    in_with = False
+    for line in lines[lines.index(f"  {job}:") + 1 :]:
+        if re.match(r"^  \S", line):
+            break
+        if line == "    with:":
+            in_with = True
+        elif in_with and re.match(r"^    \S", line):
+            break
+        elif in_with:
+            match = re.match(r"^      ([A-Za-z0-9_-]+):\s*(.*)$", line)
+            if match:
+                key = match.group(1)
+                inputs[key] = match.group(2).strip()
+            elif key and line.startswith("        ") and line.strip():
+                inputs[key] += " " + line.strip()
+            else:
+                key = None
+    return inputs
+
+
+def workflow_call_inputs(path: Path) -> set[str]:
+    lines = path.read_text(encoding="utf-8").splitlines()
+    names: set[str] = set()
+    for line in lines[lines.index("    inputs:") + 1 :]:
+        if re.match(r"^ {0,4}\S", line):
+            break
+        match = re.match(r"^      ([A-Za-z0-9_-]+):\s*$", line)
+        if match:
+            names.add(match.group(1))
+    return names
+
+
+def starter_triggers(path: Path) -> dict[str, list[str]]:
+    """Event name -> the lines nested under it in the `on:` block, comments dropped."""
+    lines = path.read_text(encoding="utf-8").splitlines()
+    events: dict[str, list[str]] = {}
+    current = None
+    for line in lines[lines.index("on:") + 1 :]:
+        if re.match(r"^\S", line):
+            break
+        if line.strip().startswith("#") or not line.strip():
+            continue
+        match = re.match(r"^  ([a-z_]+):\s*$", line)
+        if match:
+            current = match.group(1)
+            events[current] = []
+        elif current:
+            events[current].append(line.strip())
+    return events
+
+
+starter = parse_jobs(STARTER)
+starter_inputs = caller_inputs(STARTER, "lint")
+starter_text = STARTER.read_text(encoding="utf-8")
+
+# The trigger, concurrency, permission and identity choices stay as they were.
+starter_triggers_found = starter_triggers(STARTER)
+starter_invariants = {
+    "subscribes to pull_request and push only": set(starter_triggers_found) == {"pull_request", "push"},
+    "pull_request has no type or branch filter": starter_triggers_found.get("pull_request") == [],
+    "push is limited to the $default-branch placeholder": starter_triggers_found.get("push")
+    == ["branches:", "- $default-branch"],
+    "cancels PR runs only": "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}\n" in starter_text
+    and "  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}\n" in starter_text,
+    "workflow permissions are contents: read": "\npermissions:\n  contents: read\n\n" in starter_text,
+    "job permissions are contents: read and security-events: write": (
+        "    permissions:\n      contents: read\n      security-events: write\n    with:\n" in starter_text
+    ),
+    "the job is `lint` and keeps its check name": list(starter) == ["lint"]
+    and not re.search(r"^    name:", starter_text, re.MULTILINE),
+    "pins a released lint.yml by commit SHA": bool(
+        re.search(
+            r"^    uses: DevSecNinja/\.github/\.github/workflows/lint\.yml@[0-9a-f]{40} # v\d+\.\d+\.\d+$",
+            starter_text,
+            re.MULTILINE,
+        )
+    ),
+    "passes only inputs that lint.yml declares": starter_inputs.keys() <= workflow_call_inputs(WORKFLOWS / "lint.yml"),
+}
+for name, ok in starter_invariants.items():
+    if not ok:
+        failures.append(f"workflow-templates/lint.yml: {name}")
+
+# Visibility decides at the caller: these three inputs are the only expressions.
+if {name for name, expr in starter_inputs.items() if "${{" in expr} != {
+    "upload-sarif",
+    "lint-zizmor-blocking",
+    "lint-job-mode",
+}:
+    failures.append("workflow-templates/lint.yml: the visibility-dependent inputs changed; update the scenarios")
+
+
+def starter_context(
+    event_name,
+    *,
+    visibility="public",
+    private=False,
+    head="same",
+    repository=True,
+    ref="refs/heads/main",
+):
+    repo = {}
+    if visibility is not None:
+        repo["visibility"] = visibility
+    if private is not None:
+        repo["private"] = private
+    event: dict = {"repository": repo} if repository else {}
+    if event_name == "pull_request":
+        repo_of_head = {
+            "same": {"full_name": "DevSecNinja/site"},
+            "fork": {"full_name": "someone/site"},
+            "deleted": None,
+        }
+        event["pull_request"] = {"head": {"repo": repo_of_head[head]}}
+    return {"github": {"event_name": event_name, "event": event, "ref": ref, "repository": "DevSecNinja/site"}}
+
+
+def starter_outcome(context):
+    """Jobs of lint.yml that run, and the decided inputs; None when the caller job is skipped."""
+    if "lint" not in running_jobs(starter, context):
+        return set(), None
+    decided = {
+        name: Evaluator(context, True).evaluate(starter_inputs[name])
+        for name in ("upload-sarif", "lint-zizmor-blocking", "lint-job-mode")
+    }
+    reusable = lint_context(mode=decided["lint-job-mode"], zizmor_blocking=decided["lint-zizmor-blocking"])
+    reusable["github"]["event_name"] = context["github"]["event_name"]
+    reusable["github"]["event"] = context["github"]["event"]
+    return running_jobs(lint, reusable), decided
+
+
+def starter_expectation(sarif, gate, mode):
+    return {"upload-sarif": sarif, "lint-zizmor-blocking": gate, "lint-job-mode": mode}
+
+
+PUBLIC = starter_expectation(True, False, "parallel")
+PUBLIC_FORK = starter_expectation(False, True, "parallel")
+NOT_PUBLIC = starter_expectation(False, True, "single")
+# lint.yml folds the zizmor gate into `all linters` here; the release the
+# starter pins runs it as its own `zizmor gate` job, so a private repository
+# bills one more job there (see the comment in the starter).
+starter_scenarios = [
+    ("public repo, pull request", starter_context("pull_request"), PER_LINTER, PUBLIC),
+    ("public repo, push to the default branch", starter_context("push"), PER_LINTER, PUBLIC),
+    ("public repo, push to master", starter_context("push", ref="refs/heads/master"), PER_LINTER, PUBLIC),
+    ("public repo, push to trunk", starter_context("push", ref="refs/heads/trunk"), PER_LINTER, PUBLIC),
+    (
+        "public repo, fork pull request keeps linting without an upload",
+        starter_context("pull_request", head="fork"),
+        PER_LINTER | {"zizmor-gate"},
+        PUBLIC_FORK,
+    ),
+    (
+        "public repo, pull request whose fork was deleted counts as a fork",
+        starter_context("pull_request", head="deleted"),
+        PER_LINTER | {"zizmor-gate"},
+        PUBLIC_FORK,
+    ),
+    (
+        "private repo, pull request",
+        starter_context("pull_request", visibility="private", private=True),
+        SINGLE,
+        NOT_PUBLIC,
+    ),
+    (
+        "private repo, fork pull request",
+        starter_context("pull_request", visibility="private", private=True, head="fork"),
+        SINGLE,
+        NOT_PUBLIC,
+    ),
+    (
+        "private repo, push to the default branch",
+        starter_context("push", visibility="private", private=True),
+        NOTHING,
+        None,
+    ),
+    (
+        "private repo, push to master",
+        starter_context("push", visibility="private", private=True, ref="refs/heads/master"),
+        NOTHING,
+        None,
+    ),
+    (
+        "private repo, workflow_dispatch",
+        starter_context("workflow_dispatch", visibility="private", private=True),
+        SINGLE,
+        NOT_PUBLIC,
+    ),
+    (
+        "internal repo, pull request",
+        starter_context("pull_request", visibility="internal", private=True),
+        SINGLE,
+        NOT_PUBLIC,
+    ),
+    ("internal repo, push", starter_context("push", visibility="internal", private=True), NOTHING, None),
+    (
+        "visibility missing (private says public), pull request",
+        starter_context("pull_request", visibility=None),
+        SINGLE,
+        NOT_PUBLIC,
+    ),
+    ("visibility missing (private says public), push", starter_context("push", visibility=None), NOTHING, None),
+    (
+        "visibility and private missing, pull request: lint.yml's own auto would run one job per linter here",
+        starter_context("pull_request", visibility=None, private=None),
+        SINGLE,
+        NOT_PUBLIC,
+    ),
+    ("visibility and private missing, push", starter_context("push", visibility=None, private=None), NOTHING, None),
+    (
+        "no repository metadata at all, pull request",
+        starter_context("pull_request", repository=False),
+        SINGLE,
+        NOT_PUBLIC,
+    ),
+    ("no repository metadata at all, push", starter_context("push", repository=False), NOTHING, None),
+]
+for name, context, expected_jobs, expected_inputs in starter_scenarios:
+    jobs, decided = starter_outcome(context)
+    check("workflow-templates/lint.yml", name, jobs, expected_jobs)
+    if decided != expected_inputs:
+        failures.append(
+            f"workflow-templates/lint.yml: {name}\n    inputs expected: {expected_inputs}\n    inputs actual:   {decided}"
+        )
+
 if failures:
     print(f"✖ {len(failures)} job-condition scenario(s) failed:", file=sys.stderr)
     for failure in failures:
@@ -595,6 +835,7 @@ if failures:
 
 print(
     f"✓ Job conditions: {len(pages_scenarios)} pages.yml, {len(lint_scenarios)} lint.yml, "
-    f"{len(labeler_scenarios)} labeler.yml, {len(links_scenarios)} links.yml and "
-    f"{len(test_scenarios)} test.yml scenarios run exactly the expected jobs."
+    f"{len(labeler_scenarios)} labeler.yml, {len(links_scenarios)} links.yml, "
+    f"{len(test_scenarios)} test.yml and {len(starter_scenarios)} lint starter scenarios run exactly the "
+    f"expected jobs."
 )
