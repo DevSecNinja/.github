@@ -50,6 +50,19 @@
       matchPackageNames: ["go"],
     },
     {
+      // The biome CLI (the `biome` mise tool, github-tags biomejs/biome) and
+      // the `$schema` version in biome.json (npm @biomejs/biome) are one
+      // release: a schema newer or older than the CLI makes Biome report
+      // "The configuration schema version does not match the CLI version".
+      // Non-major bumps already land together in the weekly batch below (the
+      // 14-day soak is the same for both, packageRules.json5); this group
+      // keeps majors in one PR as well, so the CLI is never merged without
+      // the schema of the same major or the other way round.
+      description: "Group the biome CLI pin and the biome.json $schema (ADR 0020)",
+      groupName: "biome",
+      matchPackageNames: ["biomejs/biome", "@biomejs/biome"],
+    },
+    {
       // Keep this after the specific groups above and before the mise rule
       // below. It overrides the specific groups for non-major updates (which
       // then still land together, just in the one weekly PR), so those groups

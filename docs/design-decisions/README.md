@@ -32,3 +32,4 @@ that supersedes the old one.
 | [0017](0017-test-public-repos-on-push-to-main.md)              | Test public repositories on every push to main                         | Accepted |
 | [0018](0018-shared-lefthook-hooks.md)                          | Share lefthook hooks through a synced file that each repo extends      | Accepted |
 | [0019](0019-private-repo-renovate-preset.md)                   | A Renovate preset for private repositories that saves Actions minutes  | Accepted |
+| [0020](0020-biome-cli-and-schema-in-lockstep.md)               | Renovate keeps the Biome CLI and its schema on one release             | Accepted |
