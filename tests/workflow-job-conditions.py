@@ -48,6 +48,31 @@ def parse_jobs(path: Path) -> dict[str, dict]:
     return parse_job_lines(path.read_text(encoding="utf-8").splitlines())
 
 
+def input_defaults(text: str) -> dict[str, object]:
+    """The `default:` of every `workflow_call` input of a reusable workflow, by input name."""
+    defaults: dict[str, object] = {}
+    in_inputs = False
+    name = None
+    for line in text.splitlines():
+        if re.match(r"^    inputs:\s*$", line):
+            in_inputs = True
+            continue
+        if in_inputs and line.strip() and not line.lstrip().startswith("#") and not line.startswith("      "):
+            break
+        if not in_inputs:
+            continue
+        match = re.match(r"^      ([A-Za-z0-9_-]+):\s*$", line)
+        if match:
+            name = match.group(1)
+            continue
+        # Descriptions wrap on deeper lines, so `default:` at this indent is the input's own.
+        match = re.match(r"^        default:\s*(.*?)\s*$", line)
+        if match and name:
+            value = match.group(1).strip("\"'")
+            defaults[name] = {"true": True, "false": False}.get(value, value)
+    return defaults
+
+
 def parse_job_lines(lines: list[str]) -> dict[str, dict]:
     jobs: dict[str, dict] = {}
     in_jobs = False
@@ -463,28 +488,19 @@ for name, want in detect_scenarios.items():
         failures.append(f"pages.yml: {name}\n    Cloudflare detection step runs: expected {want}, actual {got}")
 
 
-def lint_context(*, mode="auto", private=False, has_repository=True, event_name="pull_request", **toggles):
-    inputs = {
-        f"lint-{name}": True
-        for name in (
-            "dprint",
-            "yamlfmt",
-            "yamllint",
-            "actionlint",
-            "gitleaks",
-            "go",
-            "shellcheck",
-            "shfmt",
-            "checkov",
-            "trivy",
-            "zizmor",
-            "ruff",
-            "biome",
-            "psscriptanalyzer",
-            "inline-scripts",
-        )
-    }
-    inputs["lint-config-drift"] = False
+lint_text = (WORKFLOWS / "lint.yml").read_text(encoding="utf-8")
+# Inputs a caller doesn't pass take the reusable workflow's own defaults, so
+# the scenarios simulate every job a caller gets, not a hand-picked list.
+LINT_DEFAULTS = input_defaults(lint_text)
+for required in ("lint-line-endings", "lint-attestations", "lint-fail-on-error", "lint-job-mode", "upload-sarif"):
+    if required not in LINT_DEFAULTS:
+        failures.append(f"lint.yml: no default parsed for the `{required}` input")
+
+
+def lint_context(
+    *, mode="auto", private=False, has_repository=True, event_name="pull_request", defaults=None, **toggles
+):
+    inputs = dict(LINT_DEFAULTS if defaults is None else defaults)
     inputs["lint-job-mode"] = mode
     inputs.update({f"lint-{k.replace('_', '-')}": v for k, v in toggles.items()})
     event = {"repository": {"private": private}} if has_repository else {"schedule": "0 0 * * 1"}
@@ -508,6 +524,8 @@ PER_LINTER = {
     "biome",
     "psscriptanalyzer",
     "inline-scripts",
+    "line-endings",
+    "attestations",
 }
 SINGLE = {"all-linters"}
 lint_scenarios = [
@@ -784,7 +802,6 @@ def pinned_lint_text(sha: str) -> str | None:
     return result.stdout if result.returncode == 0 else None
 
 
-lint_text = (WORKFLOWS / "lint.yml").read_text(encoding="utf-8")
 pin = re.search(r"workflows/lint\.yml@([0-9a-f]{40}) # (v\d+\.\d+\.\d+)", starter_text)
 pinned_text = pinned_lint_text(pin.group(1)) if pin else None
 # This repository's lint.yml gets exact expectations. The exact release the
@@ -795,12 +812,14 @@ if pinned_text is not None:
     lint_sources.append((f"pinned {pin.group(2)}", parse_job_lines(pinned_text.splitlines()), pinned_text))
 
 
-def reusable_context(context, decided, fail_on_error):
+def reusable_context(context, decided, fail_on_error, defaults):
     reusable = lint_context(
         mode=decided.get("lint-job-mode", "auto"),
         zizmor_blocking=decided.get("lint-zizmor-blocking", False),
         fail_on_error=fail_on_error,
+        defaults=defaults,
     )
+    reusable["inputs"]["upload-sarif"] = decided.get("upload-sarif", defaults.get("upload-sarif"))
     reusable["github"]["event_name"] = context["github"]["event_name"]
     reusable["github"]["event"] = context["github"]["event"]
     return reusable
@@ -816,9 +835,10 @@ def starter_outcome(context, jobs, text):
         for name in STARTER_DECIDES
         if name in starter_inputs
     }
-    chosen = reusable_context(context, decided, decided.get("lint-fail-on-error", False))
+    defaults = input_defaults(text)
+    chosen = reusable_context(context, decided, decided.get("lint-fail-on-error", False), defaults)
     running = running_jobs(jobs, chosen)
-    default = reusable_context(context, decided, False)
+    default = reusable_context(context, decided, False, defaults)
     return (
         running,
         decided,
