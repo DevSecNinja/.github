@@ -138,7 +138,9 @@ and no TODO-to-issue runs for Renovate's automerge pushes.
   must stay private; it is a per-repository decision, not a CI convention.
 - **Apply the Renovate settings only to private repositories.** Rejected: the
   same churn costs public repositories queue time and noise, and one policy is
-  easier to reason about than two.
+  easier to reason about than two. _Partly reversed later: the shared settings
+  still apply everywhere, and [ADR 0019](0019-private-repo-renovate-preset.md)
+  adds an opt-in preset for private repositories._
 - **`group:allNonMajor` preset.** Rejected in favour of an explicit rule: the
   preset only matches `minor` and `patch` (so `pin`/`digest` updates would
   still open separate PRs) and its position in the extends chain could not be

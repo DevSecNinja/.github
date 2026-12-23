@@ -94,6 +94,9 @@ own Renovate settings live in the same file, below the `extends` entry:
     "github>DevSecNinja/.github//.renovate/default.json5",
     // Opt-in presets, e.g. for repos that use typescript-eslint:
     "github>DevSecNinja/.github//.renovate/typescript-eslint.json5",
+    // Private repos (after the default preset): fewer CI runs, see
+    // docs/design-decisions/0019-private-repo-renovate-preset.md.
+    "github>DevSecNinja/.github//.renovate/private.json5",
   ],
   packageRules: [
     {
@@ -108,6 +111,12 @@ own Renovate settings live in the same file, below the `extends` entry:
 Rules in this file are applied after the presets, so they can override the
 org defaults. Changes to the default extends list land in
 `.renovate/default.json5` and reach every repo without a sync PR.
+
+A private repo adds `.renovate/private.json5` as the **last** `extends` entry
+(a later preset wins), which saves Actions minutes
+([ADR 0019](../../docs/design-decisions/0019-private-repo-renovate-preset.md)).
+The stub does not include it, and config-sync never adds or removes it: the file
+is repo-owned, and the check below only looks for the default preset.
 
 Each sync run warns when `renovate.json5` does not extend
 `github>DevSecNinja/.github//.renovate/default.json5`. Renovate reads only

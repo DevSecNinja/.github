@@ -1,0 +1,42 @@
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  description: "Opt-in for private repositories, which pay for Actions minutes: fewer CI runs per Renovate PR. Extend it last in renovate.json5, after the default preset.",
+  // Private repositories get 2,000 Actions minutes a month on GitHub Free, and
+  // every push to a Renovate branch re-runs the repository's CI. Public
+  // repositories pay nothing and keep the default behaviour. See
+  // docs/design-decisions/0019-private-repo-renovate-preset.md.
+
+  // Rebase a branch only when it conflicts, not every time the base branch
+  // moves. The default `auto` (ADR 0013) resolves to `behind-base-branch` for
+  // automerge PRs and costs a CI run per base change. ADR 0013's reasons don't
+  // apply here: GitHub Free can't enforce branch protection or rulesets on
+  // private repositories, so a behind-base PR stays mergeable, and Renovate
+  // merges it itself (GitHub's native automerge is unavailable). Rules that
+  // set their own `rebaseWhen` keep it: docker-gated images (`conflicted`,
+  // ADR 0005) and the dotfiles devcontainer image (`auto`, branch automerge).
+  // Lock-file maintenance may become a PR instead of a branch merge when the
+  // base moves first; that PR automerges all the same.
+  rebaseWhen: "conflicted",
+
+  major: {
+    // A new major update is only listed on the Dependency Dashboard until the
+    // owner ticks it there, and costs no CI until then. Majors are never
+    // automerged, so an open major PR would otherwise be re-tested again and
+    // again until someone merges or closes it.
+    dependencyDashboardApproval: true,
+    // Update an open major PR only inside the weekly window (or when someone
+    // asks for a rebase). Only majors, because base.json5 keeps this `true` on
+    // purpose: Renovate merges automerge PRs itself in these repositories, and
+    // with `false` it skips the whole branch, merge included, outside the
+    // window. A PR created late in the window, or whose checks finish after
+    // it, would wait a week. Majors are merged by hand, so nothing waits.
+    updateNotScheduled: false,
+  },
+
+  // Renovate's default, stated explicitly: a security fix never waits for
+  // approval, major or not. Its `at any time` schedule (base.json5) also keeps
+  // it out of the weekly window and out of `updateNotScheduled: false` above.
+  vulnerabilityAlerts: {
+    dependencyDashboardApproval: false,
+  },
+}

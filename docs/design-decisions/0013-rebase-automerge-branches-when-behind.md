@@ -66,7 +66,9 @@ to `true`, so open branches are also rebased between windows._
    them) instead; that is a separate decision.
 4. No per-repository `rebaseWhen` override is needed any more:
    ADR 0010 asked strict repositories to set `rebaseWhen: "behind-base-branch"`
-   themselves; `auto` already resolves to that for them.
+   themselves; `auto` already resolves to that for them. _Private repositories
+   on GitHub Free, which cannot be strict, opt into `conflicted` through
+   [ADR 0019](0019-private-repo-renovate-preset.md)._
 
 ## Alternatives considered
 

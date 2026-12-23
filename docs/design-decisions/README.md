@@ -31,3 +31,4 @@ that supersedes the old one.
 | [0016](0016-scoped-pre-commit-tests.md)                        | Scope pre-commit tests to the staged files                             | Accepted |
 | [0017](0017-test-public-repos-on-push-to-main.md)              | Test public repositories on every push to main                         | Accepted |
 | [0018](0018-shared-lefthook-hooks.md)                          | Share lefthook hooks through a synced file that each repo extends      | Accepted |
+| [0019](0019-private-repo-renovate-preset.md)                   | A Renovate preset for private repositories that saves Actions minutes  | Accepted |
