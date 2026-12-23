@@ -358,9 +358,10 @@ ruleset rule for the zizmor tool) is set up for its default branch. Without code
 scanning (private repositories on GitHub
 Free), `lint-zizmor-blocking: true` adds a zizmor gate that fails the
 workflow on high-severity, high-confidence findings, whatever
-`lint-fail-on-error` says: a `zizmor gate` job in parallel mode, and a blocking
-step of the `all linters` job in single-job mode (after v6.0.1), which saves a
-second billed job and mise install per run. Waive a finding with an inline
+`lint-fail-on-error` says: a `zizmor gate` job in both layouts (v6.1.0 and
+earlier), and a blocking step of the `all linters` job in single-job mode in
+later releases, which saves a second billed job and mise install per run.
+Waive a finding with an inline
 `# zizmor: ignore[<audit>]` comment that gives the reason; repo-steward lists
 every ignore.
 
@@ -406,13 +407,18 @@ every ignore.
 | `lint-attestations`            | GHCR image attestations (see above). Default: `true`. After v5.0.1.    |
 | `lint-attestations-blocking`   | Report unattested images as errors. Default: `false`. After v5.0.1.    |
 
-**Example caller:**
+**Example caller:** `workflow-templates/lint.yml` is the starter. One caller
+serves every repository: it lints every pull request, runs on push to the
+default branch only in public repositories, and picks the SARIF upload, the
+zizmor gate and the job layout from `github.event.repository.visibility` (see
+[Lint callers by visibility](workflow-trigger-conventions.md#lint-callers-by-visibility)).
+Its shape:
 
 ```yaml
 on:
   pull_request:
-  # Keep push only when SARIF is uploaded (code scanning needs a
-  # default-branch baseline); otherwise the PR run already covers the commit.
+  # Code scanning needs a default-branch baseline, and only public
+  # repositories upload SARIF; the lint job skips the push run elsewhere.
   push:
     branches: ["main"]
 
@@ -425,7 +431,9 @@ concurrency:
 
 jobs:
   lint:
-    uses: DevSecNinja/.github/.github/workflows/lint.yml@<sha> # v3.3.0
+    # Pull requests always lint; a push runs only in a public repository.
+    if: ${{ github.event_name != 'push' || github.event.repository.visibility == 'public' }}
+    uses: DevSecNinja/.github/.github/workflows/lint.yml@<sha> # v6.1.0
     permissions:
       contents: read
       security-events: write
@@ -436,8 +444,17 @@ jobs:
       golangci-lint-version: "v2.11.4"
       # lint-config-dir: config-sync/files
       # lint-fail-on-error: true
-      # lint-job-mode: auto # single | parallel
+      # Public and not a fork PR (read-only token): upload SARIF. Otherwise gate
+      # on exit codes with the zizmor gate, in one `all linters` job.
+      upload-sarif: ${{ github.event.repository.visibility == 'public' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+      lint-zizmor-blocking: ${{ github.event.repository.visibility != 'public' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) }}
+      lint-job-mode: ${{ github.event.repository.visibility == 'public' && 'parallel' || 'single' }}
 ```
+
+The starter keeps the gitleaks history report on public pushes and is its only
+uploader. A repository that also has the Secret scan caller above sets
+`upload-gitleaks-history: false` in the Lint caller; a private repository has no
+Lint push run, so it gets its full-history report from that Secret scan caller.
 
 ### Lint, include mode (`lint-include.yml`)
 
@@ -1314,7 +1331,7 @@ provides the display name, description, and category shown in the picker.
 
 | Template                         | Purpose                                |
 | -------------------------------- | -------------------------------------- |
-| `lint.yml`                       | Linting pipeline                       |
+| `lint.yml`                       | Linting pipeline, by visibility        |
 | `pages.yml`                      | GitHub Pages deploy and PR previews    |
 | `release.yml`                    | GitHub Release on tag push             |
 | `release-please.yml`             | App-authenticated release PRs and tags |
