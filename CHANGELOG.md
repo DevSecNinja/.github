@@ -2,6 +2,38 @@
 
 All notable changes to this project will be documented in this file.
 
+## [6.2.0](https://github.com/DevSecNinja/.github/compare/v6.1.0...v6.2.0) (2026-12-26)
+
+
+### 🚀 Features
+
+* **ci:** test public repositories on every push to main ([#776](https://github.com/DevSecNinja/.github/issues/776)) ([16e0fee](https://github.com/DevSecNinja/.github/commit/16e0fee6ad1fd20cb38632a39d52ee240225763c))
+* **config-sync:** ship the pre-push conflict check script and lefthook command ([#765](https://github.com/DevSecNinja/.github/issues/765)) ([80cc984](https://github.com/DevSecNinja/.github/commit/80cc984c9e55ec68b7ffb9dbd7ef803697f6dd93))
+* **config-sync:** sync shared lefthook hooks that each repo extends ([#780](https://github.com/DevSecNinja/.github/issues/780)) ([e782bdf](https://github.com/DevSecNinja/.github/commit/e782bdfda89a15eb74bf7c48ffb9c187794bbf8f))
+* **lint:** make the Lint starter workflow visibility-aware ([#798](https://github.com/DevSecNinja/.github/issues/798)) ([234d585](https://github.com/DevSecNinja/.github/commit/234d585303f3ef8ea48af40aad0795457a630bae))
+* **renovate:** add a private-repo preset that saves Actions minutes ([#740](https://github.com/DevSecNinja/.github/issues/740)) ([0abbebd](https://github.com/DevSecNinja/.github/commit/0abbebd90d78ac61502398bc5ff5a461d29f851b))
+* **renovate:** keep the .mise.toml min_version floor 30 days behind mise releases ([#761](https://github.com/DevSecNinja/.github/issues/761)) ([b51387f](https://github.com/DevSecNinja/.github/commit/b51387fbc8a0e5eef6a93462ca84e6e631e4a4fd))
+
+
+### 🐛 Bug Fixes
+
+* **ci-failure-issue:** recognize successful workflow reruns ([#741](https://github.com/DevSecNinja/.github/issues/741)) ([7c7d7e1](https://github.com/DevSecNinja/.github/commit/7c7d7e10777a7e23a47778d1c7e14155562aaada))
+* **config-sync:** run lefthook-stage-fixed.sh under macOS Bash 3.2 ([#791](https://github.com/DevSecNinja/.github/issues/791)) ([38c6863](https://github.com/DevSecNinja/.github/commit/38c6863cddcb9edf2634f55427f6c28561dd7519))
+* **config-sync:** stage formatter fixes safely in the lefthook template ([#770](https://github.com/DevSecNinja/.github/issues/770)) ([412a122](https://github.com/DevSecNinja/.github/commit/412a1224cb9b5126925c3f44a1934d4fe0018b99))
+* **deps:** update all non-major dependencies [automerge] ([#771](https://github.com/DevSecNinja/.github/issues/771)) ([3012b10](https://github.com/DevSecNinja/.github/commit/3012b105704c80a66232868a7ddfa2b343540904))
+* **github-release:** update release dprint/dprint-plugin-markdown to v0.30.1 [automerge] ([#772](https://github.com/DevSecNinja/.github/issues/772)) ([f796b60](https://github.com/DevSecNinja/.github/commit/f796b607ca41d095c840ed2707383fe48ab5df31))
+* **github-release:** update release dprint/dprint-plugin-markdown to v0.31.1 [automerge] ([#799](https://github.com/DevSecNinja/.github/issues/799)) ([d6a7c98](https://github.com/DevSecNinja/.github/commit/d6a7c98380010fa5187b20ed213a5694e12be9a9))
+* **github-release:** update release jdx/mise to v2026.12.6 [automerge] ([#800](https://github.com/DevSecNinja/.github/issues/800)) ([3138e81](https://github.com/DevSecNinja/.github/commit/3138e81b4a81872b1a019169c415b6bc307be0f0))
+* **lint:** pass shellcheck 0.12.0 and shfmt 3.15.0 ([#777](https://github.com/DevSecNinja/.github/issues/777)) ([14792ed](https://github.com/DevSecNinja/.github/commit/14792ed580631170973830227317e78f3aef7892))
+* **renovate:** keep the Biome CLI and schema on one release ([#796](https://github.com/DevSecNinja/.github/issues/796)) ([532e36d](https://github.com/DevSecNinja/.github/commit/532e36ddfd7a32e638cc6cdf51504d21b7b15b91))
+* **renovate:** keep the jdx/mise version pins out of the weekly batch ([#753](https://github.com/DevSecNinja/.github/issues/753)) ([fb72353](https://github.com/DevSecNinja/.github/commit/fb72353fa54a4e96140bd1515a72951e05ccb19c))
+
+
+### ⚡ Performance
+
+* **lint:** fold the zizmor gate into all linters and share the mise tool cache ([#734](https://github.com/DevSecNinja/.github/issues/734)) ([965804d](https://github.com/DevSecNinja/.github/commit/965804d6bbf95714cc399d17afac666501d09507))
+* **pages:** detect Cloudflare in the validate-inputs job instead of its own ([#738](https://github.com/DevSecNinja/.github/issues/738)) ([fd0239b](https://github.com/DevSecNinja/.github/commit/fd0239b311c63cb22126dd29a9e8cd8096fa37fa))
+
 ## [6.1.0](https://github.com/DevSecNinja/.github/compare/v6.0.1...v6.1.0) (2026-12-13)
 
 
