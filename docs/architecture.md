@@ -1064,8 +1064,9 @@ is used when it exists, else the shared
 [`scripts/links/lychee.toml`](../scripts/links/lychee.toml): every 2xx and 429
 are valid, retries with backoff, a 20 s timeout and at most 4 requests per host
 at a time absorb flaky hosts (github.com answers the odd 5xx under load), a
-browser-like user agent, and excludes for example, local and private addresses
-and the release-please compare and tag links that 404 until a release PR merges.
+browser-like user agent, and excludes for example, local and private addresses,
+the release-please compare and tag links that 404 until a release PR merges,
+and sites that answer 403 to CI runners (the Cloudflare dashboard, npm's website).
 lychee doesn't merge configs, so a repository config replaces the shared one:
 start from a copy. Responses are cached in `.lycheecache` (`actions/cache`;
 error statuses are never cached, so a broken link is re-checked on every run)

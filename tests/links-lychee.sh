@@ -5,7 +5,8 @@
 # what the reusable link check relies on: lychee reads .lycheeignore from the
 # repository root next to --config, `root-dir` resolves root-relative links,
 # `exclude-paths` regexes match the inputs of both modes, and the shared config
-# skips release-please's generated github.com links. The lychee
+# skips release-please's generated github.com links and the hosts that answer
+# 403 to CI runners. The lychee
 # version is the one this repository's caller pins (links-caller.yml), so the
 # test follows its Renovate bumps.
 
@@ -117,13 +118,16 @@ check all ROOT_DIR=. EXCLUDE_PATHS=$'^x/.*$\n^services/\n^[^/]+$\n^~/' >/dev/nul
 
 # The shared config drops release-please's generated github.com links (a
 # release PR's CHANGELOG.md holds hundreds of commit links, and github.com
-# throttles that burst with 503s) but keeps every other github.com link.
+# throttles that burst with 503s) but keeps every other github.com link. It also
+# drops the hosts that answer 403 to CI runners, but not look-alike hosts.
 printf '%s\n' \
     '[c](https://github.com/o/r/commit/0123abc) [d](https://github.com/o/r/compare/v1.0.0...v1.1.0)' \
     '[t](https://github.com/o/r/releases/tag/v1.1.0) [p](https://github.com/o/r/pull/12)' \
-    '[b](https://github.com/o/r/blob/main/README.md) [r](https://github.com/o/r/releases)' >"${tmp_dir}/CHANGELOG.md"
+    '[b](https://github.com/o/r/blob/main/README.md) [r](https://github.com/o/r/releases)' \
+    '[n](https://www.npmjs.com/package/mcp-remote) [d](https://dash.cloudflare.com/one/)' \
+    '[nn](https://www.npmjs.community/x) [dn](https://dash.cloudflare.community/)' >"${tmp_dir}/CHANGELOG.md"
 dumped="$("${lychee_bin}" --config "${repo_root}/scripts/links/lychee.toml" --dump "${tmp_dir}/CHANGELOG.md" | sort | tr '\n' ' ')"
-want="https://github.com/o/r/blob/main/README.md https://github.com/o/r/pull/12 https://github.com/o/r/releases "
+want="https://dash.cloudflare.community/ https://github.com/o/r/blob/main/README.md https://github.com/o/r/pull/12 https://github.com/o/r/releases https://www.npmjs.community/x "
 [[ "${dumped}" == "${want}" ]] || fail "shared config: want only '${want}' checked, got '${dumped}'"
 
-echo "✓ links: lychee ${version} reads .lycheeignore, root-dir and exclude-paths work in both modes, and the shared config skips release-please links."
+echo "✓ links: lychee ${version} reads .lycheeignore, root-dir and exclude-paths work in both modes, and the shared config skips release-please links and 403-only hosts."
