@@ -35,6 +35,11 @@ exclude = [
   # the release PR is merged. Generated from the repository's own history, so
   # there is nothing to check.
   "^https://github\\.com/[^/]+/[^/]+/(commit|compare|releases/tag)/",
+  # Sites that answer 403 to CI runners for pages that exist. Cloudflare's
+  # dashboard is login-only and challenges datacenter clients.
+  "^https://dash\\.cloudflare\\.com([:/]|$)",
+  # npm's website blocks automated clients; package pages exist all the same.
+  "^https://www\\.npmjs\\.com([:/]|$)",
 ]
 
 # Private, link-local and loopback addresses aren't reachable from the runner.
