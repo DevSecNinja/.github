@@ -84,9 +84,10 @@ bumping a pin (workflows) or automatically (Renovate presets are read from
   weekly default. It keeps `updateNotScheduled: true`, because its branch
   automerge is performed by Renovate and would otherwise wait a month when
   checks finish after the window.
-- **Vulnerability fixes stay immediate and separate**: `vulnerabilityAlerts`
+- **Vulnerability fixes stay unscheduled and separate**: `vulnerabilityAlerts`
   explicitly keeps `groupName: null` and `schedule: ["at any time"]` (Renovate's
-  defaults, made explicit). Major updates are never grouped and stay manual.
+  defaults, made explicit). They soak for 5 days instead of 14 (ADR 0004).
+  Major updates are never grouped and stay manual.
 
 `tests/renovate-batching-contract.sh` enforces the rule order this depends on.
 

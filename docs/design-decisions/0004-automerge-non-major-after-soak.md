@@ -45,8 +45,12 @@ This is expressed as a single rule in
   tests are accepted as sufficient risk coverage for non-major updates.
 - Labels in [`.renovate/labels.json5`](../../.renovate/labels.json5) mirror this
   exactly: non-major → `merge: auto`, major → `merge: manual`.
-- Security (`vulnerabilityAlerts`) updates keep their own `minimumReleaseAge: 0`
-  override in `base.json5` so fixes are not delayed by the soak.
+- Security (`vulnerabilityAlerts`) updates keep their own, shorter soak in
+  `base.json5` so fixes are not held for 14 days. _Changed later: this was
+  `minimumReleaseAge: 0`; it is now `"5 days"`, because anyone can file an
+  advisory and a "security fix" can itself be a malicious release. Images
+  without a trusted release timestamp keep their 14-day `pr-cooldown` soak
+  (ADR 0005)._
 - Releases of `DevSecNinja/.github` itself (reusable workflows, composite
   actions) skip the soak (`minimumReleaseAge: 0` in
   [`.renovate/packageRules.json5`](../../.renovate/packageRules.json5)). They
