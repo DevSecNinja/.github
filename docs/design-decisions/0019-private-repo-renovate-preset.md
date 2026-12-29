@@ -72,7 +72,7 @@ It sets:
 
 Unchanged: the single weekly window, the weekly `all-non-major` group, monthly
 lock-file maintenance (which keeps its own `updateNotScheduled: true`), and
-immediate, ungrouped security fixes (their `at any time` schedule also keeps
+unscheduled, ungrouped security fixes (their `at any time` schedule also keeps
 them out of `updateNotScheduled: false`).
 
 `tests/renovate-private-preset.sh` enforces these values and, above all, that

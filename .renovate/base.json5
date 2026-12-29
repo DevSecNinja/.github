@@ -8,6 +8,10 @@
   pinDigests: true,
   rangeStrategy: "pin",
   minimumReleaseAge: "14 days",
+  // Renovate's default, stated explicitly: a release without a trusted
+  // timestamp never counts as soaked. Security fixes (vulnerabilityAlerts
+  // below) rely on it for their own soak.
+  minimumReleaseAgeBehaviour: "timestamp-required",
   // Keep the strict default explicit: for datasources that DO expose a trusted
   // release timestamp (docker.io, github tags/releases), hold an update until
   // the highest already-soaked version passes minimumReleaseAge rather than
@@ -55,7 +59,17 @@
   reviewersFromCodeOwners: false,
   vulnerabilityAlerts: {
     labels: ["security"],
-    minimumReleaseAge: "0",
+    // Anyone can file an advisory, so a "security fix" may itself be a
+    // malicious release. Security fixes skip the 14-day soak but still wait
+    // 5 days, so a bad release has time to be yanked or flagged.
+    // Renovate applies this block as `force`, after every packageRule, so it
+    // must NOT set minimumReleaseAgeBehaviour: that would override the
+    // docker-gated rule's timestamp-optional (packageRules.json5) and leave
+    // every security fix for a registry without a release timestamp pending
+    // forever. Those images keep timestamp-optional and their 14-day
+    // pr-cooldown check (ADR 0005); everything else inherits the top-level
+    // timestamp-required. tests/renovate-security-soak.sh checks both.
+    minimumReleaseAge: "5 days",
     // Renovate's defaults already do this; stated explicitly because security
     // fixes must never be batched into the weekly non-major group
     // (groups.json5) or wait for the weekly schedule.

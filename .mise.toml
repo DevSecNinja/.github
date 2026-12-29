@@ -61,6 +61,7 @@ run = [
   "bash ./tests/renovate-pin-no-soak.sh",
   "bash ./tests/renovate-lock-file-maintenance-no-soak.sh",
   "bash ./tests/renovate-own-releases-no-soak.sh",
+  "bash ./tests/renovate-security-soak.sh",
   "bash ./tests/renovate-abandonment-exemptions.sh",
   "bash ./tests/release-please-auth-contract.sh",
   "bash ./tests/automation-app-contract.sh",

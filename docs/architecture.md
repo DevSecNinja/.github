@@ -1483,7 +1483,7 @@ CI), Renovate batches its work
 - **Not batched:** major updates (separate, manual; in private repositories
   that extend `private.json5`, only after a tick on the Dependency Dashboard,
   so an unapproved major costs no CI), pins (separate, no soak), dprint plugins (separate, soaked), vulnerability fixes
-  (separate, immediate), `docker-gated-` images (separate, so the
+  (separate, at any time, 5-day soak), `docker-gated-` images (separate, so the
   [ADR 0005](design-decisions/0005-pr-age-cooldown-for-untrusted-timestamps.md)
   cooldown keeps working), the dotfiles devcontainer image (branch
   automerge at any time), and the `jdx/mise` version pins (`min_version` in
@@ -1533,7 +1533,7 @@ CI), Renovate batches its work
   window (`updateNotScheduled: false` for majors only: Renovate merges
   automerge PRs itself in these repositories and would not merge them outside
   the window). The schedule, the weekly group, lock-file maintenance and
-  immediate security fixes stay as above.
+  unscheduled security fixes stay as above.
 
 ### Auto-merge strategy
 
@@ -1587,8 +1587,16 @@ can still assign Code Owners if an automerge PR cannot merge cleanly.
   and lock file maintenance updates use branch automerge with `ignoreTests: true`.
   The dotfiles devcontainer rule also sets `schedule: ["at any time"]` so it
   ignores the global schedule and can merge whenever a digest update lands.
-- **OSV vulnerability alerts** bypass `minimumReleaseAge` (set to `0`) so
-  security fixes merge immediately.
+- **Security fixes soak for 5 days.** `vulnerabilityAlerts` (GitHub and OSV
+  alerts) sets `minimumReleaseAge: "5 days"` instead of the 14-day soak.
+  Anyone can file an advisory, so a "security fix" can itself be a malicious
+  release; 5 days gives it time to be yanked or flagged. The top-level
+  `minimumReleaseAgeBehaviour: "timestamp-required"` keeps a fix without a
+  release timestamp from counting as soaked. Renovate applies
+  `vulnerabilityAlerts` after every package rule, so it must not set the
+  behaviour itself: `docker-gated-` images keep `timestamp-optional` and their
+  14-day `pr-cooldown` soak, also for security fixes
+  (`tests/renovate-security-soak.sh`).
 - **Schedule** — Renovate only opens and updates PRs on Saturday mornings,
   except vulnerability fixes and the dotfiles devcontainer image, which can
   land at any time.
