@@ -18,12 +18,18 @@
   // "to v2": closing a major PR ignores that major only while its title stays
   // the same, so it must not change when the current version does. Pins of a
   // digest and range updates are unchanged too. A group of several
-  // dependencies drops commitMessageExtra, so its title is unchanged. See
-  // docs/architecture.md, "PR titles"; tests/renovate-pr-title.sh.
-  commitMessageExtra: "{{#if isSingleVersion}}{{#unless isPinDigest}}{{#unless isMajor}}{{#if displayFrom}}from {{{replace '^([0-9])' 'v$1' displayFrom}}} {{/if}}{{/unless}}{{/unless}}{{/if}}to {{#if isPinDigest}}{{{newDigestShort}}}{{else}}{{#if isMajor}}{{prettyNewMajor}}{{else}}{{#if isSingleVersion}}{{prettyNewVersion}}{{else}}{{#if newValue}}{{{newValue}}}{{else}}{{{newDigestShort}}}{{/if}}{{/if}}{{/if}}{{/if}}",
-  // Digest updates have their own default ("to {{newDigestShort}}").
+  // dependencies drops commitMessageExtra, so its title is unchanged.
+  // Renovate first renders the extra per update, without `upgrades`, and
+  // treats differing results as different targets (it then drops the extra
+  // and recreates closed PRs). The from part therefore only renders in the
+  // final title, where `upgrades` is set, and only when every update in the
+  // PR comes from the same version. See docs/architecture.md, "PR titles";
+  // tests/renovate-pr-title.sh.
+  commitMessageExtra: "{{#if upgrades}}{{#if isSingleVersion}}{{#unless isPinDigest}}{{#unless isMajor}}{{#with (distinct (lookupArray upgrades 'displayFrom'))}}{{#if (equals length 1)}}{{#if @root.displayFrom}}from {{{replace '^([0-9])' 'v$1' @root.displayFrom}}} {{/if}}{{/if}}{{/with}}{{/unless}}{{/unless}}{{/if}}{{/if}}to {{#if isPinDigest}}{{{newDigestShort}}}{{else}}{{#if isMajor}}{{prettyNewMajor}}{{else}}{{#if isSingleVersion}}{{prettyNewVersion}}{{else}}{{#if newValue}}{{{newValue}}}{{else}}{{{newDigestShort}}}{{/if}}{{/if}}{{/if}}{{/if}}",
+  // Digest updates have their own default ("to {{newDigestShort}}"); their
+  // displayFrom is the short current digest.
   digest: {
-    commitMessageExtra: "{{#if currentDigestShort}}from {{{currentDigestShort}}} {{/if}}to {{newDigestShort}}",
+    commitMessageExtra: "{{#if upgrades}}{{#with (distinct (lookupArray upgrades 'displayFrom'))}}{{#if (equals length 1)}}{{#if @root.displayFrom}}from {{{@root.displayFrom}}} {{/if}}{{/if}}{{/with}}{{/if}}to {{newDigestShort}}",
   },
   packageRules: [
     {

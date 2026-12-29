@@ -1754,7 +1754,12 @@ the same `v` prefix Renovate gives the target version:
 Majors keep `to v2`: Renovate ignores a major after its PR is closed only
 while the title stays the same, so it must not change when the current
 version does. A group of several dependencies drops the version part, as
-before. `tests/renovate-pr-title.sh` renders these titles with Handlebars.
+before. The `from` part only appears when every update in the PR comes from
+the same version (one image in two files with different old digests gets
+`… to 4d5e6f7`). Renovate also renders the version part per update to tell
+targets apart, without the PR's `upgrades`; there the template stays
+Renovate's default, so that comparison is unchanged.
+`tests/renovate-pr-title.sh` renders these titles with Handlebars.
 
 Tooling that reads a version from a Renovate PR title must allow the
 `from <current>` part. A closed minor or patch PR comes back when the current
