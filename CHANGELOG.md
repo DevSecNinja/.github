@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [6.3.0](https://github.com/DevSecNinja/.github/compare/v6.2.0...v6.3.0) (2026-12-29)
+
+
+### 🚀 Features
+
+* **renovate:** soak security updates for 5 days ([#804](https://github.com/DevSecNinja/.github/issues/804)) ([69519f6](https://github.com/DevSecNinja/.github/commit/69519f65fb5b645e2a10bfea4051386cb4352b94))
+
 ## [6.2.0](https://github.com/DevSecNinja/.github/compare/v6.1.0...v6.2.0) (2026-12-28)
 
 
