@@ -11,6 +11,20 @@
   // A grouped PR takes the highest type of its updates
   // (chore < ci < build < fix < feat): the weekly batch releases only when it
   // contains a runtime update. See docs/architecture.md, "Commit types".
+  //
+  // PR titles (and commit messages) also show the version an update comes
+  // from: Renovate's default commitMessageExtra with "from <current> " in
+  // front, prettified like the target ("v" before a leading digit). Majors keep
+  // "to v2": closing a major PR ignores that major only while its title stays
+  // the same, so it must not change when the current version does. Pins of a
+  // digest and range updates are unchanged too. A group of several
+  // dependencies drops commitMessageExtra, so its title is unchanged. See
+  // docs/architecture.md, "PR titles"; tests/renovate-pr-title.sh.
+  commitMessageExtra: "{{#if isSingleVersion}}{{#unless isPinDigest}}{{#unless isMajor}}{{#if displayFrom}}from {{{replace '^([0-9])' 'v$1' displayFrom}}} {{/if}}{{/unless}}{{/unless}}{{/if}}to {{#if isPinDigest}}{{{newDigestShort}}}{{else}}{{#if isMajor}}{{prettyNewMajor}}{{else}}{{#if isSingleVersion}}{{prettyNewVersion}}{{else}}{{#if newValue}}{{{newValue}}}{{else}}{{{newDigestShort}}}{{/if}}{{/if}}{{/if}}{{/if}}",
+  // Digest updates have their own default ("to {{newDigestShort}}").
+  digest: {
+    commitMessageExtra: "{{#if currentDigestShort}}from {{{currentDigestShort}}} {{/if}}to {{newDigestShort}}",
+  },
   packageRules: [
     {
       description: "build: development and build tooling (tool versions, devcontainers, pre-commit hooks, test-only scripts).",
