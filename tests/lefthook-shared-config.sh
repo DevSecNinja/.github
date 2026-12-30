@@ -143,6 +143,11 @@ printf 'not conventional\n' >"${msg_dir}/COMMIT_EDITMSG"
 if lefthook run commit-msg "${msg_dir}/COMMIT_EDITMSG" >"${tmp_dir}/log" 2>&1; then
     fail "commit-msg accepts a message that isn't a Conventional Commit"
 fi
+# A message that looks like an option is still checked as a message.
+printf -- '--help\n' >"${msg_dir}/COMMIT_EDITMSG"
+if lefthook run commit-msg "${msg_dir}/COMMIT_EDITMSG" >"${tmp_dir}/log" 2>&1; then
+    fail "commit-msg accepts the message --help (read as cog's option)"
+fi
 
 echo "✓ The shared commit-msg hook checks the message with cocogitto."
 

@@ -336,12 +336,12 @@ steps, and `tests/pre-push-conflict-check.sh` covers them:
    each pushed commit, not `HEAD`: `git push origin feature` can run from
    another branch. Check only branch updates (`refs/heads/*`); skip tags and
    deletions (an all-zero local sha).
-2. Find each branch's PR with `gh pr view ... --json
+2. Find each branch's PR with `gh pr list --head <branch> --state open --json
    baseRefName,url,headRepository,headRepositoryOwner` when `gh` and an open PR
-   are available, scoped to the pushed remote: first `gh pr view <branch>
-   --repo <owner>/<repo>` in that repository (gh labels a same-repository head
-   without its owner), then `gh pr view <owner>:<branch>` in gh's default
-   repository, which finds a fork's PR upstream. Use the PR only when its head
+   are available (not `gh pr view <branch>`, which opens PR #123 for a branch
+   named `123`), scoped to the pushed remote: first with `--repo
+   <owner>/<repo>` in that repository, then in gh's default repository, which
+   finds a fork's PR upstream. Use the PR only when its head
    repository is the pushed one, so another repository's PR for a branch of
    the same name is never used. The base repository is the PR URL without
    `/pull/<n>`, so a fork PR is checked against the upstream base, not the
@@ -350,6 +350,9 @@ steps, and `tests/pre-push-conflict-check.sh` covers them:
    below. Read all ref updates first: when the same push also updates the
    base in the pushed repository (`git push origin main feature`, or a stacked
    base), check against the pushed commit instead of the remote's old base.
+   Read the pushed repository from the URL Git passes to the hook, not the
+   remote's name, when the remote's fetch URL differs from it
+   (`remote.<name>.pushurl`).
 3. Fetch the base into a ref unique to this run, for example
    `git fetch --quiet <base-repo-url> +refs/heads/<base>:refs/pre-push/base-$$`,
    and delete it when done. A single-branch clone or a stale `origin/<base>`

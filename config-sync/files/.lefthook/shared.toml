@@ -61,9 +61,10 @@ stage_fixed = true
 
 # lefthook pastes {1} into the command without quoting, and it strips quotes
 # written around it, so a Git directory path with spaces can't be passed
-# intact; DevSecNinja/.github#790 has the probes.
+# intact; DevSecNinja/.github#790 has the probes. `--` keeps a message that
+# starts with a dash (`--help`) from being read as an option.
 [commit-msg.commands.cocogitto]
-run = "mise exec -- cog verify \"$(cat {1})\""
+run = "mise exec -- cog verify -- \"$(cat {1})\""
 
 # Blocks a push whose branch conflicts with its PR's base, before CI runs.
 # config-sync ships the script; `bash` runs it whatever its file mode.
