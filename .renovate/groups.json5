@@ -27,10 +27,14 @@
       // @vitejs/plugin-react@6, which in turn drops support for vite<8.
       // Updating them separately leaves package.json and the lockfile out
       // of sync (Renovate "Artifact file update failure"), so group them
-      // into a single PR.
-      description: "Group the Vite ecosystem (vite, @vitejs/*, vitest)",
+      // into a single PR. @testing-library/jest-dom follows Vitest majors
+      // through its optional vitest peer (jest-dom 8 needs vitest >=5 <6):
+      // on its own its major fails the lockfile update while vitest is
+      // still on the previous major (DevSecNinja/worldtime#83,
+      // DevSecNinja/grip-visualizer#197).
+      description: "Group the Vite ecosystem (vite, @vitejs/*, vitest, @testing-library/jest-dom)",
       groupName: "vite",
-      matchPackageNames: ["vite", "@vitejs/**", "vitest", "@vitest/**"],
+      matchPackageNames: ["vite", "@vitejs/**", "vitest", "@vitest/**", "@testing-library/jest-dom"],
     },
     {
       description: "Group .chezmoiversion and .mise.toml chezmoi pin updates into one PR so both files are always updated atomically and CI stays green.",
