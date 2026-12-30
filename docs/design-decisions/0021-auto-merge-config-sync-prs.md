@@ -28,16 +28,21 @@ Renovate's own updates already merge themselves after their checks pass
    token that opened it. The PR merges once the default branch's required
    checks pass. A new sync run replaces the branch, and the step arms the PR
    again.
-2. **The GraphQL `enablePullRequestAutoMerge` mutation, not `gh pr merge
+2. **Only where the base branch requires status checks**, through a ruleset
+   or classic branch protection. GitHub also allows auto-merge when only
+   reviews are required; the PR would then merge on approval with CI still
+   running.
+3. **The GraphQL `enablePullRequestAutoMerge` mutation, not `gh pr merge
    --auto`.** The CLI merges a PR at once when nothing blocks it, which on an
    unprotected branch would merge the sync before its CI ran.
-3. **Refusals don't fail the job.** Without required status checks GitHub
-   refuses auto-merge ("does not have required protected branch rules"); so
-   does a repository that doesn't allow auto-merge. The job logs a notice and
-   leaves the PR for a manual merge. Any other error logs a warning. The PR is
-   open either way, so failing the job would only add noise.
-4. **Opt-out:** the `auto-merge` input (default `true`). A repository that
-   wants to review every sync sets it to `false`.
+4. **Refusals don't fail the job.** A base branch without required status
+   checks, a repository that doesn't allow auto-merge, or GitHub refusing the
+   mutation ("does not have required protected branch rules") logs a notice
+   and leaves the PR for a manual merge. Any other error logs a warning. The
+   PR is open either way, so failing the job would only add noise.
+5. **Opt-out:** the `auto-merge` input (default `true`). A repository that
+   wants to review every sync sets it to `false`; the next sync that updates
+   the PR then disarms auto-merge that an earlier run armed.
 
 ## Alternatives considered
 

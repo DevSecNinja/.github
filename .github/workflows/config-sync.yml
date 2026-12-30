@@ -22,9 +22,10 @@ name: Reusable — Config Sync
 # lines and `#` comments are allowed.
 #
 # Auto-merge: the sync PR gets GitHub auto-merge (squash), so it merges
-# once the default branch's required checks pass. Without required status
-# checks GitHub refuses that and the job only logs a notice. Set
-# `auto-merge: false` to merge sync PRs by hand (ADR 0021).
+# once the default branch's required status checks pass. A branch without
+# required status checks only gets a notice, and the PR waits for a manual
+# merge. Set `auto-merge: false` to merge sync PRs by hand; the next sync
+# that updates the PR disarms one an earlier run armed (ADR 0021).
 #
 # APM-managed paths: a path listed under `deployed_files` in the
 # calling repo's `apm.lock.yaml` is skipped automatically, and so is a
@@ -85,8 +86,8 @@ on:
         default: production
       auto-merge:
         description: >-
-          Arm GitHub auto-merge (squash) on the sync PR, so it merges once the default branch's required checks pass.
-          Without required status checks GitHub refuses it; the job then only logs a notice. See
+          Arm GitHub auto-merge (squash) on the sync PR, so it merges once the default branch's required status checks
+          pass. A branch without required status checks only gets a notice. `false` disarms the sync PR instead. See
           docs/design-decisions/0021-auto-merge-config-sync-prs.md.
         required: false
         type: boolean
@@ -228,10 +229,13 @@ jobs:
       - name: Enable auto-merge on the sync PR
         # A sync PR that waits for a manual merge holds back every update that
         # needs the synced files (e.g. a new .shellcheckrc for a newer
-        # ShellCheck). Only notices or warns when GitHub refuses (ADR 0021).
-        if: inputs.auto-merge && steps.open-pr.outputs.pr-number != ''
+        # ShellCheck). Arms it only where the base branch requires status
+        # checks, and only notices or warns when GitHub refuses (ADR 0021).
+        # With `auto-merge: false` it disarms the PR instead.
+        if: steps.open-pr.outputs.pr-number != ''
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
           GH_REPO: ${{ github.repository }}
           PR_NUMBER: ${{ steps.open-pr.outputs.pr-number }}
+          AUTO_MERGE: ${{ inputs.auto-merge }}
         run: bash "${RUNNER_TEMP}/devsecninja-config-sync/scripts/config-sync/enable-auto-merge.sh"

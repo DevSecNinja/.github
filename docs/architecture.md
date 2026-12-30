@@ -824,9 +824,10 @@ blank lines are allowed. The `unmanaged` repo topic remains the
 all-or-nothing escape hatch.
 
 **The sync PR auto-merges.** The job arms GitHub auto-merge (squash) on the PR
-it opens or updates, so it merges once the default branch's required checks
-pass. Without required status checks GitHub refuses that; the job then logs a
-notice and the PR waits for a manual merge. `auto-merge: false` turns it off
+it opens or updates, so it merges once the default branch's required status
+checks pass. A branch without required status checks (a ruleset or classic
+branch protection) only gets a notice, and the PR waits for a manual merge.
+`auto-merge: false` turns it off and disarms the sync PR on its next update
 ([ADR 0021](design-decisions/0021-auto-merge-config-sync-prs.md)).
 
 **APM-managed paths are skipped.** When the calling repo has an

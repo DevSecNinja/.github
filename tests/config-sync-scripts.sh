@@ -43,51 +43,73 @@ grep -Fq "::warning::Could not create/update config-sync label" "${tmp_dir}/log"
 
 echo "✓ config-sync: ensure-label.sh creates the label and only warns when it can't."
 
-# enable-auto-merge.sh arms auto-merge through GraphQL and never fails the
-# sync: a branch without required checks only gets a notice.
+# enable-auto-merge.sh arms auto-merge through GraphQL only where the base
+# branch requires status checks, and never fails the sync: anything else only
+# gets a notice or a warning.
 auto_merge_script="${repo_root}/scripts/config-sync/enable-auto-merge.sh"
 cat >"${bin}/gh" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"${CALLS}"
-case "$1" in
-pr) echo "PR_node" ;;
-api)
+case "$1 $2" in
+"pr view") echo "PR_node main" ;;
+"api repos/owner/repo/rules/branches/"*) echo "${RULE_CHECKS:-1}" ;;
+"api repos/owner/repo/branches/"*) echo "${CLASSIC_CHECKS:-0}" ;;
+"api graphql")
     [ -z "${GH_API_ERROR:-}" ] && exit 0
     echo "${GH_API_ERROR}" >&2
     exit 1
     ;;
+*) exit 1 ;;
 esac
 EOF
 
 auto_merge() {
     rm -f "${tmp_dir}/calls"
-    env PATH="${bin}:${PATH}" CALLS="${tmp_dir}/calls" PR_NUMBER=42 "$@" bash "${auto_merge_script}" >"${tmp_dir}/log" 2>&1
+    env PATH="${bin}:${PATH}" CALLS="${tmp_dir}/calls" GH_REPO=owner/repo PR_NUMBER=42 "$@" \
+        bash "${auto_merge_script}" >"${tmp_dir}/log" 2>&1
 }
+calls() { tr '\n' ' ' <"${tmp_dir}/calls"; }
+armed() { grep -q 'enablePullRequestAutoMerge' <(calls); }
+noticed() { grep -Fq '::notice title=Config sync PR not auto-merged::' "${tmp_dir}/log"; }
 
 auto_merge || fail "arming auto-merge failed: $(cat "${tmp_dir}/log")"
-grep -Fq 'pr view 42 --json id --jq .id' "${tmp_dir}/calls" || fail "the PR node id must be looked up: $(cat "${tmp_dir}/calls")"
-grep -q 'enablePullRequestAutoMerge.*mergeMethod: SQUASH' <(tr '\n' ' ' <"${tmp_dir}/calls") ||
-    fail "auto-merge must be armed as squash through GraphQL: $(cat "${tmp_dir}/calls")"
-grep -Fq -- '-f id=PR_node' "${tmp_dir}/calls" || fail "the mutation must target the PR node id: $(cat "${tmp_dir}/calls")"
+grep -q 'enablePullRequestAutoMerge.*mergeMethod: SQUASH' <(calls) ||
+    fail "auto-merge must be armed as squash through GraphQL: $(calls)"
+grep -Fq -- '-f id=PR_node' "${tmp_dir}/calls" || fail "the mutation must target the PR node id: $(calls)"
 if grep -Eq '^pr merge' "${tmp_dir}/calls"; then
     fail "gh pr merge merges a mergeable PR at once; arm auto-merge only"
 fi
 ! grep -Eq '::(notice|warning)' "${tmp_dir}/log" || fail "an armed auto-merge must not notice or warn: $(cat "${tmp_dir}/log")"
 
+auto_merge RULE_CHECKS=0 CLASSIC_CHECKS=2 || fail "classic protection must not fail the sync"
+armed || fail "required checks from classic branch protection must arm auto-merge: $(calls)"
+
+# Without required status checks (e.g. only required reviews), the PR could
+# merge on approval with CI still running.
+auto_merge RULE_CHECKS=0 CLASSIC_CHECKS=0 || fail "no required checks must not fail the sync"
+! armed || fail "a branch without required status checks must not be armed: $(calls)"
+noticed || fail "a branch without required status checks must log a notice: $(cat "${tmp_dir}/log")"
+
 for error in "GraphQL: Pull request Branch does not have required protected branch rules (enablePullRequestAutoMerge)" \
     "GraphQL: Pull request Protected branch rules not configured for this branch (enablePullRequestAutoMerge)" \
     "GraphQL: Pull request Auto merge is not allowed for this repository (enablePullRequestAutoMerge)"; do
     auto_merge GH_API_ERROR="${error}" || fail "'${error}' must not fail the sync"
-    grep -Fq '::notice title=Config sync PR not auto-merged::' "${tmp_dir}/log" ||
-        fail "'${error}' must log a notice: $(cat "${tmp_dir}/log")"
+    noticed || fail "'${error}' must log a notice: $(cat "${tmp_dir}/log")"
 done
 auto_merge GH_API_ERROR="HTTP 502: Bad Gateway" || fail "an unexpected error must not fail the sync"
 grep -Fq '::warning title=Config sync PR not auto-merged::' "${tmp_dir}/log" ||
     fail "an unexpected error must warn: $(cat "${tmp_dir}/log")"
-auto_merge PR_NUMBER= || fail "no PR must not fail the sync"
-[ ! -s "${tmp_dir}/calls" ] || fail "no PR must not call gh: $(cat "${tmp_dir}/calls")"
 
-echo "✓ config-sync: enable-auto-merge.sh arms squash auto-merge and only notices or warns when GitHub refuses."
+# Turning the input off disarms a PR that an earlier run armed.
+auto_merge AUTO_MERGE=false || fail "auto-merge: false must not fail the sync"
+grep -q 'disablePullRequestAutoMerge' <(calls) || fail "auto-merge: false must disarm the PR: $(calls)"
+! armed || fail "auto-merge: false must not arm the PR: $(calls)"
+auto_merge AUTO_MERGE=false GH_API_ERROR="not enabled" || fail "a PR that was never armed must not fail the sync"
+
+auto_merge PR_NUMBER= || fail "no PR must not fail the sync"
+[ ! -s "${tmp_dir}/calls" ] || fail "no PR must not call gh: $(calls)"
+
+echo "✓ config-sync: enable-auto-merge.sh arms squash auto-merge only where status checks are required, and never fails the sync."
 
 # sync-files.sh doesn't bootstrap the ruff.toml template when the repository
 # configures ruff elsewhere: ruff.toml would take precedence and replace it.
