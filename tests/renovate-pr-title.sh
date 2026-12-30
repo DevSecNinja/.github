@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 #
-# Contract test: Renovate PR titles show the version an update comes from.
+# Contract test: Renovate PR titles show the version change.
 #
-# .renovate/semanticCommits.json5 keeps Renovate's default commitMessageExtra
-# and puts "from <current>" in front of it (and of the digest default). This
+# .renovate/semanticCommits.json5 renders minor, patch and digest updates as
+# "(<current> ➔ <new>)", like home-operations/renovate-presets, and falls back
+# to Renovate's default commitMessageExtra otherwise. This
 # renders the title with Handlebars, the engine Renovate uses, the way
 # Renovate's compileCommitMessage does (lib/workers/repository/updates/
 # generate.ts): the default commitMessage template compiled three times, with
 # whitespace collapsed and the first line lowercased for semantic commits.
-# Majors, digest pins, range updates and groups of several dependencies keep
+# Majors, pins, range updates and groups of several dependencies keep
 # their current title, and so does a PR whose updates come from different
 # versions. Renovate also renders the extra per update, without `upgrades`,
 # to tell targets apart; that render must stay Renovate's default, or it
@@ -60,6 +61,14 @@ handlebars.registerHelper('replace', (find, replace, context) =>
   (context ?? '').replace(new RegExp(find, 'g'), replace),
 );
 handlebars.registerHelper('equals', (arg1, arg2) => arg1 === arg2);
+handlebars.registerHelper('and', (...args) => {
+  args.pop();
+  return args.every(Boolean);
+});
+handlebars.registerHelper('or', (...args) => {
+  args.pop();
+  return args.some(Boolean);
+});
 handlebars.registerHelper('lookupArray', (obj, key, options) =>
   toArray(obj)
     .filter((element) => !handlebars.Utils.isEmpty(element))
@@ -80,11 +89,11 @@ handlebars.registerHelper('distinct', (obj) => {
 
 const extra = config.commitMessageExtra;
 const digestExtra = config.digest?.commitMessageExtra;
-if (typeof extra !== 'string' || !extra.endsWith(DEFAULT_EXTRA)) {
-  errors.push("commitMessageExtra must keep Renovate's default after the from part");
+if (typeof extra !== 'string' || !extra.includes(`{{else}}${DEFAULT_EXTRA}{{/if}}`)) {
+  errors.push("commitMessageExtra must fall back to Renovate's default");
 }
-if (typeof digestExtra !== 'string' || !digestExtra.endsWith(DEFAULT_DIGEST_EXTRA)) {
-  errors.push("digest.commitMessageExtra must keep Renovate's default after the from part");
+if (typeof digestExtra !== 'string' || !digestExtra.includes(`{{else}}${DEFAULT_DIGEST_EXTRA}{{/if}}`)) {
+  errors.push("digest.commitMessageExtra must fall back to Renovate's default");
 }
 for (const [name, preset] of Object.entries(presets)) {
   for (const rule of preset.packageRules ?? []) {
@@ -117,22 +126,22 @@ const image = {
   commitMessageSuffix: '[automerge]',
   depName: 'ghcr.io/foo/bar',
 };
-const minor = (from) => ({ ...image, commitMessageExtra: extra, isSingleVersion: true, displayFrom: from, displayTo: '1.4.0', newValue: '1.4.0', prettyNewVersion: 'v1.4.0', prettyNewMajor: 'v1' });
-const digest = (from) => ({ ...image, commitMessageExtra: digestExtra, isDigest: true, currentDigestShort: from, newDigestShort: '4d5e6f7', displayFrom: from, displayTo: '4d5e6f7' });
-const biome = (depName, from) => ({ commitMessagePrefix: 'build:', commitMessageTopic: '{{{groupName}}}', groupName: 'biome', depName, commitMessageExtra: extra, isSingleVersion: true, displayFrom: from, displayTo: '2.6.10', newValue: '2.6.10', prettyNewVersion: 'v2.6.10' });
+const minor = (from) => ({ ...image, commitMessageExtra: extra, updateType: 'minor', isSingleVersion: true, currentVersion: from, newVersion: '1.4.0', newValue: '1.4.0', prettyNewVersion: 'v1.4.0', prettyNewMajor: 'v1' });
+const digest = (from) => ({ ...image, commitMessageExtra: digestExtra, updateType: 'digest', isDigest: true, currentDigestShort: from, newDigestShort: '4d5e6f7' });
+const biome = (depName, from) => ({ commitMessagePrefix: 'build:', commitMessageTopic: '{{{groupName}}}', groupName: 'biome', depName, commitMessageExtra: extra, updateType: 'patch', isSingleVersion: true, currentVersion: from, newVersion: '2.6.10', newValue: '2.6.10', prettyNewVersion: 'v2.6.10' });
 const cases = [
-  ['minor update', [minor('1.2.3')], 'chore(container): update image ghcr.io/foo/bar from v1.2.3 to v1.4.0 [automerge]'],
+  ['minor update', [minor('1.2.3')], 'chore(container): update image ghcr.io/foo/bar (1.2.3 ➔ 1.4.0) [automerge]'],
   [
     'action with a v prefix',
-    [{ commitMessagePrefix: 'ci:', commitMessageTopic: 'action {{depName}}', depName: 'actions/checkout', commitMessageExtra: extra, isSingleVersion: true, displayFrom: 'v4.2.0', displayTo: 'v4.3.0', newValue: 'v4.3.0', prettyNewVersion: 'v4.3.0' }],
-    'ci: update action actions/checkout from v4.2.0 to v4.3.0',
+    [{ commitMessagePrefix: 'ci:', commitMessageTopic: 'action {{depName}}', depName: 'actions/checkout', commitMessageExtra: extra, updateType: 'minor', isSingleVersion: true, currentVersion: 'v4.2.0', newVersion: 'v4.3.0', newValue: 'v4.3.0', prettyNewVersion: 'v4.3.0' }],
+    'ci: update action actions/checkout (v4.2.0 ➔ v4.3.0)',
   ],
   [
     'major update (unchanged)',
-    [{ ...image, commitMessageSuffix: '', commitMessageExtra: extra, isMajor: true, isSingleVersion: true, displayFrom: '1.9.3', displayTo: '2.0.1', newValue: '2.0.1', prettyNewVersion: 'v2.0.1', prettyNewMajor: 'v2' }],
+    [{ ...image, commitMessageSuffix: '', commitMessageExtra: extra, updateType: 'major', isMajor: true, isSingleVersion: true, currentVersion: '1.9.3', newVersion: '2.0.1', newValue: '2.0.1', prettyNewVersion: 'v2.0.1', prettyNewMajor: 'v2' }],
     'chore(container): update image ghcr.io/foo/bar to v2',
   ],
-  ['digest update', [digest('0a1b2c3')], 'chore(container): update image ghcr.io/foo/bar from 0a1b2c3 to 4d5e6f7 [automerge]'],
+  ['digest update', [digest('0a1b2c3')], 'chore(container): update image ghcr.io/foo/bar (0a1b2c3 ➔ 4d5e6f7) [automerge]'],
   [
     'one image in two files with different old digests (unchanged)',
     [digest('0a1b2c3'), digest('9f8e7d6')],
@@ -140,15 +149,20 @@ const cases = [
   ],
   [
     'digest pin (unchanged)',
-    [{ ...image, commitMessageAction: 'Pin', commitMessageExtra: extra, isPinDigest: true, isSingleVersion: true, displayFrom: '', displayTo: '4d5e6f7', newValue: '1.2.3', newDigestShort: '4d5e6f7' }],
+    [{ ...image, commitMessageAction: 'Pin', commitMessageExtra: extra, updateType: 'pinDigest', isPinDigest: true, isSingleVersion: true, newValue: '1.2.3', newDigestShort: '4d5e6f7' }],
     'chore(container): pin image ghcr.io/foo/bar to 4d5e6f7 [automerge]',
   ],
   [
+    'pin (unchanged)',
+    [{ commitMessagePrefix: 'chore(deps):', commitMessageAction: 'Pin', commitMessageTopic: 'dependency {{depName}}', depName: 'foo', commitMessageExtra: extra, updateType: 'pin', isSingleVersion: true, currentVersion: '1.2.5', newVersion: '1.2.5', newValue: '1.2.5', prettyNewVersion: 'v1.2.5' }],
+    'chore(deps): pin dependency foo to v1.2.5',
+  ],
+  [
     'range update (unchanged)',
-    [{ commitMessagePrefix: 'fix(deps):', commitMessageTopic: 'dependency {{depName}}', depName: 'foo', commitMessageExtra: extra, isSingleVersion: false, displayFrom: '^1.0.0', displayTo: '^2.0.0', newValue: '^2.0.0' }],
+    [{ commitMessagePrefix: 'fix(deps):', commitMessageTopic: 'dependency {{depName}}', depName: 'foo', commitMessageExtra: extra, updateType: 'major', isSingleVersion: false, currentVersion: '1.9.0', newVersion: '2.0.0', newValue: '^2.0.0' }],
     'fix(deps): update dependency foo to ^2.0.0',
   ],
-  ['group, all from one version', [biome('biomejs/biome', '2.6.9'), biome('@biomejs/biome', '2.6.9')], 'build: update biome from v2.6.9 to v2.6.10'],
+  ['group, all from one version', [biome('biomejs/biome', '2.6.9'), biome('@biomejs/biome', '2.6.9')], 'build: update biome (2.6.9 ➔ 2.6.10)'],
   ['group, from different versions (unchanged)', [biome('biomejs/biome', '2.6.8'), biome('@biomejs/biome', '2.6.9')], 'build: update biome to v2.6.10'],
   [
     // Renovate deletes commitMessageExtra when a branch updates several
@@ -178,5 +192,5 @@ if (errors.length) {
   console.error(`error: Renovate PR titles:\n  ${errors.join('\n  ')}`);
   process.exit(1);
 }
-console.log('Renovate PR titles show the from version: OK');
+console.log('Renovate PR titles show the version change: OK');
 JS
