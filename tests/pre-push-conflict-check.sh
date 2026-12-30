@@ -158,11 +158,6 @@ STUB_GH_PR="main https://github.com/DevSecNinja/demo/pull/1 DevSecNinja/demo"
 run_hook "$(push_line feature)"
 grep -Fq "pr view feature --repo DevSecNinja/demo " <<<"$(head -1 "${STUB_GH_CALLS}")" ||
     fail "PR lookup not scoped to the pushed repository: $(cat "${STUB_GH_CALLS}")"
-rm -f "${STUB_GH_CALLS}"
-STUB_GH_ONLY_UPSTREAM=1 run_hook "$(push_line feature)"
-expect "upstream lookup" 1
-grep -Eq "^pr view DevSecNinja:feature --json " <<<"$(sed -n 2p "${STUB_GH_CALLS}")" ||
-    fail "no owner:branch lookup in gh's default repository: $(cat "${STUB_GH_CALLS}")"
 
 # Another repository's PR for a branch of the same name (origin's, while
 # pushing to a second remote) is ignored: its base `clean` is not this
@@ -197,6 +192,22 @@ run_hook "$(push_line clean)"
 expect "fork PR" 1
 grep -Fq "https://github.com/Upstream/demo" <<<"${output}" || fail "fork PR: wrong base repository: ${output}"
 
+# A fork PR that only gh's default repository knows (the `--repo` lookup in
+# the fork finds nothing): the owner:branch fallback finds it, and its
+# upstream base, which conflicts, is used rather than the fork's clean default
+# branch.
+STUB_GH_PR=""
+run_hook "$(push_line clean)"
+expect "fork default branch" 0
+rm -f "${STUB_GH_CALLS}"
+STUB_GH_ONLY_UPSTREAM=1 STUB_GH_PR="main https://github.com/Upstream/demo/pull/10 DevSecNinja/demo" \
+    run_hook "$(push_line clean)"
+expect "fork PR found upstream" 1
+grep -Fq "https://github.com/Upstream/demo" <<<"${output}" ||
+    fail "fork PR found upstream: wrong base repository: ${output}"
+grep -Eq "^pr view DevSecNinja:clean --json " <<<"$(sed -n 2p "${STUB_GH_CALLS}")" ||
+    fail "no owner:branch lookup in gh's default repository: $(cat "${STUB_GH_CALLS}")"
+
 # Fork PR from the fork's main into upstream's main: same name, other
 # repository, so it is still checked.
 git -C "${work}" checkout --quiet -b fork-main clean
@@ -221,6 +232,9 @@ run_hook "refs/heads/new-main $(git -C "${work}" rev-parse new-main) refs/heads/
 $(push_line same-push)"
 expect "base in the same push" 1
 grep -Fxq "  sp" <<<"${output}" || fail "base in the same push: sp is not listed: ${output}"
+# The remote still has the old base, so the hint merges the pushed one.
+grep -Fxq "  git merge $(git -C "${work}" rev-parse new-main)" <<<"${output}" ||
+    fail "base in the same push: the hint doesn't merge the pushed base: ${output}"
 
 # A default branch whose name contains the remote's name (origin/release):
 # the ls-remote answer is used as it is, not stripped to `release`.

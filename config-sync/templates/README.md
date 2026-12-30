@@ -236,7 +236,8 @@ stage_fixed = true
 The script fails, before anything is formatted, on a path with pathspec syntax.
 A failed command stages nothing, so the index is unchanged; rename the file. It
 leaves symlinks out of the formatter's paths, both mode `120000` in the index
-and a symlink in the working tree (which the formatter would follow, possibly
+and a symlink in the working tree, the path or one of its parent directories
+(which the formatter would follow, possibly
 out of the repository), and
 runs nothing when no path is left, because dprint and yamlfmt format the whole
 repository when they get no paths. Its first argument is the command as one

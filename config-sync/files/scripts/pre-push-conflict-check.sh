@@ -107,7 +107,7 @@ pushed_sha() {
 
 # Returns 1 only when the branch conflicts with its base.
 check_branch() {
-    local branch="$1" sha="$2" source="${3#refs/heads/}" base="" base_repo="${remote}" pr url output status base_slug base_sha
+    local branch="$1" sha="$2" source="${3#refs/heads/}" base="" base_repo="${remote}" pr url output status base_slug base_sha=""
 
     if command -v gh >/dev/null 2>&1 && pr="$(open_pr "${branch}")"; then
         base="${pr%% *}"
@@ -135,7 +135,10 @@ check_branch() {
     # The same push also updates the base (`git push origin main feature`, or
     # a stacked base): check against what it pushes there, not the old base.
     if [ "${base_repo}" = "${remote}" ] && base_sha="$(pushed_sha "${base}")"; then
-        git update-ref "${base_ref}" "${base_sha}" >/dev/null 2>&1 || true
+        if ! git update-ref "${base_ref}" "${base_sha}" >/dev/null 2>&1; then
+            warn "can't point ${base_ref} at the pushed ${base} (${base_sha})"
+            return 0
+        fi
     elif ! git fetch --quiet --no-tags "${base_repo}" "+refs/heads/${base}:${base_ref}" >/dev/null 2>&1; then
         warn "can't fetch ${base} from ${base_repo}"
         return 0
@@ -158,7 +161,12 @@ check_branch() {
             printf '%s\n' "${output}" | sed -n '2,/^$/{/^$/!s/^/  /p;}'
             echo "Merge ${base} into ${branch} and resolve the conflicts before pushing."
             echo "With ${source} checked out (git switch ${source}), run:"
-            echo "  git fetch ${base_repo} ${base} && git merge FETCH_HEAD"
+            if [ -n "${base_sha}" ]; then
+                # The base comes from this push: the remote still has the old one.
+                echo "  git merge ${base_sha}"
+            else
+                echo "  git fetch ${base_repo} ${base} && git merge FETCH_HEAD"
+            fi
         } >&2
         return 1
         ;;
