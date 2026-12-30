@@ -442,6 +442,12 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Name the runner image
+        # Part of the mise tools cache key: pipx tools are bound to the
+        # image's Python, so another image's cache can't be reused.
+        id: runner-image
+        run: bash "${RUNNER_TEMP}/devsecninja-lint/scripts/lint/runner-image.sh"
+
       - name: Restore mise tools cache
         # Same cache as the all-linters job: the secret scan of a private
         # repository runs this job on the default branch (push and schedule),
@@ -452,9 +458,9 @@ jobs:
           path: |-
             ~/.local/share/mise/installs
             ~/.local/share/mise/plugins
-          key: mise-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.*', '.mise.*', 'mise/**', '.mise/**', '.config/mise.*',
-            '.config/mise/**', '.tool-versions', '.python-version') }}
-          restore-keys: mise-tools-${{ runner.os }}-${{ runner.arch }}-
+          key: mise-tools-${{ runner.os }}-${{ runner.arch }}-${{ steps.runner-image.outputs.image }}-${{ hashFiles('mise.*',
+            '.mise.*', 'mise/**', '.mise/**', '.config/mise.*', '.config/mise/**', '.tool-versions', '.python-version') }}
+          restore-keys: mise-tools-${{ runner.os }}-${{ runner.arch }}-${{ steps.runner-image.outputs.image }}-
 
       - name: Install mise
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
@@ -1300,6 +1306,12 @@ jobs:
         if: ${{ inputs.lint-psscriptanalyzer }}
         run: bash "${RUNNER_TEMP}/devsecninja-lint/scripts/lint/detect-language.sh" powershell
 
+      - name: Name the runner image
+        # Part of the mise tools cache key: pipx tools are bound to the
+        # image's Python, so another image's cache can't be reused.
+        id: runner-image
+        run: bash "${RUNNER_TEMP}/devsecninja-lint/scripts/lint/runner-image.sh"
+
       - name: Restore mise tools cache
         # The installed tools, keyed by the caller's mise config. A cache saved
         # by a pull request is visible only to that pull request, so every new
@@ -1319,9 +1331,9 @@ jobs:
           path: |-
             ~/.local/share/mise/installs
             ~/.local/share/mise/plugins
-          key: mise-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.*', '.mise.*', 'mise/**', '.mise/**', '.config/mise.*',
-            '.config/mise/**', '.tool-versions', '.python-version') }}
-          restore-keys: mise-tools-${{ runner.os }}-${{ runner.arch }}-
+          key: mise-tools-${{ runner.os }}-${{ runner.arch }}-${{ steps.runner-image.outputs.image }}-${{ hashFiles('mise.*',
+            '.mise.*', 'mise/**', '.mise/**', '.config/mise.*', '.config/mise/**', '.tool-versions', '.python-version') }}
+          restore-keys: mise-tools-${{ runner.os }}-${{ runner.arch }}-${{ steps.runner-image.outputs.image }}-
 
       - name: Install mise
         if: >-
