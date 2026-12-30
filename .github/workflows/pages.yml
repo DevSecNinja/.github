@@ -6,7 +6,8 @@ on:
       node-version:
         description: >-
           Node.js version for setup-node. Required when install-command, test-setup-command, test-command, or build-command
-          is set; leave empty for no-build static sites.
+          is set; leave empty for no-build static sites. setup-node runs with check-latest, so a major such as "26"
+          gets the newest 26.x rather than the runner's cached release.
         required: false
         type: string
         default: ""
@@ -346,6 +347,9 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ inputs.node-version }}
+          # The runner's cached Node.js can lag a security release: with a
+          # major-only node-version ("26"), fetch the newest 26.x instead.
+          check-latest: true
           cache: ${{ inputs.node-cache }}
       - name: Setup Go
         if: ${{ inputs.go-version != '' || inputs.go-version-file != '' }}
@@ -456,6 +460,9 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ inputs.node-version }}
+          # The runner's cached Node.js can lag a security release: with a
+          # major-only node-version ("26"), fetch the newest 26.x instead.
+          check-latest: true
           # Caching disabled on this privileged production-deploy job to remove
           # the cache-poisoning surface (zizmor), matching deploy-preview below.
           # These jobs run only on merge to the production branch, so the lost
@@ -557,6 +564,9 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ inputs.node-version }}
+          # The runner's cached Node.js can lag a security release: with a
+          # major-only node-version ("26"), fetch the newest 26.x instead.
+          check-latest: true
           # Caching disabled on this privileged production-deploy job to remove
           # the cache-poisoning surface (zizmor), matching deploy-preview below.
           # These jobs run only on merge to the production branch, so the lost
@@ -712,6 +722,9 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ inputs.node-version }}
+          # The runner's cached Node.js can lag a security release: with a
+          # major-only node-version ("26"), fetch the newest 26.x instead.
+          check-latest: true
           package-manager-cache: false
       - name: Setup Go
         if: >-
