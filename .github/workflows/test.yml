@@ -22,7 +22,7 @@ jobs:
     # Public repos also test every push to main; private repos skip the push
     # run before a runner starts, so it bills no Actions minutes (ADR 0017).
     if: github.event_name != 'push' || !github.event.repository.private
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - name: Checkout code
