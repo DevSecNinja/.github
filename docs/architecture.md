@@ -1499,7 +1499,7 @@ CI), Renovate batches its work
   Automerge is not tied to the window — GitHub merges as soon as the
   required checks pass.
 - **Lock file maintenance:** monthly, on the first day of the month (its
-  branch automerge may complete outside the window). APM locks
+  automerge PR may merge outside the window). APM locks
   (`apm.lock.yaml`) are left out: the `apm-materialize` workflow refreshes them
   with `apm install` after every `apm.yml` change on `main`
   ([APM Sync onboarding](apm-sync-onboarding.md)).
@@ -1545,19 +1545,19 @@ can still assign Code Owners if an automerge PR cannot merge cleanly.
 
 **What auto-merges (minor + patch, via GitHub platform automerge):**
 
-| Ecosystem                         | Scope                                       | Condition                       |
-| --------------------------------- | ------------------------------------------- | ------------------------------- |
-| GitHub Actions                    | `actions/*`, `docker/*`, `github/*`         | All versions                    |
-| Docker images                     | All                                         | Current version ≥ 1.0           |
-| GitHub releases                   | All                                         | Current version ≥ 1.0           |
-| Mise tools                        | All                                         | Current version ≥ 1.0           |
-| npm                               | All                                         | Current version ≥ 1.0           |
-| pip                               | All                                         | Current version ≥ 1.0           |
-| Go modules                        | All                                         | Current version ≥ 1.0           |
-| DevSecNinja devcontainer (digest) | `ghcr.io/devsecninja/*`                     | Always (no wait time)           |
-| Actions pinned to a branch        | `DevSecNinja/*` with `# main`/`# master`    | Digest, weekly non-major batch  |
-| Dotfiles devcontainer image       | `ghcr.io/devsecninja/dotfiles-devcontainer` | Always (branch merge, no tests) |
-| Lock file maintenance             | All                                         | Monthly (branch merge, no PR)   |
+| Ecosystem                         | Scope                                       | Condition                      |
+| --------------------------------- | ------------------------------------------- | ------------------------------ |
+| GitHub Actions                    | `actions/*`, `docker/*`, `github/*`         | All versions                   |
+| Docker images                     | All                                         | Current version ≥ 1.0          |
+| GitHub releases                   | All                                         | Current version ≥ 1.0          |
+| Mise tools                        | All                                         | Current version ≥ 1.0          |
+| npm                               | All                                         | Current version ≥ 1.0          |
+| pip                               | All                                         | Current version ≥ 1.0          |
+| Go modules                        | All                                         | Current version ≥ 1.0          |
+| DevSecNinja devcontainer (digest) | `ghcr.io/devsecninja/*`                     | Always (no wait time)          |
+| Actions pinned to a branch        | `DevSecNinja/*` with `# main`/`# master`    | Digest, weekly non-major batch |
+| Dotfiles devcontainer image       | `ghcr.io/devsecninja/dotfiles-devcontainer` | Always (own PR, any time)      |
+| Lock file maintenance             | All                                         | Monthly (own PR)               |
 
 **What does NOT auto-merge:**
 
@@ -1583,8 +1583,10 @@ can still assign Code Owners if an automerge PR cannot merge cleanly.
   hand.
 - **CI must pass** — `platformAutomerge: true` uses GitHub's native
   auto-merge, which respects required status checks.
-- **Branch auto-merge exceptions** — `ghcr.io/devsecninja/dotfiles-devcontainer`
-  and lock file maintenance updates use branch automerge with `ignoreTests: true`.
+- **Exceptions with their own PR** — `ghcr.io/devsecninja/dotfiles-devcontainer`
+  (with `ignoreTests: true`) and lock file maintenance automerge through their
+  own PR, never a direct push to `main`: a ruleset that requires pull requests
+  rejects Renovate's branch automerge.
   The dotfiles devcontainer rule also sets `schedule: ["at any time"]` so it
   ignores the global schedule and can merge whenever a digest update lands.
 - **Security fixes soak for 5 days.** `vulnerabilityAlerts` (GitHub and OSV

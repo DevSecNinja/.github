@@ -13,9 +13,8 @@
   // private repositories, so a behind-base PR stays mergeable, and Renovate
   // merges it itself (GitHub's native automerge is unavailable). Rules that
   // set their own `rebaseWhen` keep it: docker-gated images (`conflicted`,
-  // ADR 0005) and the dotfiles devcontainer image (`auto`, branch automerge).
-  // Lock-file maintenance may become a PR instead of a branch merge when the
-  // base moves first; that PR automerges all the same.
+  // ADR 0005) and the dotfiles devcontainer image (`auto`, automerge PR).
+  // Lock-file maintenance is an automerge PR like any other update.
   rebaseWhen: "conflicted",
 
   major: {
