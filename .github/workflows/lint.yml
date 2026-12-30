@@ -398,8 +398,11 @@ jobs:
           install: true
           version: ${{ inputs.mise-version }}
 
+      # actionlint 1.7.12 (the latest release) doesn't know the GA ubuntu-26.04
+      # runner labels yet (rhysd/actionlint#682). Ignore only that error so a
+      # caller's Renovate runner bump passes; drop it once actionlint knows them.
       - name: Run actionlint
-        run: mise exec -- actionlint
+        run: mise exec -- actionlint -ignore 'label "ubuntu-26\.04(-arm)?" is unknown'
 
   gitleaks:
     name: gitleaks
@@ -1369,11 +1372,12 @@ jobs:
           EXCLUDE_PATTERN: ${{ inputs.lint-yamllint-exclude }}
         run: bash "${RUNNER_TEMP}/devsecninja-lint/scripts/lint/yamllint.sh"
 
+      # Same ubuntu-26.04 label gap as the actionlint job above.
       - name: Run actionlint
         id: actionlint
         if: ${{ inputs.lint-actionlint }}
         continue-on-error: true
-        run: mise exec -- actionlint
+        run: mise exec -- actionlint -ignore 'label "ubuntu-26\.04(-arm)?" is unknown'
 
       - name: Run gitleaks
         id: gitleaks
