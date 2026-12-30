@@ -162,6 +162,16 @@ const cases = [
     [{ commitMessagePrefix: 'fix(deps):', commitMessageTopic: 'dependency {{depName}}', depName: 'foo', commitMessageExtra: extra, updateType: 'major', isSingleVersion: false, currentVersion: '1.9.0', newVersion: '2.0.0', newValue: '^2.0.0' }],
     'fix(deps): update dependency foo to ^2.0.0',
   ],
+  [
+    'minor range update (unchanged)',
+    [{ commitMessagePrefix: 'chore(deps):', commitMessageTopic: 'dependency {{depName}}', depName: 'node', commitMessageExtra: extra, updateType: 'minor', isSingleVersion: false, currentVersion: '1.2.3', newVersion: '1.4.0', newValue: '~1.4.0' }],
+    'chore(deps): update dependency node to ~1.4.0',
+  ],
+  [
+    'patch range update (unchanged)',
+    [{ commitMessagePrefix: 'chore(deps):', commitMessageTopic: 'dependency {{depName}}', depName: 'node', commitMessageExtra: extra, updateType: 'patch', isSingleVersion: false, currentVersion: '1.2.3', newVersion: '1.2.4', newValue: '^1.2.4' }],
+    'chore(deps): update dependency node to ^1.2.4',
+  ],
   ['group, all from one version', [biome('biomejs/biome', '2.6.9'), biome('@biomejs/biome', '2.6.9')], 'build: update biome (2.6.9 ➔ 2.6.10)'],
   ['group, from different versions (unchanged)', [biome('biomejs/biome', '2.6.8'), biome('@biomejs/biome', '2.6.9')], 'build: update biome to v2.6.10'],
   [
