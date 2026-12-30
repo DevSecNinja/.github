@@ -25,7 +25,7 @@ fail() {
 # 1. Generated copies are current.
 bash "${repo_root}/config-sync/sync-ai-toolkit-instructions.sh" --check ||
     fail "run config-sync/sync-ai-toolkit-instructions.sh and commit the result"
-grep -Eq '^<!-- config-sync: source=DevSecNinja/ai-toolkit ref=v[0-9][^ ]* commit=[0-9a-f]{40} ' \
+grep -Eq '^<!-- config-sync: source=DevSecNinja/ai-toolkit ref=(v[0-9][^ ]*|[0-9a-f]{40}) commit=[0-9a-f]{40} ' \
     "${repo_root}/config-sync/files/${instruction}" ||
     fail "config-sync/files/${instruction} has no provenance marker"
 

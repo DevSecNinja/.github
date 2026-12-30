@@ -10,6 +10,9 @@
 #
 #   <!-- config-sync: source=DevSecNinja/ai-toolkit ref=v0.9.1 commit=<sha> path=<path>; ... -->
 #
+# The ref is the one apm.yml pins: a tag, or the commit itself when Renovate
+# pinned the dependency to a digest (`#<sha> # v0.13.1`).
+#
 # Usage:
 #   config-sync/sync-ai-toolkit-instructions.sh          # rewrite the copies
 #   config-sync/sync-ai-toolkit-instructions.sh --check  # exit 1 on drift
