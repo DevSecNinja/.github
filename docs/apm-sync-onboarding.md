@@ -174,6 +174,20 @@ apm 0.38, `apm install` is `--frozen` by default when `CI` is set, and refuses
 the out-of-sync lock this job exists to refresh. Older apm has no such flag and
 isn't frozen, so it gets a plain `apm install`.
 
+### Renovate's APM updates fail `renovate/artifacts`
+
+Renovate's apm manager runs `apm install --no-frozen` itself, with the APM
+version that `constraints.apm` in `.renovate/base.json5` sets, and
+`apm-materialize.yml` pins the same version (`apm_cli_version`). Renovate
+updates both in one PR, so the version that writes `apm.lock.yaml` in the
+materialize PR is the version that reads it in Renovate's PRs. Without the
+constraint, Renovate used the newest APM, which refused the skill files of a
+lock written by an older APM ("no trustworthy local deployment baseline"). A
+repository whose lock predates APM 1.0 (`lockfile_version: '1'`) and that
+deploys a skill needs its lock regenerated once with the pinned APM: move the
+skill folders aside, run `apm install`, and commit the lock and the deployed
+files (APM 1.0 also deploys the package's `LICENSE` into the skill folder).
+
 ---
 
 ## Related docs

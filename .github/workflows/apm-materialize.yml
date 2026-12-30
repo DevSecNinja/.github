@@ -80,8 +80,11 @@ jobs:
       - name: Install apm CLI
         if: steps.precheck.outputs.skip != 'true'
         env:
+          # Keep in step with `constraints.apm` in .renovate/base.json5: Renovate's
+          # apm manager writes apm.lock.yaml with that version, and both pins
+          # share this annotation so Renovate updates them in one PR.
           # renovate: datasource=pypi depName=apm-cli
-          apm_cli_version: "0.39.4"
+          apm_cli_version: "1.0.2"
         run: bash scripts/apm-materialize/install-apm.sh
 
       - name: Materialize primitives (apm install)

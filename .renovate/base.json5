@@ -113,4 +113,15 @@
     "gradleWrapper",
     "mise",
   ],
+  constraints: {
+    // Renovate's apm manager runs `apm install --no-frozen` with this version
+    // instead of the newest APM, which refused the skill files of a lock that
+    // an older APM wrote ("no trustworthy local deployment baseline"), so every
+    // apm.yml update failed renovate/artifacts. Keep it equal to
+    // apm_cli_version in .github/workflows/apm-materialize.yml (both carry
+    // this annotation, so Renovate updates them in one PR; the custom manager
+    // is in customManagers.json5). tests/renovate-apm-constraint.sh checks it.
+    // renovate: datasource=pypi depName=apm-cli
+    apm: "1.0.2",
+  },
 }

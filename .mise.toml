@@ -46,6 +46,7 @@ run = [
   "uv run --script ./tests/renovate-pr-cooldown.py",
   "bash ./tests/renovate-custom-manager-coverage.sh",
   "bash ./tests/renovate-apm-manager.sh",
+  "bash ./tests/renovate-apm-constraint.sh",
   "bash ./tests/renovate-annotation-managers.sh",
   "bash ./tests/renovate-version-presets.sh",
   "bash ./tests/renovate-commit-types.sh",

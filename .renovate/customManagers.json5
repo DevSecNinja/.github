@@ -145,6 +145,20 @@
       datasourceTemplate: "github-tags",
     },
     {
+      // Tool versions in the `constraints` of the .renovate presets, annotated
+      // like the workflow pins and kept in step with them through the same
+      // depName, e.g. in base.json5:
+      //   // renovate: datasource=pypi depName=apm-cli
+      //   apm: "1.0.2",
+      customType: "regex",
+      description: "Process annotated tool constraints in the .renovate presets",
+      managerFilePatterns: ["/(^|/)\\.renovate/[^/]+\\.json5$/"],
+      matchStrings: [
+        "//[ \\t]*renovate:[ \\t]*datasource=(?<datasource>\\S+)[ \\t]+depName=(?<depName>\\S+)[ \\t]*\\r?\\n[ \\t]*\"?[A-Za-z0-9_-]+\"?:[ \\t]*\"(?<currentValue>[^\"\\s]+)\"",
+      ],
+      datasourceTemplate: "{{{datasource}}}",
+    },
+    {
       // Track the minimum chezmoi version pinned in .chezmoiversion against
       // upstream chezmoi releases. The file contains a single bare version
       // (e.g. "2.69.1"); upstream tags are prefixed with "v", so strip it.
