@@ -30,34 +30,91 @@ warn() {
 # owner/repo of a GitHub URL or a local path, lowercased, to tell whether the
 # PR's base repository is the remote being pushed to.
 slug() {
+    raw_slug "$1" | tr '[:upper:]' '[:lower:]'
+}
+
+# owner/repo as the URL spells it, for gh.
+raw_slug() {
     local s="${1%/}" repo rest
     s="${s%.git}"
     repo="${s##*[/:]}"
     rest="${s%[/:]*}"
-    printf '%s/%s\n' "${rest##*[/:]}" "${repo}" | tr '[:upper:]' '[:lower:]'
+    printf '%s/%s\n' "${rest##*[/:]}" "${repo}"
 }
 
 default_branch() {
     local head
     head="$(git ls-remote --symref "${remote}" HEAD 2>/dev/null | sed -n 's|^ref: refs/heads/\(.*\)[[:space:]]HEAD$|\1|p')"
-    [ -n "${head}" ] || head="$(git symbolic-ref --quiet --short "refs/remotes/${remote}/HEAD" 2>/dev/null)"
-    printf '%s\n' "${head#"${remote}/"}"
+    if [ -z "${head}" ]; then
+        # Only the remote-tracking name carries the `<remote>/` prefix; the
+        # ls-remote answer is already a bare branch name (e.g. origin/release).
+        head="$(git symbolic-ref --quiet --short "refs/remotes/${remote}/HEAD" 2>/dev/null)"
+        head="${head#"${remote}/"}"
+    fi
+    printf '%s\n' "${head}"
+}
+
+remote_slug="$(slug "${remote_url}")"
+remote_repo="$(raw_slug "${remote_url}")"
+
+# Prints "<base> <url>" of the open PR whose head is branch $1 of the pushed
+# repository. It looks in the pushed repository first, with the bare branch
+# name (gh labels a same-repository head without its owner), then in gh's
+# default repository with `owner:branch`, which finds a fork's PR upstream.
+# The head repository must be the pushed one, so another repository's PR for
+# a branch of the same name (say, origin's while pushing to a second remote)
+# is never used.
+open_pr() {
+    local selector pr head
+    for selector in "$1" "${remote_repo%%/*}:$1"; do
+        if [ "${selector}" = "$1" ]; then
+            pr="$(pr_for_head "${selector}" --repo "${remote_repo}")" || continue
+        else
+            pr="$(pr_for_head "${selector}")" || continue
+        fi
+        head="${pr##* }"
+        if [ -n "${pr}" ] && [ "$(slug "${head}")" = "${remote_slug}" ]; then
+            printf '%s\n' "${pr% *}"
+            return 0
+        fi
+    done
+    return 1
+}
+
+# Prints "<base> <url> <head owner>/<head repo>" of the open PR that gh finds
+# for selector $1; the other args go to gh.
+pr_for_head() {
+    local selector="$1"
+    shift
+    gh pr view "${selector}" "$@" \
+        --json baseRefName,url,state,headRepository,headRepositoryOwner \
+        --jq 'select(.state == "OPEN") | .baseRefName + " " + .url + " " + .headRepositoryOwner.login + "/" + .headRepository.name' \
+        2>/dev/null
+}
+
+# Prints the local sha this push sends to branch $1 of the pushed remote, if
+# it is part of the push.
+pushed_sha() {
+    local i
+    for ((i = 0; i < ${#pushed_branches[@]}; i++)); do
+        if [ "${pushed_branches[i]}" = "$1" ]; then
+            printf '%s\n' "${pushed_shas[i]}"
+            return 0
+        fi
+    done
+    return 1
 }
 
 # Returns 1 only when the branch conflicts with its base.
 check_branch() {
-    local branch="$1" sha="$2" source="${3#refs/heads/}" base="" base_repo="${remote}" pr url output status base_slug remote_slug
+    local branch="$1" sha="$2" source="${3#refs/heads/}" base="" base_repo="${remote}" pr url output status base_slug base_sha=""
 
-    if command -v gh >/dev/null 2>&1 &&
-        pr="$(gh pr view "${branch}" --json baseRefName,url,state \
-            --jq 'select(.state == "OPEN") | .baseRefName + " " + .url' 2>/dev/null)" &&
-        [ -n "${pr}" ]; then
+    if command -v gh >/dev/null 2>&1 && pr="$(open_pr "${branch}")"; then
         base="${pr%% *}"
         url="${pr#* }"
         url="${url%/pull/*}"
         # A fork PR's base lives upstream, not in the fork being pushed to.
         base_slug="$(slug "${url}")"
-        remote_slug="$(slug "${remote_url}")"
         if [ "${base_slug}" != "${remote_slug}" ]; then
             base_repo="${url}"
         fi
@@ -75,7 +132,14 @@ check_branch() {
         return 0
     fi
 
-    if ! git fetch --quiet --no-tags "${base_repo}" "+refs/heads/${base}:${base_ref}" >/dev/null 2>&1; then
+    # The same push also updates the base (`git push origin main feature`, or
+    # a stacked base): check against what it pushes there, not the old base.
+    if [ "${base_repo}" = "${remote}" ] && base_sha="$(pushed_sha "${base}")"; then
+        if ! git update-ref "${base_ref}" "${base_sha}" >/dev/null 2>&1; then
+            warn "can't point ${base_ref} at the pushed ${base} (${base_sha})"
+            return 0
+        fi
+    elif ! git fetch --quiet --no-tags "${base_repo}" "+refs/heads/${base}:${base_ref}" >/dev/null 2>&1; then
         warn "can't fetch ${base} from ${base_repo}"
         return 0
     fi
@@ -97,7 +161,12 @@ check_branch() {
             printf '%s\n' "${output}" | sed -n '2,/^$/{/^$/!s/^/  /p;}'
             echo "Merge ${base} into ${branch} and resolve the conflicts before pushing."
             echo "With ${source} checked out (git switch ${source}), run:"
-            echo "  git fetch ${base_repo} ${base} && git merge FETCH_HEAD"
+            if [ -n "${base_sha}" ]; then
+                # The base comes from this push: the remote still has the old one.
+                echo "  git merge ${base_sha}"
+            else
+                echo "  git fetch ${base_repo} ${base} && git merge FETCH_HEAD"
+            fi
         } >&2
         return 1
         ;;
@@ -109,6 +178,10 @@ check_branch() {
 }
 
 result=0
+# Read every ref update first: a branch's base may be pushed in the same push.
+pushed_branches=()
+pushed_shas=()
+pushed_sources=()
 while read -r local_ref local_sha remote_ref _; do
     [ -n "${local_ref}" ] || continue
     case "${remote_ref}" in
@@ -119,8 +192,14 @@ while read -r local_ref local_sha remote_ref _; do
     *[!0]*) ;;
     *) continue ;; # deletion
     esac
+    pushed_branches+=("${remote_ref#refs/heads/}")
+    pushed_shas+=("${local_sha}")
+    pushed_sources+=("${local_ref}")
+done
+
+for ((i = 0; i < ${#pushed_branches[@]}; i++)); do
     # shellcheck disable=SC2310 # check_branch's status is the answer.
-    check_branch "${remote_ref#refs/heads/}" "${local_sha}" "${local_ref}" || result=1
+    check_branch "${pushed_branches[i]}" "${pushed_shas[i]}" "${pushed_sources[i]}" || result=1
 done
 
 exit "${result}"
