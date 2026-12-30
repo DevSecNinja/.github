@@ -86,6 +86,18 @@ expect "symlink" 0
 [ "$(cat "${STUB_ARGS}")" = $'--flag\n--\nREADME.md' ] ||
     fail "symlink: link.md reached the formatter: $(cat "${STUB_ARGS}")"
 
+# A staged regular file replaced by an unstaged symlink is left out too: the
+# formatter would follow it and rewrite its target, here outside the repo.
+echo "staged" >swapped.md
+git add swapped.md
+echo "outside" >"${tmp_dir}/outside.md"
+rm swapped.md
+ln -s "${tmp_dir}/outside.md" swapped.md
+run_script README.md swapped.md
+expect "worktree symlink" 0
+[ "$(cat "${STUB_ARGS}")" = $'--flag\n--\nREADME.md' ] ||
+    fail "worktree symlink: swapped.md reached the formatter: $(cat "${STUB_ARGS}")"
+
 # Nothing left to format: dprint and yamlfmt would format the whole repo.
 run_script link.md
 expect "only a symlink" 0

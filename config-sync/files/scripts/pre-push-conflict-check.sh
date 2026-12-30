@@ -30,11 +30,16 @@ warn() {
 # owner/repo of a GitHub URL or a local path, lowercased, to tell whether the
 # PR's base repository is the remote being pushed to.
 slug() {
+    raw_slug "$1" | tr '[:upper:]' '[:lower:]'
+}
+
+# owner/repo as the URL spells it, for gh.
+raw_slug() {
     local s="${1%/}" repo rest
     s="${s%.git}"
     repo="${s##*[/:]}"
     rest="${s%[/:]*}"
-    printf '%s/%s\n' "${rest##*[/:]}" "${repo}" | tr '[:upper:]' '[:lower:]'
+    printf '%s/%s\n' "${rest##*[/:]}" "${repo}"
 }
 
 default_branch() {
@@ -44,20 +49,53 @@ default_branch() {
     printf '%s\n' "${head#"${remote}/"}"
 }
 
+remote_slug="$(slug "${remote_url}")"
+remote_repo="$(raw_slug "${remote_url}")"
+
+# Prints "<base> <url>" of the open PR whose head is branch $1 of the pushed
+# repository. It looks in the pushed repository first, then in gh's default
+# repository, which holds a fork's PRs upstream. `owner:branch` limits gh to
+# heads of the pushed repository's owner, and the head repository must be the
+# pushed one, so another repository's PR for a branch of the same name (say,
+# origin's while pushing to a second remote) is never used.
+open_pr() {
+    local repo pr head
+    for repo in "${remote_repo}" ""; do
+        if [ -n "${repo}" ]; then
+            pr="$(pr_for_head "$1" --repo "${repo}")" || continue
+        else
+            pr="$(pr_for_head "$1")" || continue
+        fi
+        head="${pr##* }"
+        if [ -n "${pr}" ] && [ "$(slug "${head}")" = "${remote_slug}" ]; then
+            printf '%s\n' "${pr% *}"
+            return 0
+        fi
+    done
+    return 1
+}
+
+# Prints "<base> <url> <head owner>/<head repo>" of the open PR for branch $1
+# of the pushed repository's owner; the other args go to gh.
+pr_for_head() {
+    local branch="$1"
+    shift
+    gh pr view "${remote_repo%%/*}:${branch}" "$@" \
+        --json baseRefName,url,state,headRepository,headRepositoryOwner \
+        --jq 'select(.state == "OPEN") | .baseRefName + " " + .url + " " + .headRepositoryOwner.login + "/" + .headRepository.name' \
+        2>/dev/null
+}
+
 # Returns 1 only when the branch conflicts with its base.
 check_branch() {
-    local branch="$1" sha="$2" source="${3#refs/heads/}" base="" base_repo="${remote}" pr url output status base_slug remote_slug
+    local branch="$1" sha="$2" source="${3#refs/heads/}" base="" base_repo="${remote}" pr url output status base_slug
 
-    if command -v gh >/dev/null 2>&1 &&
-        pr="$(gh pr view "${branch}" --json baseRefName,url,state \
-            --jq 'select(.state == "OPEN") | .baseRefName + " " + .url' 2>/dev/null)" &&
-        [ -n "${pr}" ]; then
+    if command -v gh >/dev/null 2>&1 && pr="$(open_pr "${branch}")"; then
         base="${pr%% *}"
         url="${pr#* }"
         url="${url%/pull/*}"
         # A fork PR's base lives upstream, not in the fork being pushed to.
         base_slug="$(slug "${url}")"
-        remote_slug="$(slug "${remote_url}")"
         if [ "${base_slug}" != "${remote_slug}" ]; then
             base_repo="${url}"
         fi

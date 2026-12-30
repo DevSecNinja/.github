@@ -16,10 +16,12 @@
 # - It fails, before anything is formatted, on a path that Git reads as a
 #   pathspec pattern even after `--` (`*`, `?`, `[`, `\` or a leading `:`):
 #   re-staging it could stage unrelated changes. A failed command stages nothing.
-# - It leaves out symlinks (mode 120000 in the index). With core.symlinks=false
-#   a symlink is a plain text file holding its target, and a formatter that
-#   appends a newline would get a broken target committed. With symlinks on, it
-#   would rewrite the link's target file instead of a staged file.
+# - It leaves out symlinks: mode 120000 in the index, or a symlink in the
+#   working tree. With core.symlinks=false a symlink is a plain text file
+#   holding its target, and a formatter that appends a newline would get a
+#   broken target committed. A symlink in the working tree (with symlinks on,
+#   or a staged file replaced by an unstaged link) would have the formatter
+#   follow it and rewrite its target, which can be outside the repository.
 # It runs nothing when no path is left, because formatters such as dprint and
 # yamlfmt format the whole repository when they get no paths.
 # It runs under Bash 3.2, the /bin/bash on macOS.
@@ -58,6 +60,7 @@ done < <(GIT_LITERAL_PATHSPECS=1 git ls-files --stage -z -- "$@")
 paths=()
 for path in "$@"; do
     is_symlink=0
+    [ ! -L "${path}" ] || is_symlink=1
     for symlink in ${symlinks[@]+"${symlinks[@]}"}; do
         if [ "${symlink}" = "${path}" ]; then
             is_symlink=1

@@ -235,7 +235,9 @@ stage_fixed = true
 
 The script fails, before anything is formatted, on a path with pathspec syntax.
 A failed command stages nothing, so the index is unchanged; rename the file. It
-leaves symlinks (mode `120000` in the index) out of the formatter's paths and
+leaves symlinks out of the formatter's paths, both mode `120000` in the index
+and a symlink in the working tree (which the formatter would follow, possibly
+out of the repository), and
 runs nothing when no path is left, because dprint and yamlfmt format the whole
 repository when they get no paths. Its first argument is the command as one
 string, split on whitespace and never evaluated, so it can't hold quotes or
@@ -334,11 +336,15 @@ steps, and `tests/pre-push-conflict-check.sh` covers them:
    another branch. Check only branch updates (`refs/heads/*`); skip tags and
    deletions (an all-zero local sha).
 2. Find each branch's PR with
-   `gh pr view <branch> --json baseRefName,url` when `gh` and an open PR are
-   available. The base repository is the PR URL without `/pull/<n>`, so a fork
+   `gh pr view <owner>:<branch> --json baseRefName,url,headRepository,headRepositoryOwner`
+   when `gh` and an open PR are available, scoped to the pushed remote: look in
+   that repository (`--repo <owner>/<repo>`) first, then in gh's default
+   repository, and use the PR only when its head repository is the pushed
+   one. Another repository's PR for a branch of the same name is then never
+   used. The base repository is the PR URL without `/pull/<n>`, so a fork
    PR is checked against the upstream base, not the fork's `origin`. Without a
-   PR, use the default branch of `origin`. A stacked PR's base is the branch
-   below.
+   PR, use the default branch of the pushed remote. A stacked PR's base is the
+   branch below.
 3. Fetch the base into a ref unique to this run, for example
    `git fetch --quiet <base-repo-url> +refs/heads/<base>:refs/pre-push/base-$$`,
    and delete it when done. A single-branch clone or a stale `origin/<base>`

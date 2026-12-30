@@ -31,17 +31,19 @@ git config --global commit.gpgsign false
 git config --global protocol.file.allow always
 git config --global url."file://${tmp_dir}/github/".insteadOf "https://github.com/"
 
-# gh stub: prints STUB_GH_PR (the `--jq` result for an open PR) or fails like
-# `gh pr view` for a branch without a PR.
+# gh stub: records its arguments and prints STUB_GH_PR (the `--jq` result for
+# an open PR: base, URL and head repository) or fails like `gh pr view` for a
+# branch without a PR.
 mkdir -p "${tmp_dir}/bin"
 cat >"${tmp_dir}/bin/gh" <<'EOF'
 #!/usr/bin/env bash
+printf '%s\n' "$*" >>"${STUB_GH_CALLS}"
 [ -n "${STUB_GH_PR:-}" ] || exit 1
 printf '%s\n' "${STUB_GH_PR}"
 EOF
 chmod +x "${tmp_dir}/bin/gh"
 export PATH="${tmp_dir}/bin:${PATH}"
-export STUB_GH_PR=""
+export STUB_GH_PR="" STUB_GH_CALLS="${tmp_dir}/gh-calls"
 
 origin="${tmp_dir}/github/DevSecNinja/demo"
 upstream="${tmp_dir}/github/Upstream/demo"
@@ -98,7 +100,7 @@ branch feature f "feature"
 branch clean g "clean"
 
 # Clean: the branch adds a file main doesn't touch.
-STUB_GH_PR="main https://github.com/DevSecNinja/demo/pull/1"
+STUB_GH_PR="main https://github.com/DevSecNinja/demo/pull/1 DevSecNinja/demo"
 run_hook "$(push_line clean)"
 expect "clean" 0
 [ -z "${output}" ] || fail "clean: unexpected output: ${output}"
@@ -113,7 +115,7 @@ expect "behind but clean" 0
 # Conflict: main changes the file the branch changes.
 commit_file "${other}" f "main"
 git -C "${other}" push --quiet origin HEAD:refs/heads/main
-STUB_GH_PR="main https://github.com/DevSecNinja/demo/pull/2"
+STUB_GH_PR="main https://github.com/DevSecNinja/demo/pull/2 DevSecNinja/demo"
 run_hook "$(push_line feature)"
 expect "conflict" 1
 grep -Fxq "  f" <<<"${output}" || fail "conflict: f is not listed: ${output}"
@@ -134,7 +136,7 @@ run_hook "(delete) ${zero} refs/heads/feature ${feature_sha}"
 expect "deletion" 0
 
 # Missing base: the PR's base branch doesn't exist; warn and continue.
-STUB_GH_PR="gone https://github.com/DevSecNinja/demo/pull/3"
+STUB_GH_PR="gone https://github.com/DevSecNinja/demo/pull/3 DevSecNinja/demo"
 run_hook "$(push_line feature)"
 expect "missing base" 0
 grep -Fq "warning: can't fetch gone" <<<"${output}" || fail "missing base: no warning: ${output}"
@@ -144,6 +146,22 @@ STUB_GH_PR=""
 run_hook "$(push_line feature)"
 expect "default-branch fallback" 1
 
+# The PR lookup is scoped to the pushed repository: its owner's head first in
+# that repository, then in gh's default one (a fork's upstream).
+rm -f "${STUB_GH_CALLS}"
+STUB_GH_PR="main https://github.com/DevSecNinja/demo/pull/1 DevSecNinja/demo"
+run_hook "$(push_line feature)"
+grep -Fq "pr view DevSecNinja:feature --repo DevSecNinja/demo " <<<"$(head -1 "${STUB_GH_CALLS}")" ||
+    fail "PR lookup not scoped to the pushed repository: $(cat "${STUB_GH_CALLS}")"
+
+# Another repository's PR for a branch of the same name (origin's, while
+# pushing to a second remote) is ignored: its base `clean` is not this
+# repository's, so using it would miss the conflict with main.
+STUB_GH_PR="clean https://github.com/DevSecNinja/other/pull/8 DevSecNinja/other"
+run_hook "$(push_line feature)"
+expect "other repository's PR" 1
+grep -Fq "feature conflicts with main" <<<"${output}" || fail "other repository's PR: wrong base: ${output}"
+
 # Stacked PR: the base is the branch below, not main. The branch below moves
 # on with a change that conflicts with the stacked branch.
 git -C "${work}" checkout --quiet -b stacked clean
@@ -152,10 +170,10 @@ git -C "${work}" checkout --quiet clean
 commit_file "${work}" g "clean v2"
 git -C "${work}" push --quiet origin clean:refs/heads/clean
 git -C "${work}" checkout --quiet main
-STUB_GH_PR="main https://github.com/DevSecNinja/demo/pull/4"
+STUB_GH_PR="main https://github.com/DevSecNinja/demo/pull/4 DevSecNinja/demo"
 run_hook "$(push_line stacked)"
 expect "stacked against main" 0
-STUB_GH_PR="clean https://github.com/DevSecNinja/demo/pull/5"
+STUB_GH_PR="clean https://github.com/DevSecNinja/demo/pull/5 DevSecNinja/demo"
 run_hook "$(push_line stacked)"
 expect "stacked against the branch below" 1
 
@@ -164,7 +182,7 @@ git -C "${work}" checkout --quiet -b upstream-change "$(git -C "${work}" rev-lis
 commit_file "${work}" g "upstream"
 git -C "${work}" push --quiet "${upstream}" HEAD:refs/heads/main
 git -C "${work}" checkout --quiet main
-STUB_GH_PR="main https://github.com/Upstream/demo/pull/6"
+STUB_GH_PR="main https://github.com/Upstream/demo/pull/6 DevSecNinja/demo"
 run_hook "$(push_line clean)"
 expect "fork PR" 1
 grep -Fq "https://github.com/Upstream/demo" <<<"${output}" || fail "fork PR: wrong base repository: ${output}"
@@ -173,7 +191,7 @@ grep -Fq "https://github.com/Upstream/demo" <<<"${output}" || fail "fork PR: wro
 # repository, so it is still checked.
 git -C "${work}" checkout --quiet -b fork-main clean
 git -C "${work}" checkout --quiet main
-STUB_GH_PR="main https://github.com/Upstream/demo/pull/7"
+STUB_GH_PR="main https://github.com/Upstream/demo/pull/7 DevSecNinja/demo"
 run_hook "refs/heads/fork-main $(git -C "${work}" rev-parse fork-main) refs/heads/main ${zero}"
 expect "fork PR from main" 1
 grep -Fq "git switch fork-main" <<<"${output}" || fail "fork PR from main: no switch hint for the pushed branch: ${output}"
