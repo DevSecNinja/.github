@@ -148,6 +148,20 @@
       pinDigests: false,
     },
     {
+      // The same for the version inputs of actions/setup-node, setup-python
+      // and setup-go: Renovate reads `node-version` (and the like) as a
+      // github-releases dependency on actions/node-versions,
+      // actions/python-versions or actions/go-versions, whose tags carry a
+      // build suffix (24.11.1-19280928) that extractVersion strips. A digest
+      // lookup for the input's value (`24.11.1`, or a partial `24`) finds no
+      // such tag, and the input has no digest to pin anyway.
+      description: "setup-node/python/go version inputs (github-actions, github-releases on actions/*-versions) are versions, not tags: no digest can be resolved, so disable digest pinning for them",
+      matchManagers: ["github-actions"],
+      matchDatasources: ["github-releases"],
+      matchPackageNames: ["actions/node-versions", "actions/python-versions", "actions/go-versions"],
+      pinDigests: false,
+    },
+    {
       matchDatasources: ["github-releases"],
       minimumReleaseAge: "14 days",
     },
