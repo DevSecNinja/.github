@@ -134,6 +134,20 @@
       pinDigests: false,
     },
     {
+      // Renovate's github-actions manager reads the `version:` input of
+      // jdx/mise-action as a github-release-attachments dependency (packageName
+      // jdx/mise). The input is a bare version (2026.12.9) and the mise release
+      // tags are v-prefixed, so the digest lookup for the bare tag warned
+      // "Could not determine new digest for update" in every repository that
+      // sets the input. The digest is only the optional `sha256:` input, which
+      // no workflow sets, and Renovate looks the digest up by the new value
+      // itself, so a bare version can never resolve one.
+      description: "jdx/mise-action `version:` inputs (github-actions, github-release-attachments) are bare versions against v-prefixed mise tags: no digest can be resolved, so disable digest pinning for them",
+      matchManagers: ["github-actions"],
+      matchDatasources: ["github-release-attachments"],
+      pinDigests: false,
+    },
+    {
       matchDatasources: ["github-releases"],
       minimumReleaseAge: "14 days",
     },
