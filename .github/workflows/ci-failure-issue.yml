@@ -21,8 +21,8 @@ name: Reusable — CI failure issue
 # runs are ignored (failed PRs can't merge, and Renovate PRs are triaged
 # separately), and so are GitHub's own agent runs (`dynamic/agents/*`).
 #
-# This complements `notify-irm` (paging on deploy and release workflows): the
-# issue is the durable record, IRM the page.
+# GitHub's failed-run email still reaches the owner; the issue is the durable
+# record.
 #
 # Caller permissions: `issues: write` (find, open, comment on and close the
 # issue, create the label), `actions: read` (the failed jobs and steps of a
