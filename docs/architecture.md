@@ -823,6 +823,13 @@ example, `config-sync/files/.github/CODEOWNERS` lands at
 blank lines are allowed. The `unmanaged` repo topic remains the
 all-or-nothing escape hatch.
 
+**The sync PR auto-merges.** The job arms GitHub auto-merge (squash) on the PR
+it opens or updates, so it merges once the default branch's required status
+checks pass. A branch without required status checks (a ruleset or classic
+branch protection) only gets a notice, and the PR waits for a manual merge.
+`auto-merge: false` turns it off and disarms the sync PR on its next update
+([ADR 0021](design-decisions/0021-auto-merge-config-sync-prs.md)).
+
 **APM-managed paths are skipped.** When the calling repo has an
 `apm.lock.yaml`, every path listed there under `deployed_files` is left
 alone. So is every generated file whose provenance marker names a package
@@ -841,6 +848,7 @@ one. See [Org-wide AI instructions](#org-wide-ai-instructions-ai-toolkit).
 | `app-id`                     | Explicit App ID; overrides the `AUTOMATION_APP_ID` variable. Default: empty.        |
 | `app-private-key`            | Secret. Explicit private key; overrides `AUTOMATION_APP_PRIVATE_KEY`.               |
 | `app-environment`            | Environment holding the credentials. Default: `production`.                         |
+| `auto-merge`                 | Arm GitHub auto-merge (squash) on the sync PR. Default: `true`.                     |
 
 **Authentication (v3.4.0+).** The sync PR is opened as the shared
 DevSecNinja Automation GitHub App (see [`automation-app.md`](automation-app.md)),

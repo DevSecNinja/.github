@@ -4,12 +4,12 @@ One GitHub App, **DevSecNinja Automation** (`devsecninja-automation`, App ID
 `3563533`), is the identity for every central workflow that pushes a branch or
 opens a pull request:
 
-| Workflow                                                                 | Uses the App to                          | Without App credentials        |
-| ------------------------------------------------------------------------ | ---------------------------------------- | ------------------------------ |
-| [`config-sync.yml`](../.github/workflows/config-sync.yml)                | Push `chore/config-sync`, label, open PR | Falls back to `GITHUB_TOKEN` ⚠ |
-| [`release-please.yml`](../.github/workflows/release-please.yml)          | Open the release PR, create tags         | **Fails** (fail closed)        |
-| [`apm-sync.yml`](../.github/workflows/apm-sync.yml)                      | Push `chore/apm-sync`, open PR           | Falls back to `GITHUB_TOKEN` ⚠ |
-| [`apm-materialize.yml`](../.github/workflows/apm-materialize.yml) (here) | Push `chore/apm-materialize`, open PR    | Fails                          |
+| Workflow                                                                 | Uses the App to                                          | Without App credentials        |
+| ------------------------------------------------------------------------ | -------------------------------------------------------- | ------------------------------ |
+| [`config-sync.yml`](../.github/workflows/config-sync.yml)                | Push `chore/config-sync`, label, open PR, arm auto-merge | Falls back to `GITHUB_TOKEN` ⚠ |
+| [`release-please.yml`](../.github/workflows/release-please.yml)          | Open the release PR, create tags                         | **Fails** (fail closed)        |
+| [`apm-sync.yml`](../.github/workflows/apm-sync.yml)                      | Push `chore/apm-sync`, open PR                           | Falls back to `GITHUB_TOKEN` ⚠ |
+| [`apm-materialize.yml`](../.github/workflows/apm-materialize.yml) (here) | Push `chore/apm-materialize`, open PR                    | Fails                          |
 
 See [ADR 0011](design-decisions/0011-single-automation-github-app.md) for the
 decision.
