@@ -35,7 +35,7 @@ permissions:
 
 jobs:
   release-please:
-    uses: DevSecNinja/.github/.github/workflows/release-please.yml@e28a49a14d4530962b165e0d35a8a331b2b42f23 # v3.7.1
+    uses: DevSecNinja/.github/.github/workflows/release-please.yml@46408b74c0c0d9927c42ae8b69d690d5548f2dba # v6.3.0
     permissions:
       contents: write
       pull-requests: write
