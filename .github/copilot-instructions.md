@@ -64,6 +64,23 @@ Standing preferences of the repository owner for every agent and sub-session.
   or comments, and never include secret values.
 - **Skills**: Reusable skills belong in `DevSecNinja/ai-toolkit` (`.apm/skills`),
   not in application repositories.
+- **Supervisor mode**: For larger work, act as the supervisor: split it into
+  independent workstreams and run them in parallel through sub-agents or child
+  sessions you control. Keep overlapping edits in one workstream (see
+  **Stacked PRs**).
+- **Owner decisions**: When you need the owner's input, ask with a concrete
+  recommendation (the owner adopts most recommendations almost 1:1) and keep
+  working on everything that doesn't depend on the answer. If the owner hasn't
+  replied within an hour and the step is reversible, build what you recommended
+  and flag it clearly as built on your recommendation, awaiting review. Never
+  ship on that basis: no merge, deploy, release, closing or deleting, no
+  exception or risk approval, no secrets, and nothing irreversible or one-way
+  (data migrations, force pushes to shared branches, DNS or ruleset changes in
+  production). Those wait for the owner.
+- **Baselines**: Reuse the existing baselines and best practices from
+  `DevSecNinja/.github` (shared workflows, lint, config-sync, Renovate presets)
+  and `DevSecNinja/repo-starter` instead of inventing per-repo variants. When a
+  central artifact doesn't fit yet, extend it centrally.
 - **PR reviews**: On public repositories, request a GitHub Copilot review. On
   private repositories don't, because it consumes Actions minutes; run a local
   rubber-duck review in a fresh session with an advanced model from a different
