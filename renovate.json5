@@ -15,4 +15,20 @@
   pep723: {
     managerFilePatterns: ["/^tests/.+\\.py$/"],
   },
+  packageRules: [
+    {
+      // Renovate's apm manager redeploys the ai-toolkit instructions with the
+      // lock, but not their config-sync copies under config-sync/files, so
+      // tests/config-sync-ai-toolkit-instructions.sh would fail every APM
+      // update here. Renovate only changes apm.yml; apm-materialize.yml then
+      // refreshes the lock, the deployed files and the copies in one PR after
+      // the update lands on main. Renovate only skips artifacts when every
+      // update in a branch does, so APM updates share a branch of their own.
+      description: "APM updates in this repository change only apm.yml, on their own `apm` branch; apm-materialize refreshes the lock and the config-sync instruction copies after merge",
+      matchManagers: ["apm"],
+      skipArtifactsUpdate: true,
+      groupName: "apm",
+      groupSlug: "apm",
+    },
+  ],
 }
