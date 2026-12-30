@@ -336,12 +336,13 @@ steps, and `tests/pre-push-conflict-check.sh` covers them:
    each pushed commit, not `HEAD`: `git push origin feature` can run from
    another branch. Check only branch updates (`refs/heads/*`); skip tags and
    deletions (an all-zero local sha).
-2. Find each branch's PR with `gh pr view ... --json
-   baseRefName,url,headRepository,headRepositoryOwner` when `gh` and an open PR
-   are available, scoped to the pushed remote: first `gh pr view <branch>
-   --repo <owner>/<repo>` in that repository (gh labels a same-repository head
-   without its owner), then `gh pr view <owner>:<branch>` in gh's default
-   repository, which finds a fork's PR upstream. Use the PR only when its head
+2. Find each branch's PR through the pulls API,
+   `gh api -X GET repos/<owner>/<repo>/pulls -f head=<owner>:<branch> -f state=open`,
+   when `gh` and an open PR are available (not `gh pr view <branch>`, which
+   opens PR #123 for a branch named `123`, and not `gh pr list --head`, which
+   ignores the head owner and stops at 30 results). Ask the pushed repository
+   first, then gh's default repository (`repos/{owner}/{repo}`), which finds
+   a fork's PR upstream. Use the PR only when its head
    repository is the pushed one, so another repository's PR for a branch of
    the same name is never used. The base repository is the PR URL without
    `/pull/<n>`, so a fork PR is checked against the upstream base, not the
@@ -350,13 +351,19 @@ steps, and `tests/pre-push-conflict-check.sh` covers them:
    below. Read all ref updates first: when the same push also updates the
    base in the pushed repository (`git push origin main feature`, or a stacked
    base), check against the pushed commit instead of the remote's old base.
+   Read the pushed repository from the URL Git passes to the hook, not the
+   remote's name, when the remote's fetch URL differs from it
+   (`remote.<name>.pushurl`).
 3. Fetch the base into a ref unique to this run, for example
    `git fetch --quiet <base-repo-url> +refs/heads/<base>:refs/pre-push/base-$$`,
    and delete it when done. A single-branch clone or a stale `origin/<base>`
    then can't give a wrong answer, and concurrent pushes from linked worktrees
    don't overwrite each other's base. Verify both sides with
    `git rev-parse --verify --quiet` before the check, because `merge-tree`
-   also exits 1 for a missing ref.
+   also exits 1 for a missing ref. No fetch may prompt: set
+   `GIT_TERMINAL_PROMPT=0`, and run ssh with `-o BatchMode=yes` (appended to
+   `GIT_SSH_COMMAND` or `core.sshCommand`), because OpenSSH asks for a key
+   passphrase or host key on the terminal regardless.
 4. Run
    `git merge-tree --write-tree --name-only refs/pre-push/base-$$ <local sha>`.
    Exit status 1 means conflicts: block the push with a clear message that

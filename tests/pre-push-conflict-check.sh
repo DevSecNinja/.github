@@ -24,6 +24,8 @@ zero="0000000000000000000000000000000000000000"
 # Isolate from the developer's git config (signing, hooks, templates).
 export GIT_CONFIG_GLOBAL="${tmp_dir}/gitconfig"
 export GIT_CONFIG_NOSYSTEM=1
+# The SSH cases below set their own ssh command.
+unset GIT_SSH_COMMAND GIT_SSH
 git config --global init.defaultBranch main
 git config --global user.name "test"
 git config --global user.email "test@example.com"
@@ -31,17 +33,18 @@ git config --global commit.gpgsign false
 git config --global protocol.file.allow always
 git config --global url."file://${tmp_dir}/github/".insteadOf "https://github.com/"
 
-# gh stub: records its arguments and prints STUB_GH_PR (the `--jq` result for
-# an open PR: base, URL and head repository) or fails like `gh pr view` for a
-# branch without a PR. With STUB_GH_ONLY_UPSTREAM set, the lookup scoped to
-# the pushed repository (`--repo`) finds nothing, as for a fork's PR.
+# gh stub: records its arguments and prints STUB_GH_PR (the `--jq` result of
+# the pulls API: one "base URL head-repository" line per open PR) or fails for
+# a branch without a PR. With STUB_GH_ONLY_UPSTREAM set, only the lookup in
+# gh's default repository ({owner}/{repo}) finds it, as for a fork's PR.
 mkdir -p "${tmp_dir}/bin"
 cat >"${tmp_dir}/bin/gh" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"${STUB_GH_CALLS}"
 [ -n "${STUB_GH_PR:-}" ] || exit 1
 case " $* " in
-*" --repo "*) [ -z "${STUB_GH_ONLY_UPSTREAM:-}" ] || exit 1 ;;
+*" repos/{owner}/{repo}/pulls "*) ;;
+*) [ -z "${STUB_GH_ONLY_UPSTREAM:-}" ] || exit 1 ;;
 esac
 printf '%s\n' "${STUB_GH_PR}"
 EOF
@@ -150,22 +153,37 @@ STUB_GH_PR=""
 run_hook "$(push_line feature)"
 expect "default-branch fallback" 1
 
-# The PR lookup is scoped to the pushed repository: the bare branch there
-# first (gh labels a same-repository head without its owner), then the
-# owner's head in gh's default repository (a fork's upstream).
+# The PR lookup asks the pulls API for the pushed owner's head branch, in the
+# pushed repository first and then in gh's default repository (a fork's
+# upstream). The head filter is exact, so no page limit can hide the PR.
 rm -f "${STUB_GH_CALLS}"
 STUB_GH_PR="main https://github.com/DevSecNinja/demo/pull/1 DevSecNinja/demo"
 run_hook "$(push_line feature)"
-grep -Fq "pr view feature --repo DevSecNinja/demo " <<<"$(head -1 "${STUB_GH_CALLS}")" ||
-    fail "PR lookup not scoped to the pushed repository: $(cat "${STUB_GH_CALLS}")"
+grep -Fq "api -X GET repos/DevSecNinja/demo/pulls -f head=DevSecNinja:feature -f state=open " <<<"$(head -1 "${STUB_GH_CALLS}")" ||
+    fail "PR lookup not scoped to the pushed repository and owner: $(cat "${STUB_GH_CALLS}")"
+
+# A numeric branch name is a branch, not PR #123: never `gh pr view 123`.
+git -C "${work}" branch 123 feature
+rm -f "${STUB_GH_CALLS}"
+STUB_GH_PR=""
+run_hook "$(push_line 123)"
+grep -Fq -- "-f head=DevSecNinja:123 " "${STUB_GH_CALLS}" ||
+    fail "numeric branch: not looked up by head branch: $(cat "${STUB_GH_CALLS}")"
+! grep -q "^pr view" "${STUB_GH_CALLS}" || fail "numeric branch: gh pr view can open PR #123: $(cat "${STUB_GH_CALLS}")"
 
 # Another repository's PR for a branch of the same name (origin's, while
-# pushing to a second remote) is ignored: its base `clean` is not this
-# repository's, so using it would miss the conflict with main.
+# pushing to a second remote) is ignored, also when listed before the pushed
+# repository's own PR: its base `clean` is not this repository's, so using it
+# would miss the conflict with main.
 STUB_GH_PR="clean https://github.com/DevSecNinja/other/pull/8 DevSecNinja/other"
 run_hook "$(push_line feature)"
 expect "other repository's PR" 1
 grep -Fq "feature conflicts with main" <<<"${output}" || fail "other repository's PR: wrong base: ${output}"
+STUB_GH_PR="clean https://github.com/DevSecNinja/other/pull/8 DevSecNinja/other
+gone https://github.com/DevSecNinja/demo/pull/11 DevSecNinja/demo"
+run_hook "$(push_line feature)"
+grep -Fq "warning: can't fetch gone" <<<"${output}" ||
+    fail "two listed PRs: the pushed repository's PR (base gone) is not used: ${output}"
 
 # Stacked PR: the base is the branch below, not main. The branch below moves
 # on with a change that conflicts with the stacked branch.
@@ -193,9 +211,8 @@ expect "fork PR" 1
 grep -Fq "https://github.com/Upstream/demo" <<<"${output}" || fail "fork PR: wrong base repository: ${output}"
 
 # A fork PR that only gh's default repository knows (the `--repo` lookup in
-# the fork finds nothing): the owner:branch fallback finds it, and its
-# upstream base, which conflicts, is used rather than the fork's clean default
-# branch.
+# the fork finds nothing): the fallback lookup finds it, and its upstream
+# base, which conflicts, is used rather than the fork's clean default branch.
 STUB_GH_PR=""
 run_hook "$(push_line clean)"
 expect "fork default branch" 0
@@ -205,8 +222,51 @@ STUB_GH_ONLY_UPSTREAM=1 STUB_GH_PR="main https://github.com/Upstream/demo/pull/1
 expect "fork PR found upstream" 1
 grep -Fq "https://github.com/Upstream/demo" <<<"${output}" ||
     fail "fork PR found upstream: wrong base repository: ${output}"
-grep -Eq "^pr view DevSecNinja:clean --json " <<<"$(sed -n 2p "${STUB_GH_CALLS}")" ||
-    fail "no owner:branch lookup in gh's default repository: $(cat "${STUB_GH_CALLS}")"
+grep -Fq "api -X GET repos/{owner}/{repo}/pulls -f head=DevSecNinja:clean " <<<"$(sed -n 2p "${STUB_GH_CALLS}")" ||
+    fail "no lookup in gh's default repository: $(cat "${STUB_GH_CALLS}")"
+
+# A remote whose pushurl differs from its fetch URL: the base is read from the
+# URL being pushed to (origin, where `clean` is clean), not from the remote's
+# fetch URL (upstream, whose main conflicts with `clean`).
+git -C "${work}" remote add split "${upstream}"
+git -C "${work}" remote set-url --push split "${origin}"
+STUB_GH_PR=""
+status=0
+output="$(cd "${work}" && push_line clean | bash "${script}" split "${origin}" 2>&1 >/dev/null)" || status=$?
+expect "pushurl differs from the fetch URL" 0
+[ -z "${output}" ] || fail "pushurl differs from the fetch URL: unexpected output: ${output}"
+git -C "${work}" remote remove split
+
+# SSH never prompts: the hook runs the configured ssh command (or
+# core.sshCommand) with BatchMode=yes. A fake ssh records its arguments and
+# fails, so the hook warns and the push goes on.
+cat >"${tmp_dir}/bin/fake-ssh" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"${FAKE_SSH_LOG}"
+exit 255
+EOF
+chmod +x "${tmp_dir}/bin/fake-ssh"
+export FAKE_SSH_LOG="${tmp_dir}/ssh-log"
+ssh_hook() {
+    status=0
+    output="$(cd "${work}" && push_line clean |
+        bash "${script}" sshremote "ssh://git@example.invalid/DevSecNinja/demo.git" 2>&1 >/dev/null)" || status=$?
+}
+git -C "${work}" remote add sshremote "ssh://git@example.invalid/DevSecNinja/demo.git"
+STUB_GH_PR=""
+rm -f "${FAKE_SSH_LOG}"
+GIT_SSH_COMMAND="fake-ssh -i key" ssh_hook
+expect "ssh with GIT_SSH_COMMAND" 0
+grep -q "^-i key -o BatchMode=yes " "${FAKE_SSH_LOG}" ||
+    fail "ssh with GIT_SSH_COMMAND: not run in batch mode: $(cat "${FAKE_SSH_LOG}" 2>&1)"
+rm -f "${FAKE_SSH_LOG}"
+git -C "${work}" config core.sshCommand "fake-ssh -i other"
+ssh_hook
+expect "ssh with core.sshCommand" 0
+grep -q "^-i other -o BatchMode=yes " "${FAKE_SSH_LOG}" ||
+    fail "ssh with core.sshCommand: not kept, or not in batch mode: $(cat "${FAKE_SSH_LOG}" 2>&1)"
+git -C "${work}" config --unset core.sshCommand
+git -C "${work}" remote remove sshremote
 
 # Fork PR from the fork's main into upstream's main: same name, other
 # repository, so it is still checked.

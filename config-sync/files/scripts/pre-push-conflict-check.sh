@@ -18,8 +18,16 @@ remote="${1:-origin}"
 remote_url="${2:-}"
 [ -n "${remote_url}" ] || remote_url="$(git remote get-url "${remote}" 2>/dev/null || echo "${remote}")"
 base_ref="refs/pre-push/base-$$"
-# No credential prompt can hang the push.
+# No credential prompt can hang the push. GIT_TERMINAL_PROMPT doesn't reach
+# OpenSSH, which asks for a key passphrase or host key on the terminal, so the
+# hook's fetches run ssh in batch mode. The configured ssh command (or
+# core.sshCommand, which GIT_SSH_COMMAND would otherwise replace) is kept; a
+# GIT_SSH program alone is left as it is, as it may not take `-o`.
 export GIT_TERMINAL_PROMPT=0 GH_PROMPT_DISABLED=1
+ssh_command="${GIT_SSH_COMMAND:-$(git config --get core.sshCommand 2>/dev/null)}"
+if [ -n "${ssh_command}" ] || [ -z "${GIT_SSH:-}" ]; then
+    export GIT_SSH_COMMAND="${ssh_command:-ssh} -o BatchMode=yes"
+fi
 
 trap 'git update-ref -d "${base_ref}" >/dev/null 2>&1 || true' EXIT
 
@@ -44,7 +52,7 @@ raw_slug() {
 
 default_branch() {
     local head
-    head="$(git ls-remote --symref "${remote}" HEAD 2>/dev/null | sed -n 's|^ref: refs/heads/\(.*\)[[:space:]]HEAD$|\1|p')"
+    head="$(git ls-remote --symref "${remote_fetch}" HEAD 2>/dev/null | sed -n 's|^ref: refs/heads/\(.*\)[[:space:]]HEAD$|\1|p')"
     if [ -z "${head}" ]; then
         # Only the remote-tracking name carries the `<remote>/` prefix; the
         # ls-remote answer is already a bare branch name (e.g. origin/release).
@@ -56,39 +64,41 @@ default_branch() {
 
 remote_slug="$(slug "${remote_url}")"
 remote_repo="$(raw_slug "${remote_url}")"
+# Where the pushed repository's branches are read from: the remote's name when
+# it fetches from the URL being pushed to, otherwise that URL itself, so a
+# `remote.<name>.pushurl` that points elsewhere is never compared against the
+# fetch URL's branches.
+remote_fetch="${remote_url}"
+if [ "$(git remote get-url "${remote}" 2>/dev/null)" = "${remote_url}" ]; then
+    remote_fetch="${remote}"
+fi
 
 # Prints "<base> <url>" of the open PR whose head is branch $1 of the pushed
-# repository. It looks in the pushed repository first, with the bare branch
-# name (gh labels a same-repository head without its owner), then in gh's
-# default repository with `owner:branch`, which finds a fork's PR upstream.
-# The head repository must be the pushed one, so another repository's PR for
-# a branch of the same name (say, origin's while pushing to a second remote)
-# is never used.
+# repository. It looks in the pushed repository first, then in gh's default
+# repository, which holds a fork's PR upstream. The REST `head=<owner>:<branch>`
+# filter matches the branch name exactly (`gh pr view 123` would open PR #123)
+# and the head owner too, so no page limit can push the right PR out of the
+# answer. The head repository must still be the pushed one, so another
+# repository's PR for a branch of the same name is never used.
 open_pr() {
-    local selector pr head
-    for selector in "$1" "${remote_repo%%/*}:$1"; do
-        if [ "${selector}" = "$1" ]; then
-            pr="$(pr_for_head "${selector}" --repo "${remote_repo}")" || continue
-        else
-            pr="$(pr_for_head "${selector}")" || continue
-        fi
-        head="${pr##* }"
-        if [ -n "${pr}" ] && [ "$(slug "${head}")" = "${remote_slug}" ]; then
-            printf '%s\n' "${pr% *}"
-            return 0
-        fi
+    local repo base url head
+    for repo in "${remote_repo}" "{owner}/{repo}"; do
+        while read -r base url head; do
+            if [ -n "${url}" ] && [ "$(slug "${head}")" = "${remote_slug}" ]; then
+                printf '%s %s\n' "${base}" "${url}"
+                return 0
+            fi
+        done < <(open_prs "${repo}" "$1")
     done
     return 1
 }
 
-# Prints "<base> <url> <head owner>/<head repo>" of the open PR that gh finds
-# for selector $1; the other args go to gh.
-pr_for_head() {
-    local selector="$1"
-    shift
-    gh pr view "${selector}" "$@" \
-        --json baseRefName,url,state,headRepository,headRepositoryOwner \
-        --jq 'select(.state == "OPEN") | .baseRefName + " " + .url + " " + .headRepositoryOwner.login + "/" + .headRepository.name' \
+# Prints "<base> <url> <head owner>/<head repo>" for each open PR in
+# repository $1 (gh fills in `{owner}/{repo}` from its default repository)
+# whose head is branch $2 of the pushed repository's owner.
+open_prs() {
+    gh api -X GET "repos/$1/pulls" -f head="${remote_repo%%/*}:$2" -f state=open -f per_page=100 \
+        --jq '.[] | .base.ref + " " + .html_url + " " + (.head.repo.full_name // "")' \
         2>/dev/null
 }
 
@@ -107,7 +117,7 @@ pushed_sha() {
 
 # Returns 1 only when the branch conflicts with its base.
 check_branch() {
-    local branch="$1" sha="$2" source="${3#refs/heads/}" base="" base_repo="${remote}" pr url output status base_slug base_sha=""
+    local branch="$1" sha="$2" source="${3#refs/heads/}" base="" base_repo="${remote_fetch}" pr url output status base_slug base_sha=""
 
     if command -v gh >/dev/null 2>&1 && pr="$(open_pr "${branch}")"; then
         base="${pr%% *}"
@@ -128,13 +138,13 @@ check_branch() {
     fi
     # Pushing the base itself to its own repository: nothing to merge it into.
     # A fork's same-named branch (main into upstream main) is still checked.
-    if [ "${branch}" = "${base}" ] && [ "${base_repo}" = "${remote}" ]; then
+    if [ "${branch}" = "${base}" ] && [ "${base_repo}" = "${remote_fetch}" ]; then
         return 0
     fi
 
     # The same push also updates the base (`git push origin main feature`, or
     # a stacked base): check against what it pushes there, not the old base.
-    if [ "${base_repo}" = "${remote}" ] && base_sha="$(pushed_sha "${base}")"; then
+    if [ "${base_repo}" = "${remote_fetch}" ] && base_sha="$(pushed_sha "${base}")"; then
         if ! git update-ref "${base_ref}" "${base_sha}" >/dev/null 2>&1; then
             warn "can't point ${base_ref} at the pushed ${base} (${base_sha})"
             return 0
