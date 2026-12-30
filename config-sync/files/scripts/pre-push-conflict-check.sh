@@ -18,8 +18,16 @@ remote="${1:-origin}"
 remote_url="${2:-}"
 [ -n "${remote_url}" ] || remote_url="$(git remote get-url "${remote}" 2>/dev/null || echo "${remote}")"
 base_ref="refs/pre-push/base-$$"
-# No credential prompt can hang the push.
+# No credential prompt can hang the push. GIT_TERMINAL_PROMPT doesn't reach
+# OpenSSH, which asks for a key passphrase or host key on the terminal, so the
+# hook's fetches run ssh in batch mode. The configured ssh command (or
+# core.sshCommand, which GIT_SSH_COMMAND would otherwise replace) is kept; a
+# GIT_SSH program alone is left as it is, as it may not take `-o`.
 export GIT_TERMINAL_PROMPT=0 GH_PROMPT_DISABLED=1
+ssh_command="${GIT_SSH_COMMAND:-$(git config --get core.sshCommand 2>/dev/null)}"
+if [ -n "${ssh_command}" ] || [ -z "${GIT_SSH:-}" ]; then
+    export GIT_SSH_COMMAND="${ssh_command:-ssh} -o BatchMode=yes"
+fi
 
 trap 'git update-ref -d "${base_ref}" >/dev/null 2>&1 || true' EXIT
 
@@ -67,37 +75,30 @@ fi
 
 # Prints "<base> <url>" of the open PR whose head is branch $1 of the pushed
 # repository. It looks in the pushed repository first, then in gh's default
-# repository, which holds a fork's PR upstream. `gh pr list --head` matches
-# the branch name only (`gh pr view 123` would open PR #123), so the head
-# repository must be the pushed one: another repository's PR for a branch of
-# the same name (say, origin's while pushing to a second remote) is never used.
+# repository, which holds a fork's PR upstream. The REST `head=<owner>:<branch>`
+# filter matches the branch name exactly (`gh pr view 123` would open PR #123)
+# and the head owner too, so no page limit can push the right PR out of the
+# answer. The head repository must still be the pushed one, so another
+# repository's PR for a branch of the same name is never used.
 open_pr() {
-    local scope base url head
-    for scope in pushed default; do
+    local repo base url head
+    for repo in "${remote_repo}" "{owner}/{repo}"; do
         while read -r base url head; do
             if [ -n "${url}" ] && [ "$(slug "${head}")" = "${remote_slug}" ]; then
                 printf '%s %s\n' "${base}" "${url}"
                 return 0
             fi
-        done < <(
-            if [ "${scope}" = pushed ]; then
-                open_prs "$1" --repo "${remote_repo}"
-            else
-                open_prs "$1"
-            fi
-        )
+        done < <(open_prs "${repo}" "$1")
     done
     return 1
 }
 
-# Prints "<base> <url> <head owner>/<head repo>" for each open PR with head
-# branch $1; the other args go to gh.
+# Prints "<base> <url> <head owner>/<head repo>" for each open PR in
+# repository $1 (gh fills in `{owner}/{repo}` from its default repository)
+# whose head is branch $2 of the pushed repository's owner.
 open_prs() {
-    local branch="$1"
-    shift
-    gh pr list --head "${branch}" --state open "$@" \
-        --json baseRefName,url,headRepository,headRepositoryOwner \
-        --jq '.[] | .baseRefName + " " + .url + " " + .headRepositoryOwner.login + "/" + .headRepository.name' \
+    gh api -X GET "repos/$1/pulls" -f head="${remote_repo%%/*}:$2" -f state=open -f per_page=100 \
+        --jq '.[] | .base.ref + " " + .html_url + " " + (.head.repo.full_name // "")' \
         2>/dev/null
 }
 
