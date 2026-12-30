@@ -11,6 +11,29 @@
   // A grouped PR takes the highest type of its updates
   // (chore < ci < build < fix < feat): the weekly batch releases only when it
   // contains a runtime update. See docs/architecture.md, "Commit types".
+  //
+  // PR titles (and commit messages) show the version change the way
+  // home-operations/renovate-presets (onedr0p's home-ops) does:
+  // "(<current> ➔ <new>)" instead of Renovate's "to <new>", for minor and
+  // patch updates and for digests. Everything else keeps Renovate's default,
+  // including range updates, so a target range such as "~1.4.0" stays in the
+  // title.
+  // Majors keep "to v2": closing a major PR ignores that major only while its
+  // title stays the same, so it must not change when the current version
+  // does. A group of several dependencies drops commitMessageExtra, so its
+  // title is unchanged.
+  // Renovate first renders the extra per update, without `upgrades`, and
+  // treats differing results as different targets (it then drops the extra
+  // and recreates closed PRs). The arrow form therefore only renders in the
+  // final title, where `upgrades` is set, and only when every update in the
+  // PR comes from the same version; otherwise, and per update, the extra is
+  // Renovate's default. See docs/architecture.md, "PR titles";
+  // tests/renovate-pr-title.sh.
+  commitMessageExtra: "{{#if (and upgrades isSingleVersion currentVersion newVersion (or (equals updateType 'minor') (equals updateType 'patch')) (equals (lookup (distinct (lookupArray upgrades 'currentVersion')) 'length') 1))}}({{{currentVersion}}} ➔ {{{newVersion}}}){{else}}to {{#if isPinDigest}}{{{newDigestShort}}}{{else}}{{#if isMajor}}{{prettyNewMajor}}{{else}}{{#if isSingleVersion}}{{prettyNewVersion}}{{else}}{{#if newValue}}{{{newValue}}}{{else}}{{{newDigestShort}}}{{/if}}{{/if}}{{/if}}{{/if}}{{/if}}",
+  // Digest updates have their own default ("to {{newDigestShort}}").
+  digest: {
+    commitMessageExtra: "{{#if (and upgrades currentDigestShort (equals (lookup (distinct (lookupArray upgrades 'currentDigestShort')) 'length') 1))}}({{{currentDigestShort}}} ➔ {{{newDigestShort}}}){{else}}to {{newDigestShort}}{{/if}}",
+  },
   packageRules: [
     {
       description: "build: development and build tooling (tool versions, devcontainers, pre-commit hooks, test-only scripts).",

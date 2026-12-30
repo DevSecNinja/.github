@@ -1465,7 +1465,7 @@ by individual repositories via their `renovate.json5`.
 | `labels.json5`            | Label assignment for Renovate PRs                                  |
 | `packageRules.json5`      | Per-ecosystem rules (and opt-outs from the weekly batch)           |
 | `customManagers.json5`    | Custom regex managers (e.g. `mise-version` in workflow files)      |
-| `semanticCommits.json5`   | Commit types and scopes for Renovate PRs (see Commit types)        |
+| `semanticCommits.json5`   | Commit types, scopes and PR titles for Renovate PRs                |
 | `go.json5`                | **Opt-in.** `go mod tidy` after Go module updates (Go source only) |
 | `typescript-eslint.json5` | **Opt-in.** Caps `typescript` to the typescript-eslint peer range  |
 | `private.json5`           | **Opt-in.** Private repos: fewer CI runs per Renovate PR           |
@@ -1743,6 +1743,36 @@ because `base.json5`'s `config:best-practices` re-applies the
 name, such as lock-file maintenance. Listed after them, it overrides every
 dependency, including runtime updates. Keep `build` and `ci` hidden in
 `release-please-config.json`, or tooling updates release.
+
+### PR titles
+
+Renovate PR titles (and commit messages) show the version change, the way
+[home-operations/renovate-presets](https://github.com/home-operations/renovate-presets)
+(onedr0p's home-ops) does: `semanticCommits.json5` replaces Renovate's
+`to <new>` with `(<current> ➔ <new>)` for minor and patch updates and
+digests. Everything else keeps Renovate's default:
+
+| Update                       | Title                                                                |
+| ---------------------------- | -------------------------------------------------------------------- |
+| Minor or patch               | `chore(container): update image ghcr.io/foo/bar (1.2.3 ➔ 1.4.0)`     |
+| Digest                       | `chore(container): update image ghcr.io/foo/bar (0a1b2c3 ➔ 4d5e6f7)` |
+| Major (unchanged)            | `chore(container): update image ghcr.io/foo/bar to v2`               |
+| Group of several (unchanged) | `chore(deps): update all non-major dependencies [automerge]`         |
+| Pin, range (unchanged)       | `… pin dependency foo to v1.2.5`, `… to 4d5e6f7`, `… to ^2.0.0`      |
+
+Majors keep `to v2`: Renovate ignores a major after its PR is closed only
+while the title stays the same, so it must not change when the current
+version does. A group of several dependencies drops the version part, as
+before. The arrow form only appears when every update in the PR comes from
+the same version (one image in two files with different old digests gets
+`… to 4d5e6f7`). Renovate also renders the version part per update to tell
+targets apart, without the PR's `upgrades`; there the template stays
+Renovate's default, so that comparison is unchanged.
+`tests/renovate-pr-title.sh` renders these titles with Handlebars.
+
+Tooling that reads a version from a Renovate PR title must handle the
+`(<current> ➔ <new>)` form. A closed minor or patch PR comes back when the
+current version changes, because its title changes with it.
 
 ### Consuming the preset
 
