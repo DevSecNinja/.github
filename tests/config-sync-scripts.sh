@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
-# Tests scripts/config-sync/ensure-label.sh, which
-# .github/workflows/config-sync.yml runs before it opens the sync PR (#537),
+# Tests scripts/config-sync/ensure-label.sh and enable-auto-merge.sh, which
+# .github/workflows/config-sync.yml runs around opening the sync PR (#537),
 # the templates that scripts/config-sync/sync-files.sh skips, and its
 # .gitattributes bootstrap and LF check. The rest of sync-files.sh is covered by
 # tests/config-sync-renovate-stub.sh and tests/config-sync-ai-toolkit-instructions.sh.
@@ -42,6 +42,52 @@ grep -Fq "::warning::Could not create/update config-sync label" "${tmp_dir}/log"
     fail "a label that cannot be created must warn"
 
 echo "✓ config-sync: ensure-label.sh creates the label and only warns when it can't."
+
+# enable-auto-merge.sh arms auto-merge through GraphQL and never fails the
+# sync: a branch without required checks only gets a notice.
+auto_merge_script="${repo_root}/scripts/config-sync/enable-auto-merge.sh"
+cat >"${bin}/gh" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"${CALLS}"
+case "$1" in
+pr) echo "PR_node" ;;
+api)
+    [ -z "${GH_API_ERROR:-}" ] && exit 0
+    echo "${GH_API_ERROR}" >&2
+    exit 1
+    ;;
+esac
+EOF
+
+auto_merge() {
+    rm -f "${tmp_dir}/calls"
+    env PATH="${bin}:${PATH}" CALLS="${tmp_dir}/calls" PR_NUMBER=42 "$@" bash "${auto_merge_script}" >"${tmp_dir}/log" 2>&1
+}
+
+auto_merge || fail "arming auto-merge failed: $(cat "${tmp_dir}/log")"
+grep -Fq 'pr view 42 --json id --jq .id' "${tmp_dir}/calls" || fail "the PR node id must be looked up: $(cat "${tmp_dir}/calls")"
+grep -q 'enablePullRequestAutoMerge.*mergeMethod: SQUASH' <(tr '\n' ' ' <"${tmp_dir}/calls") ||
+    fail "auto-merge must be armed as squash through GraphQL: $(cat "${tmp_dir}/calls")"
+grep -Fq -- '-f id=PR_node' "${tmp_dir}/calls" || fail "the mutation must target the PR node id: $(cat "${tmp_dir}/calls")"
+if grep -Eq '^pr merge' "${tmp_dir}/calls"; then
+    fail "gh pr merge merges a mergeable PR at once; arm auto-merge only"
+fi
+! grep -Eq '::(notice|warning)' "${tmp_dir}/log" || fail "an armed auto-merge must not notice or warn: $(cat "${tmp_dir}/log")"
+
+for error in "GraphQL: Pull request Branch does not have required protected branch rules (enablePullRequestAutoMerge)" \
+    "GraphQL: Pull request Protected branch rules not configured for this branch (enablePullRequestAutoMerge)" \
+    "GraphQL: Pull request Auto merge is not allowed for this repository (enablePullRequestAutoMerge)"; do
+    auto_merge GH_API_ERROR="${error}" || fail "'${error}' must not fail the sync"
+    grep -Fq '::notice title=Config sync PR not auto-merged::' "${tmp_dir}/log" ||
+        fail "'${error}' must log a notice: $(cat "${tmp_dir}/log")"
+done
+auto_merge GH_API_ERROR="HTTP 502: Bad Gateway" || fail "an unexpected error must not fail the sync"
+grep -Fq '::warning title=Config sync PR not auto-merged::' "${tmp_dir}/log" ||
+    fail "an unexpected error must warn: $(cat "${tmp_dir}/log")"
+auto_merge PR_NUMBER= || fail "no PR must not fail the sync"
+[ ! -s "${tmp_dir}/calls" ] || fail "no PR must not call gh: $(cat "${tmp_dir}/calls")"
+
+echo "✓ config-sync: enable-auto-merge.sh arms squash auto-merge and only notices or warns when GitHub refuses."
 
 # sync-files.sh doesn't bootstrap the ruff.toml template when the repository
 # configures ruff elsewhere: ruff.toml would take precedence and replace it.

@@ -21,6 +21,11 @@ name: Reusable — Config Sync
 # in `.github/.config-sync-ignore` to skip them during sync. Blank
 # lines and `#` comments are allowed.
 #
+# Auto-merge: the sync PR gets GitHub auto-merge (squash), so it merges
+# once the default branch's required checks pass. Without required status
+# checks GitHub refuses that and the job only logs a notice. Set
+# `auto-merge: false` to merge sync PRs by hand (ADR 0021).
+#
 # APM-managed paths: a path listed under `deployed_files` in the
 # calling repo's `apm.lock.yaml` is skipped automatically, and so is a
 # generated file whose provenance marker names a package the repo
@@ -78,6 +83,14 @@ on:
         required: false
         type: string
         default: production
+      auto-merge:
+        description: >-
+          Arm GitHub auto-merge (squash) on the sync PR, so it merges once the default branch's required checks pass.
+          Without required status checks GitHub refuses it; the job then only logs a notice. See
+          docs/design-decisions/0021-auto-merge-config-sync-prs.md.
+        required: false
+        type: boolean
+        default: true
     secrets:
       AUTOMATION_APP_PRIVATE_KEY:
         description: "PEM private key of the GitHub App. Pass it by name, or use `secrets: inherit`."
@@ -192,6 +205,7 @@ jobs:
           GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
         run: bash "${RUNNER_TEMP}/devsecninja-config-sync/scripts/config-sync/ensure-label.sh"
       - name: Create PR if configs changed
+        id: open-pr
         if: steps.pull.outputs.updated == '1'
         uses: DevSecNinja/.github/actions/open-pr@660bafe52392fc9d8aa36a571ca8fbc3eb9895d7 # v4.12.2
         with:
@@ -211,3 +225,13 @@ jobs:
 
             Triggered by `${{ github.workflow }}` on `${{ github.ref_name }}`
             at commit `${{ github.sha }}`.
+      - name: Enable auto-merge on the sync PR
+        # A sync PR that waits for a manual merge holds back every update that
+        # needs the synced files (e.g. a new .shellcheckrc for a newer
+        # ShellCheck). Only notices or warns when GitHub refuses (ADR 0021).
+        if: inputs.auto-merge && steps.open-pr.outputs.pr-number != ''
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ steps.open-pr.outputs.pr-number }}
+        run: bash "${RUNNER_TEMP}/devsecninja-config-sync/scripts/config-sync/enable-auto-merge.sh"
