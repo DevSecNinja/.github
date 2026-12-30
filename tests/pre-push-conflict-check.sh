@@ -33,17 +33,21 @@ git config --global url."file://${tmp_dir}/github/".insteadOf "https://github.co
 
 # gh stub: records its arguments and prints STUB_GH_PR (the `--jq` result for
 # an open PR: base, URL and head repository) or fails like `gh pr view` for a
-# branch without a PR.
+# branch without a PR. With STUB_GH_ONLY_UPSTREAM set, the lookup scoped to
+# the pushed repository (`--repo`) finds nothing, as for a fork's PR.
 mkdir -p "${tmp_dir}/bin"
 cat >"${tmp_dir}/bin/gh" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"${STUB_GH_CALLS}"
 [ -n "${STUB_GH_PR:-}" ] || exit 1
+case " $* " in
+*" --repo "*) [ -z "${STUB_GH_ONLY_UPSTREAM:-}" ] || exit 1 ;;
+esac
 printf '%s\n' "${STUB_GH_PR}"
 EOF
 chmod +x "${tmp_dir}/bin/gh"
 export PATH="${tmp_dir}/bin:${PATH}"
-export STUB_GH_PR="" STUB_GH_CALLS="${tmp_dir}/gh-calls"
+export STUB_GH_PR="" STUB_GH_ONLY_UPSTREAM="" STUB_GH_CALLS="${tmp_dir}/gh-calls"
 
 origin="${tmp_dir}/github/DevSecNinja/demo"
 upstream="${tmp_dir}/github/Upstream/demo"
@@ -146,13 +150,19 @@ STUB_GH_PR=""
 run_hook "$(push_line feature)"
 expect "default-branch fallback" 1
 
-# The PR lookup is scoped to the pushed repository: its owner's head first in
-# that repository, then in gh's default one (a fork's upstream).
+# The PR lookup is scoped to the pushed repository: the bare branch there
+# first (gh labels a same-repository head without its owner), then the
+# owner's head in gh's default repository (a fork's upstream).
 rm -f "${STUB_GH_CALLS}"
 STUB_GH_PR="main https://github.com/DevSecNinja/demo/pull/1 DevSecNinja/demo"
 run_hook "$(push_line feature)"
-grep -Fq "pr view DevSecNinja:feature --repo DevSecNinja/demo " <<<"$(head -1 "${STUB_GH_CALLS}")" ||
+grep -Fq "pr view feature --repo DevSecNinja/demo " <<<"$(head -1 "${STUB_GH_CALLS}")" ||
     fail "PR lookup not scoped to the pushed repository: $(cat "${STUB_GH_CALLS}")"
+rm -f "${STUB_GH_CALLS}"
+STUB_GH_ONLY_UPSTREAM=1 run_hook "$(push_line feature)"
+expect "upstream lookup" 1
+grep -Eq "^pr view DevSecNinja:feature --json " <<<"$(sed -n 2p "${STUB_GH_CALLS}")" ||
+    fail "no owner:branch lookup in gh's default repository: $(cat "${STUB_GH_CALLS}")"
 
 # Another repository's PR for a branch of the same name (origin's, while
 # pushing to a second remote) is ignored: its base `clean` is not this
@@ -195,6 +205,45 @@ STUB_GH_PR="main https://github.com/Upstream/demo/pull/7 DevSecNinja/demo"
 run_hook "refs/heads/fork-main $(git -C "${work}" rev-parse fork-main) refs/heads/main ${zero}"
 expect "fork PR from main" 1
 grep -Fq "git switch fork-main" <<<"${output}" || fail "fork PR from main: no switch hint for the pushed branch: ${output}"
+
+# One push that updates both a branch and its base: the branch is checked
+# against the pushed base, not the old one on the remote.
+git -C "${work}" fetch --quiet origin main
+git -C "${work}" checkout --quiet -b same-push FETCH_HEAD
+commit_file "${work}" sp "branch"
+git -C "${work}" checkout --quiet -b new-main FETCH_HEAD
+commit_file "${work}" sp "main"
+git -C "${work}" checkout --quiet main
+STUB_GH_PR="main https://github.com/DevSecNinja/demo/pull/9 DevSecNinja/demo"
+run_hook "$(push_line same-push)"
+expect "base unchanged on the remote" 0
+run_hook "refs/heads/new-main $(git -C "${work}" rev-parse new-main) refs/heads/main ${zero}
+$(push_line same-push)"
+expect "base in the same push" 1
+grep -Fxq "  sp" <<<"${output}" || fail "base in the same push: sp is not listed: ${output}"
+
+# A default branch whose name contains the remote's name (origin/release):
+# the ls-remote answer is used as it is, not stripped to `release`.
+release="${tmp_dir}/github/DevSecNinja/release"
+git init --quiet --bare "${release}"
+git -C "${release}" symbolic-ref HEAD refs/heads/origin/release
+release_work="${tmp_dir}/release-work"
+git clone --quiet "${release}" "${release_work}" 2>/dev/null
+commit_file "${release_work}" r "base"
+git -C "${release_work}" push --quiet origin HEAD:refs/heads/origin/release
+git -C "${release_work}" checkout --quiet -b rel-feature
+commit_file "${release_work}" r "feature"
+git -C "${release_work}" checkout --quiet -
+commit_file "${release_work}" r "release"
+git -C "${release_work}" push --quiet origin HEAD:refs/heads/origin/release
+STUB_GH_PR=""
+status=0
+output="$(cd "${release_work}" &&
+    echo "refs/heads/rel-feature $(git rev-parse rel-feature) refs/heads/rel-feature ${zero}" |
+    bash "${script}" origin "${release}" 2>&1 >/dev/null)" || status=$?
+expect "default branch origin/release" 1
+grep -Fq "rel-feature conflicts with origin/release" <<<"${output}" ||
+    fail "default branch origin/release: wrong base: ${output}"
 
 # Every run deletes its base ref.
 leftover="$(git -C "${work}" for-each-ref refs/pre-push/)"
