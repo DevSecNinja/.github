@@ -44,8 +44,8 @@
   // strict repos (the standard for public repos) automerged updates are always
   // tested against the latest base branch; elsewhere GitHub's native automerge
   // (platformAutomerge) may still merge a behind-base PR before Renovate gets
-  // to rebase it. It also stops branch automerge (lock-file maintenance,
-  // dotfiles devcontainer) from falling back to a PR when the base moves.
+  // to rebase it. Lock-file maintenance and the dotfiles devcontainer image
+  // are automerge PRs too, so they are rebased the same way.
   // `conflicted` is "not recommended if you have enabled Renovate automerge"
   // (Renovate docs). The CI cost of rebasing is bounded by the weekly
   // all-non-major group and the Saturday-only schedule, not by this
@@ -79,17 +79,22 @@
   lockFileMaintenance: {
     enabled: true,
     automerge: true,
-    automergeType: "branch",
+    // PR automerge, like every other update (autoMerge.json5). Branch
+    // automerge pushes the branch to main directly, which a ruleset that
+    // requires pull requests rejects ("push declined due to repository rule
+    // violations"); Renovate then raised a PR after all.
+    automergeType: "pr",
     addLabels: ["merge: auto"],
     commitMessageSuffix: "[automerge]",
     minimumReleaseAge: "0",
     // Monthly (first day of the month) instead of Renovate's weekly default:
     // a lock refresh rarely matters week to week, and each one costs a CI run.
     schedule: ["* 0-7 1 * *"],
-    // Branch automerge is done by Renovate itself and is skipped outside the
-    // schedule when updateNotScheduled is false; keep it true here, whatever
-    // the global setting, so a branch whose checks finish after the window does
-    // not wait a month to merge.
+    // Renovate skips a branch outside its schedule when updateNotScheduled is
+    // false: it would neither rebase the PR nor merge it where Renovate merges
+    // PRs itself (private repositories without GitHub's native automerge).
+    // Keep it true here, whatever the global setting, so a PR whose checks
+    // finish after the window does not wait a month to merge.
     updateNotScheduled: true,
   },
   registryAliases: {

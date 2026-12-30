@@ -63,7 +63,7 @@ It sets:
    `auto` do not hold in these repositories: there is no up-to-date
    requirement to stall on, and Renovate can merge a behind-base PR. Rules that
    set their own `rebaseWhen` keep it: docker-gated images (`conflicted`,
-   ADR 0005) and the dotfiles devcontainer image (`auto`, branch automerge).
+   ADR 0005) and the dotfiles devcontainer image (`auto`, automerge PR).
 2. **Majors wait for the Dependency Dashboard** (`major.dependencyDashboardApproval:
    true`), so a new major costs no CI until the owner ticks it. Security fixes
    are exempt (`vulnerabilityAlerts.dependencyDashboardApproval: false`).
@@ -98,7 +98,7 @@ the same line at the end of their list.
 - **`rebaseWhen: "never"`.** Rejected: a conflicting branch would never be
   fixed.
 - **Keep `auto` for private repositories.** Rejected: it is the largest source
-  of re-runs, and its benefits (up-to-date testing, branch automerge) need
+  of re-runs, and its benefits (up-to-date testing) need
   branch protection that these repositories cannot have.
 - **Put the settings in `default.json5`.** Rejected, as in ADR 0010: public
   repositories enforce up-to-date branches and want automerged updates tested
@@ -114,9 +114,9 @@ the same line at the end of their list.
   without having been tested together (ADR 0013's first reason). The weekly
   group keeps that to a few small PRs (the group, pins, dprint plugins), and
   ADR 0010 accepted the same trade-off before ADR 0013.
-- Lock-file maintenance, a branch automerge, becomes a PR when the base moves
-  before it merges; that PR automerges as well, so it costs about one CI run
-  either way. The dotfiles devcontainer rule keeps `auto` and is not affected.
+- Lock-file maintenance is an automerge PR like any other update: with
+  `conflicted` it is rebased only on a conflict, and Renovate merges it
+  itself. The dotfiles devcontainer rule keeps `auto` and is not affected.
 - An open major PR is not refreshed during the week. Tick its rebase checkbox
   or add the `rebase` label to update it immediately.
 - The saving is at most the roughly 50% measured above, and less in practice.

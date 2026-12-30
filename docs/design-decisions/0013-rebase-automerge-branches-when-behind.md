@@ -21,7 +21,7 @@ minutes, but it works against the automerge policy of
   working as soon as a PR falls behind in a repository that requires branches
   to be up to date.
 - Branch automerge (`automergeType: "branch"`: lock-file maintenance and the
-  dotfiles devcontainer rule) needs the branch to be current. When `main` has
+  dotfiles devcontainer rule, both PR automerge since; see Consequences) needs the branch to be current. When `main` has
   moved, Renovate's branch worker sees the merge status `stale`, and with
   `rebaseWhen` `conflicted` or `never` it logs "Branch cannot automerge because
   it is behind base branch and rebaseWhen setting disallows rebasing - raising
@@ -92,7 +92,11 @@ to `true`, so open branches are also rebased between windows._
   often `main` moved in between). With the weekly group that is usually one
   PR, so the extra cost stays small.
 - Lock-file maintenance and the dotfiles devcontainer image are rebased and
-  branch-merged again instead of turning into PRs.
+  branch-merged again instead of turning into PRs. _Both later moved to PR
+  automerge: a ruleset that requires pull requests rejects Renovate's direct
+  push of a branch automerge to `main` ("push declined due to repository rule
+  violations"), and Renovate then raised a PR anyway. As automerge PRs they
+  are still rebased when `main` moves._
 - In repositories that require up-to-date branches, automerged updates are
   tested against the latest `main` before they merge. In repositories that do
   not, GitHub's native automerge (`platformAutomerge`, ADR 0004) can still

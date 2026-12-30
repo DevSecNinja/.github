@@ -119,7 +119,7 @@ done
 # Rules that need their own branch come after the group and opt out of it.
 needs_own_branch="$(
     jq -c --argjson g "${group_index}" \
-        '[.[] | select(has("additionalBranchPrefix") or has("schedule") or .automergeType == "branch")
+        '[.[] | select(has("additionalBranchPrefix") or has("schedule"))
             | {file: ._file, index: ._index, optOut: (has("groupName") and .groupName == null),
                description: (.description // "(no description)")}]' \
         <<<"${rules_json}"
@@ -130,7 +130,7 @@ problems="$(
         <<<"${needs_own_branch}"
 )"
 [ -z "${problems}" ] ||
-    fail "rules with their own branch prefix, schedule or branch automerge must come after the all-non-major group and set groupName: null:
+    fail "rules with their own branch prefix or schedule must come after the all-non-major group and set groupName: null:
 ${problems}"
 
 jq -e --argjson g "${group_index}" \
@@ -149,27 +149,41 @@ non_gated_conflicted="$(
     fail "only the docker-gated rule may set rebaseWhen: conflicted (it breaks automerge elsewhere, ADR 0013):
 ${non_gated_conflicted}"
 
-# Branch automerge needs rebasing once main moves; with conflicted Renovate
-# raises a PR instead. A docker branch-automerge rule placed after the gated
-# rule may overlap with it (e.g. a ghcr.io image) and would inherit its
-# conflicted unless it sets rebaseWhen itself.
+# Branch automerge pushes the branch to main directly, which a ruleset that
+# requires pull requests rejects ("push declined due to repository rule
+# violations"); Renovate then raises a PR anyway. Every automerge is a PR.
+branch_automerge="$(
+    jq -r '.[] | select(.automergeType == "branch") | "\(._file): \((.description // "(no description)")[0:120])"' \
+        <<<"${rules_json}"
+)"
+[ -z "${branch_automerge}" ] ||
+    fail "rules must not use automergeType: branch (rulesets reject the direct push to main):
+${branch_automerge}"
+
+# An automerge PR in a repository that requires up-to-date branches only
+# merges once Renovate rebases it; with conflicted it never does. A docker
+# automerge rule for specific images placed after the gated rule may overlap
+# with it (e.g. a ghcr.io image) and would inherit its conflicted unless it
+# sets rebaseWhen itself.
 gated_index="$(jq '[.[] | select(.additionalBranchPrefix == "docker-gated-")][0]._index' <<<"${rules_json}")"
 inherits_conflicted="$(
     jq -r --argjson gated "${gated_index}" \
-        '.[] | select(._index > $gated and .automergeType == "branch"
+        '.[] | select(._index > $gated and .automerge == true and has("matchPackageNames")
             and ((.matchDatasources // ["docker"]) | index("docker"))
             and ((.rebaseWhen // "conflicted") == "conflicted"))
           | "\(._file): \((.description // "(no description)")[0:120])"' \
         <<<"${rules_json}"
 )"
 [ -z "${inherits_conflicted}" ] ||
-    fail "docker branch-automerge rules after the docker-gated rule must set rebaseWhen (not conflicted) themselves:
+    fail "docker automerge rules after the docker-gated rule must set rebaseWhen (not conflicted) themselves:
 ${inherits_conflicted}"
 jq -e '.schedule | length == 1' <<<"${base}" >/dev/null || fail "base.json5 must use a single weekly schedule window"
 jq -e '.updateNotScheduled == true' <<<"${base}" >/dev/null ||
     fail "base.json5 must set updateNotScheduled: true so open PRs stay rebased between schedule windows"
 jq -e '.lockFileMaintenance.updateNotScheduled == true' <<<"${base}" >/dev/null ||
-    fail "lockFileMaintenance must keep updateNotScheduled: true so its branch automerge is not stranded"
+    fail "lockFileMaintenance must keep updateNotScheduled: true so its automerge PR is not stranded"
+jq -e '.lockFileMaintenance.automergeType == "pr"' <<<"${base}" >/dev/null ||
+    fail "lockFileMaintenance must automerge through a PR (rulesets reject a branch automerge's direct push to main)"
 jq -e '.lockFileMaintenance.schedule | length > 0' <<<"${base}" >/dev/null ||
     fail "lockFileMaintenance needs its own (monthly) schedule"
 jq -e '.vulnerabilityAlerts | has("groupName") and .groupName == null and .schedule == ["at any time"]' \
