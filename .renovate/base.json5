@@ -123,5 +123,10 @@
     // is in customManagers.json5). tests/renovate-apm-constraint.sh checks it.
     // renovate: datasource=pypi depName=apm-cli
     apm: "1.0.2",
+    // npm 12.2.3 fails Renovate's lock file updates with EALLOWREMOTE on
+    // packages that bundle dependencies (e.g. @tailwindcss/oxide-wasm32-wasi).
+    // The fix (npm/cli#9818) is merged but not released yet. Remove this once
+    // an npm 12 release ships it (DevSecNinja/.github#818).
+    npm: "<12",
   },
 }
