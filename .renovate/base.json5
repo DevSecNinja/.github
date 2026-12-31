@@ -84,7 +84,7 @@
     // requires pull requests rejects ("push declined due to repository rule
     // violations"); Renovate then raised a PR after all.
     automergeType: "pr",
-    addLabels: ["merge: auto"],
+    // Labelled type/lockfile in labels.json5.
     minimumReleaseAge: "0",
     // Monthly (first day of the month) instead of Renovate's weekly default:
     // a lock refresh rarely matters week to week, and each one costs a CI run.

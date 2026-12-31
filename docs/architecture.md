@@ -1545,11 +1545,15 @@ CI), Renovate batches its work
 
 ### Auto-merge strategy
 
-PRs that Renovate can auto-merge are tagged with the **`merge: auto`** label.
-Titles carry no automerge marker. Renovate doesn't expose the effective
-`automerge` setting to its templates, so a `[automerge]` suffix from the preset
-stayed on PRs that a repository rule set to `automerge: false`. The
-"Automerge" line in Renovate's PR body shows the setting that applies.
+Renovate PRs carry no automerge label or title marker. Only PRs that need a
+human get the **`merge: manual`** label: majors and the rules that turn
+automerge off. A preset can't mark automerge reliably. Renovate can't remove a
+label that a later rule doesn't want, so opted-out PRs carried both
+`merge: auto` and `merge: manual`, and it doesn't expose the effective
+`automerge` setting to its templates, so an `[automerge]` title suffix stayed
+on them too. The "Automerge" line in Renovate's PR body and GitHub's auto-merge
+state show what applies. The `type/*` labels from `labels.json5` (including
+`type/pin` and `type/lockfile`) still tell non-major updates apart.
 Code Owners are not requested as reviewers for routine Renovate PRs. Renovate
 can still assign Code Owners if an automerge PR cannot merge cleanly.
 

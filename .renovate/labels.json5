@@ -18,6 +18,16 @@
       labels: ["type/digest"],
     },
     {
+      // Pins and lock refreshes had only the old `merge: auto` label; repo
+      // tooling (repo-steward) tells non-major PRs apart by these labels.
+      matchUpdateTypes: ["pin", "pinDigest"],
+      labels: ["type/pin"],
+    },
+    {
+      matchUpdateTypes: ["lockFileMaintenance"],
+      labels: ["type/lockfile"],
+    },
+    {
       matchDatasources: ["docker"],
       addLabels: ["renovate/container"],
     },

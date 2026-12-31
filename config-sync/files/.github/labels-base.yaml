@@ -28,8 +28,14 @@
   color: "ff9800"
 - name: type/major
   color: "f6412d"
+- name: type/pin
+  color: "ffeC19"
+- name: type/lockfile
+  color: "ffeC19"
 
 # Automation
+# Renovate no longer adds `merge: auto` (docs/architecture.md, "Auto-merge
+# strategy"); the label stays for older PRs that carry it.
 - name: "merge: auto"
   color: "0075ca"
   description: PR is eligible for automerge

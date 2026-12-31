@@ -67,4 +67,14 @@ check "docker minor update" "$(dep docker-compose docker minor docker.io/library
 check "third-party branch digest update" "$(dep github-actions github-tags digest hacs/action main)" \
     '.automerge == false and (.labels | index("merge: manual"))'
 
+# No preset labels a PR `merge: auto`: a repository rule that turns automerge
+# off can't remove it (docs/architecture.md, "Auto-merge strategy").
+check "action minor update has no merge: auto" "$(dep github-actions github-tags minor actions/checkout v6.1.0)" \
+    '((.labels // []) | index("merge: auto")) | not'
+check "action pin has no merge: auto" "$(dep github-actions github-tags pin actions/checkout v4)" \
+    '((.labels // []) | index("merge: auto")) | not'
+pyjson5 --as-json "${repo_root}/.renovate/base.json5" |
+    jq -e '[.lockFileMaintenance.labels // [], .lockFileMaintenance.addLabels // []] | add | index("merge: auto") | not' >/dev/null ||
+    fail "lockFileMaintenance must not add the merge: auto label"
+
 echo "Renovate pins skip the soak: OK"
