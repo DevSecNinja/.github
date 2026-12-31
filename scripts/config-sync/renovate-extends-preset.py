@@ -1,4 +1,7 @@
-"""Exit 0 when renovate.json5 extends the preset in argv[1] at the top level.
+"""Exit 0 when the Renovate config extends the preset in argv[1] at the top level.
+
+argv[2] is the config file (default renovate.json5; renovate.json is JSON,
+which the JSON5 tokenizer below reads as well).
 
 Run by scripts/config-sync/sync-files.sh (job sync of
 .github/workflows/config-sync.yml). renovate.json5 is repo-owned; config-sync
@@ -11,7 +14,7 @@ unterminated comment.
 import sys
 from pathlib import Path
 
-text = Path("renovate.json5").read_text(encoding="utf-8")
+text = Path(sys.argv[2] if len(sys.argv) > 2 else "renovate.json5").read_text(encoding="utf-8")
 tokens, i, n = [], 0, len(text)
 while i < n:
     c = text[i]
