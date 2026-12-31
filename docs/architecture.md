@@ -1546,8 +1546,10 @@ CI), Renovate batches its work
 ### Auto-merge strategy
 
 PRs that Renovate can auto-merge are tagged with the **`merge: auto`** label.
-Their titles also carry a trailing **`[automerge]`** suffix (via
-`commitMessageSuffix`) so auto-merge PRs are easy to spot at a glance.
+Titles carry no automerge marker. Renovate doesn't expose the effective
+`automerge` setting to its templates, so a `[automerge]` suffix from the preset
+stayed on PRs that a repository rule set to `automerge: false`. The
+"Automerge" line in Renovate's PR body shows the setting that applies.
 Code Owners are not requested as reviewers for routine Renovate PRs. Renovate
 can still assign Code Owners if an automerge PR cannot merge cleanly.
 
@@ -1767,7 +1769,7 @@ digests. Everything else keeps Renovate's default:
 | Minor or patch               | `chore(container): update image ghcr.io/foo/bar (1.2.3 ➔ 1.4.0)`     |
 | Digest                       | `chore(container): update image ghcr.io/foo/bar (0a1b2c3 ➔ 4d5e6f7)` |
 | Major (unchanged)            | `chore(container): update image ghcr.io/foo/bar to v2`               |
-| Group of several (unchanged) | `chore(deps): update all non-major dependencies [automerge]`         |
+| Group of several (unchanged) | `chore(deps): update all non-major dependencies`                     |
 | Pin, range (unchanged)       | `… pin dependency foo to v1.2.5`, `… to 4d5e6f7`, `… to ^2.0.0`      |
 
 Majors keep `to v2`: Renovate ignores a major after its PR is closed only

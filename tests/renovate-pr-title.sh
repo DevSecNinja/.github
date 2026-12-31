@@ -101,6 +101,12 @@ for (const [name, preset] of Object.entries(presets)) {
       errors.push(`${name}: a package rule overrides commitMessageExtra: ${rule.description ?? JSON.stringify(rule)}`);
     }
   }
+  // A suffix can't follow the effective automerge setting (Renovate doesn't
+  // expose it to templates), so no preset sets one.
+  if ('commitMessageSuffix' in preset || 'commitMessageSuffix' in (preset.lockFileMaintenance ?? {}) ||
+    (preset.packageRules ?? []).some((rule) => 'commitMessageSuffix' in rule)) {
+    errors.push(`${name} sets commitMessageSuffix; titles carry no automerge marker`);
+  }
   if (name !== 'semanticCommits.json5' && ('commitMessageExtra' in preset || 'commitMessageExtra' in (preset.digest ?? {}))) {
     errors.push(`${name} sets commitMessageExtra; keep the title template in semanticCommits.json5`);
   }
@@ -123,14 +129,13 @@ function title(updates) {
 const image = {
   commitMessagePrefix: 'chore(container):',
   commitMessageTopic: 'image {{depName}}',
-  commitMessageSuffix: '[automerge]',
   depName: 'ghcr.io/foo/bar',
 };
 const minor = (from) => ({ ...image, commitMessageExtra: extra, updateType: 'minor', isSingleVersion: true, currentVersion: from, newVersion: '1.4.0', newValue: '1.4.0', prettyNewVersion: 'v1.4.0', prettyNewMajor: 'v1' });
 const digest = (from) => ({ ...image, commitMessageExtra: digestExtra, updateType: 'digest', isDigest: true, currentDigestShort: from, newDigestShort: '4d5e6f7' });
 const biome = (depName, from) => ({ commitMessagePrefix: 'build:', commitMessageTopic: '{{{groupName}}}', groupName: 'biome', depName, commitMessageExtra: extra, updateType: 'patch', isSingleVersion: true, currentVersion: from, newVersion: '2.6.10', newValue: '2.6.10', prettyNewVersion: 'v2.6.10' });
 const cases = [
-  ['minor update', [minor('1.2.3')], 'chore(container): update image ghcr.io/foo/bar (1.2.3 ➔ 1.4.0) [automerge]'],
+  ['minor update', [minor('1.2.3')], 'chore(container): update image ghcr.io/foo/bar (1.2.3 ➔ 1.4.0)'],
   [
     'action with a v prefix',
     [{ commitMessagePrefix: 'ci:', commitMessageTopic: 'action {{depName}}', depName: 'actions/checkout', commitMessageExtra: extra, updateType: 'minor', isSingleVersion: true, currentVersion: 'v4.2.0', newVersion: 'v4.3.0', newValue: 'v4.3.0', prettyNewVersion: 'v4.3.0' }],
@@ -138,19 +143,19 @@ const cases = [
   ],
   [
     'major update (unchanged)',
-    [{ ...image, commitMessageSuffix: '', commitMessageExtra: extra, updateType: 'major', isMajor: true, isSingleVersion: true, currentVersion: '1.9.3', newVersion: '2.0.1', newValue: '2.0.1', prettyNewVersion: 'v2.0.1', prettyNewMajor: 'v2' }],
+    [{ ...image, commitMessageExtra: extra, updateType: 'major', isMajor: true, isSingleVersion: true, currentVersion: '1.9.3', newVersion: '2.0.1', newValue: '2.0.1', prettyNewVersion: 'v2.0.1', prettyNewMajor: 'v2' }],
     'chore(container): update image ghcr.io/foo/bar to v2',
   ],
-  ['digest update', [digest('0a1b2c3')], 'chore(container): update image ghcr.io/foo/bar (0a1b2c3 ➔ 4d5e6f7) [automerge]'],
+  ['digest update', [digest('0a1b2c3')], 'chore(container): update image ghcr.io/foo/bar (0a1b2c3 ➔ 4d5e6f7)'],
   [
     'one image in two files with different old digests (unchanged)',
     [digest('0a1b2c3'), digest('9f8e7d6')],
-    'chore(container): update image ghcr.io/foo/bar to 4d5e6f7 [automerge]',
+    'chore(container): update image ghcr.io/foo/bar to 4d5e6f7',
   ],
   [
     'digest pin (unchanged)',
     [{ ...image, commitMessageAction: 'Pin', commitMessageExtra: extra, updateType: 'pinDigest', isPinDigest: true, isSingleVersion: true, newValue: '1.2.3', newDigestShort: '4d5e6f7' }],
-    'chore(container): pin image ghcr.io/foo/bar to 4d5e6f7 [automerge]',
+    'chore(container): pin image ghcr.io/foo/bar to 4d5e6f7',
   ],
   [
     'pin (unchanged)',
@@ -179,8 +184,8 @@ const cases = [
     // dependencies to different versions, and the group topic replaces the
     // dependency name.
     'group of several dependencies (unchanged)',
-    [{ commitMessagePrefix: 'chore(deps):', commitMessageTopic: '{{{groupName}}}', commitMessageSuffix: '[automerge]', groupName: 'all non-major dependencies' }],
-    'chore(deps): update all non-major dependencies [automerge]',
+    [{ commitMessagePrefix: 'chore(deps):', commitMessageTopic: '{{{groupName}}}', groupName: 'all non-major dependencies' }],
+    'chore(deps): update all non-major dependencies',
   ],
 ];
 for (const [name, updates, want] of cases) {

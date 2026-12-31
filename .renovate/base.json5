@@ -85,7 +85,6 @@
     // violations"); Renovate then raised a PR after all.
     automergeType: "pr",
     addLabels: ["merge: auto"],
-    commitMessageSuffix: "[automerge]",
     minimumReleaseAge: "0",
     // Monthly (first day of the month) instead of Renovate's weekly default:
     // a lock refresh rarely matters week to week, and each one costs a CI run.

@@ -44,7 +44,6 @@
       matchPackageNames: ["!DevSecNinja/**"],
       automerge: false,
       groupName: null,
-      commitMessageSuffix: "",
       addLabels: ["merge: manual"],
     },
     {
