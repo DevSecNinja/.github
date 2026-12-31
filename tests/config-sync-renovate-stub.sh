@@ -81,6 +81,8 @@ run_sync() {
     rm -rf "${consumer}" "${tmp_dir}/output"
     mkdir -p "${source}/config-sync/files" "${consumer}/.github"
     cp -R "${repo_root}/config-sync/templates" "${source}/config-sync/templates"
+    # A central-ref that predates the stub template.
+    [ -z "${no_stub_template:-}" ] || rm "${source}/config-sync/templates/renovate.json5"
     echo "central" >"${source}/config-sync/files/.editorconfig"
     # Already in sync, so renovate.json5 is the only file that can change.
     echo "central" >"${consumer}/.editorconfig"
@@ -203,6 +205,16 @@ for unmanaged in \
     [ ! -e "${consumer}/renovate.json5" ] || fail "no stub may sit next to a repo-owned renovate.json: ${unmanaged}"
     warned_json || fail "a renovate.json without ${default_preset} must warn: ${unmanaged}"
 done
+
+no_stub_template=1
+for templates in false true; do
+    run_sync "" "" "${templates}" "${onboarding}"
+    [ "$(cat "${consumer}/renovate.json")" = "${onboarding}" ] ||
+        fail "without a stub template the onboarding renovate.json must be kept (sync-templates=${templates})"
+    [ ! -e "${consumer}/renovate.json5" ] || fail "no renovate.json5 can appear without a template"
+    warned_json || fail "a kept bare renovate.json must still warn"
+done
+no_stub_template=
 
 run_sync "" "renovate.json" false "${onboarding}"
 [ "$(cat "${consumer}/renovate.json")" = "${onboarding}" ] || fail "an ignored renovate.json must not be removed"

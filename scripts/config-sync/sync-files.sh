@@ -213,10 +213,19 @@ renovate_config=renovate.json5
 # shellcheck disable=SC2310 # is_ignored and bare_onboarding only test; their status is the answer.
 if [ -f renovate.json ] && ! is_ignored renovate.json5; then
     if ! is_ignored renovate.json && bare_onboarding renovate.json; then
+        # Bootstrap the stub first: a central-ref without the template (or an
+        # APM-owned renovate.json5) leaves none, and removing renovate.json
+        # then would leave the repo with no Renovate config at all.
         echo ""
-        echo "  ➖ Removed renovate.json (Renovate's bare onboarding config); renovate.json5 replaces it"
-        rm renovate.json
-        updated=1
+        [ -e renovate.json5 ] || sync_tree templates renovate.json5
+        if [ -f renovate.json5 ]; then
+            echo "  ➖ Removed renovate.json (Renovate's bare onboarding config); renovate.json5 replaces it"
+            rm renovate.json
+            updated=1
+        else
+            echo "  ✔ renovate.json kept: no renovate.json5 stub to replace it"
+            renovate_config=renovate.json
+        fi
     else
         renovate_config=renovate.json
     fi
