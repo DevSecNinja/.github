@@ -209,21 +209,38 @@ ok = isinstance(config, dict) and set(config) <= {"$schema", "extends"} and conf
 sys.exit(0 if ok else 1)
 PY
 }
+# Exit 0 when renovate.json5 can take over from renovate.json: a regular
+# file (a symlink may point at the renovate.json about to be removed) that
+# the sync PR commits (.gitignore would drop it and keep only the deletion).
+stub_replaces_renovate_json() {
+    [ -f renovate.json5 ] && [ ! -L renovate.json5 ] && ! git check-ignore -q -- renovate.json5 2>/dev/null
+}
 renovate_config=renovate.json5
-# shellcheck disable=SC2310 # is_ignored and bare_onboarding only test; their status is the answer.
+# shellcheck disable=SC2310 # is_ignored, apm_owner, bare_onboarding and stub_replaces_renovate_json only test; their status is the answer.
 if [ -f renovate.json ] && ! is_ignored renovate.json5; then
-    if ! is_ignored renovate.json && bare_onboarding renovate.json; then
+    if ! is_ignored renovate.json && ! apm_owner renovate.json renovate.json >/dev/null &&
+        bare_onboarding renovate.json; then
         # Bootstrap the stub first: a central-ref without the template (or an
         # APM-owned renovate.json5) leaves none, and removing renovate.json
         # then would leave the repo with no Renovate config at all.
         echo ""
-        [ -e renovate.json5 ] || sync_tree templates renovate.json5
-        if [ -f renovate.json5 ]; then
+        stub_created=0
+        updated_before="${updated}"
+        if [ ! -e renovate.json5 ] && [ ! -L renovate.json5 ]; then
+            sync_tree templates renovate.json5
+            [ ! -e renovate.json5 ] || stub_created=1
+        fi
+        if stub_replaces_renovate_json; then
             echo "  ➖ Removed renovate.json (Renovate's bare onboarding config); renovate.json5 replaces it"
             rm renovate.json
             updated=1
         else
-            echo "  ✔ renovate.json kept: no renovate.json5 stub to replace it"
+            if [ "${stub_created}" = 1 ]; then
+                # Not committable: don't leave it behind for later steps.
+                rm renovate.json5
+                updated="${updated_before}"
+            fi
+            echo "  ✔ renovate.json kept: no committable renovate.json5 to replace it"
             renovate_config=renovate.json
         fi
     else

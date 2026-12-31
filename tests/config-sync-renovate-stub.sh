@@ -93,6 +93,8 @@ run_sync() {
     [ -z "$1" ] || printf '%s\n' "$1" >"${consumer}/renovate.json5"
     [ -z "$2" ] || printf '%s\n' "$2" >"${consumer}/.github/.config-sync-ignore"
     [ -z "${4:-}" ] || printf '%s\n' "$4" >"${consumer}/renovate.json"
+    # Extra consumer setup (a .gitignore, an APM lock file, a symlink).
+    [ -z "${extra_setup:-}" ] || (cd "${consumer}" && eval "${extra_setup}")
     (
         cd "${consumer}"
         GITHUB_REPOSITORY=DevSecNinja/example GITHUB_OUTPUT="${tmp_dir}/output" SYNC_TEMPLATES="$3" \
@@ -215,6 +217,31 @@ for templates in false true; do
     warned_json || fail "a kept bare renovate.json must still warn"
 done
 no_stub_template=
+
+# Keeps the bare renovate.json as the active config: no renovate.json5 is
+# left that the sync PR would commit, and the drift warning names
+# renovate.json. $1 says why.
+assert_onboarding_kept() {
+    [ "$(cat "${consumer}/renovate.json")" = "${onboarding}" ] || fail "$1: the onboarding renovate.json must be kept"
+    grep -Fxq updated=0 "${tmp_dir}/output" || fail "$1: nothing may change"
+    warned_json || fail "$1: the kept renovate.json must warn"
+}
+
+extra_setup='printf "dependencies: []\ndeployed_files:\n  - renovate.json\n" >apm.lock.yaml'
+run_sync "" "" false "${onboarding}"
+assert_onboarding_kept "an APM-deployed renovate.json"
+[ ! -e "${consumer}/renovate.json5" ] || fail "no stub may sit next to an APM-deployed renovate.json"
+
+extra_setup='git init --quiet && printf "renovate.json5\n" >.gitignore'
+run_sync "" "" false "${onboarding}"
+assert_onboarding_kept "a .gitignore that excludes renovate.json5"
+[ ! -e "${consumer}/renovate.json5" ] || fail "an uncommittable stub must not be left behind"
+
+extra_setup='ln -s renovate.json renovate.json5'
+run_sync "" "" false "${onboarding}"
+assert_onboarding_kept "a renovate.json5 symlink to renovate.json"
+[ -L "${consumer}/renovate.json5" ] || fail "the renovate.json5 symlink must be kept"
+extra_setup=
 
 run_sync "" "renovate.json" false "${onboarding}"
 [ "$(cat "${consumer}/renovate.json")" = "${onboarding}" ] || fail "an ignored renovate.json must not be removed"
