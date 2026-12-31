@@ -86,10 +86,17 @@ apm_owner() {
 
 # A template is not bootstrapped when the repository configures the tool in
 # another file already: ruff.toml would take precedence over [tool.ruff] in
-# pyproject.toml and silently replace its settings, and biome.json would sit
-# next to the repository's biome.jsonc.
+# pyproject.toml and silently replace its settings, biome.json would sit
+# next to the repository's biome.jsonc, and Renovate would never read a
+# renovate.json5 next to the repository's renovate.json (see below).
 configured_elsewhere() {
     case "$1" in
+    renovate.json5)
+        if [ "${renovate_config:-}" = renovate.json ]; then
+            echo "renovate.json"
+            return 0
+        fi
+        ;;
     ruff.toml)
         if [ -e .ruff.toml ]; then
             echo ".ruff.toml"
@@ -184,6 +191,37 @@ sync_tree() {
 echo "=== Syncing config files ==="
 sync_tree files
 
+# Renovate reads renovate.json before renovate.json5, so a renovate.json
+# would hide the stub. Renovate's onboarding PR adds a bare one (only
+# config:recommended): remove it, so the stub (which keeps
+# config:recommended through the org preset) or the repo's own
+# renovate.json5 takes over. Any other renovate.json is the
+# repo's own config: keep it, don't add a stub it would hide, and check it
+# below like renovate.json5. Exit 0: bare onboarding config.
+bare_onboarding() {
+    python3 - "$1" <<'PY'
+import json, sys
+try:
+    config = json.load(open(sys.argv[1], encoding="utf-8"))
+except (OSError, ValueError):
+    sys.exit(1)
+ok = isinstance(config, dict) and set(config) <= {"$schema", "extends"} and config.get("extends") == ["config:recommended"]
+sys.exit(0 if ok else 1)
+PY
+}
+renovate_config=renovate.json5
+# shellcheck disable=SC2310 # is_ignored and bare_onboarding only test; their status is the answer.
+if [ -f renovate.json ] && ! is_ignored renovate.json5; then
+    if ! is_ignored renovate.json && bare_onboarding renovate.json; then
+        echo ""
+        echo "  ➖ Removed renovate.json (Renovate's bare onboarding config); renovate.json5 replaces it"
+        rm renovate.json
+        updated=1
+    else
+        renovate_config=renovate.json
+    fi
+fi
+
 if [ "${SYNC_TEMPLATES}" = "true" ]; then
     echo ""
     echo "=== Syncing template files (new files only) ==="
@@ -219,18 +257,19 @@ if [ -f .gitattributes ] && ! is_ignored .gitattributes && ! lf_default .gitattr
     echo "::warning file=.gitattributes,title=.gitattributes has no LF default::Make \"* text=auto eol=lf\" the last catch-all rule, before the path-specific rules: replace a catch-all that sets another eol (e.g. \"* text=auto eol=crlf\") instead of adding one above it. Every text file is then stored and checked out with LF. Give a path that needs CRLF its own rule (\"eol=crlf\" or \"-text\"). See https://github.com/DevSecNinja/.github/blob/main/config-sync/templates/README.md#gitattributes"
 fi
 
-# renovate.json5 is repo-owned; only check that its top-level
+# The Renovate config (renovate.json5, or a repo-owned renovate.json) is
+# repo-owned; only check that its top-level
 # `extends` still pulls in the org defaults. The runner has no JSON5
 # parser, so renovate-extends-preset.py tokenizes the file (strings,
 # comments, brackets) with the Python standard library. Exit 0: preset
 # extended.
 extends_preset() {
-    python3 "${script_dir}/renovate-extends-preset.py" "$1"
+    python3 "${script_dir}/renovate-extends-preset.py" "$1" "$2"
 }
 renovate_preset="github>DevSecNinja/.github//.renovate/default.json5"
 # shellcheck disable=SC2310 # extends_preset only tests; its status is the answer.
-if [ -f renovate.json5 ] && ! extends_preset "${renovate_preset}"; then
-    echo "::warning file=renovate.json5,title=renovate.json5 does not extend the org preset::Add \"${renovate_preset}\" to extends and keep repo-specific rules below it. Without it the repo misses central Renovate changes. See https://github.com/DevSecNinja/.github/blob/main/config-sync/templates/README.md#renovatejson5"
+if [ -f "${renovate_config}" ] && ! extends_preset "${renovate_preset}" "${renovate_config}"; then
+    echo "::warning file=${renovate_config},title=${renovate_config} does not extend the org preset::Add \"${renovate_preset}\" to extends and keep repo-specific rules below it. Without it the repo misses central Renovate changes. See https://github.com/DevSecNinja/.github/blob/main/config-sync/templates/README.md#renovatejson5"
 fi
 
 # Clean up the source checkout so it never lands in a PR.

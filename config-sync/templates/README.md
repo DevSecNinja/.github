@@ -85,7 +85,15 @@ A stub that extends the org defaults in
 [`.renovate/default.json5`](../../.renovate/default.json5)
 (`config:recommended` plus the DevSecNinja presets). Config-sync creates it
 when the repo has no `renovate.json5` and never overwrites it, so the repo's
-own Renovate settings live in the same file, below the `extends` entry:
+own Renovate settings live in the same file, below the `extends` entry.
+
+Renovate reads `renovate.json` before `renovate.json5`. Its onboarding PR adds
+a bare `renovate.json` (only `config:recommended`), which would hide the org
+presets, so config-sync removes that file and adds the stub in its sync PR. A
+`renovate.json` with any other content is the repo's own config: config-sync
+keeps it, adds no stub next to it, and warns when it doesn't extend the org
+preset. List `renovate.json` in `.github/.config-sync-ignore` to keep even a
+bare one.
 
 ```json5
 {

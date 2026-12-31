@@ -8,6 +8,9 @@
 # 2. The config-sync sync script creates renovate.json5 only when it is missing,
 #    even without sync-templates, never overwrites it, and warns when it does
 #    not extend the central preset.
+# 3. Renovate's bare onboarding renovate.json (read before renovate.json5) is
+#    replaced by the stub; a repo-owned renovate.json is kept, gets no stub it
+#    would hide, and is checked like renovate.json5.
 
 set -euo pipefail
 
@@ -72,7 +75,7 @@ log="${tmp_dir}/log"
 
 # Runs the sync step in a fresh consumer checkout. $1 is the content of its
 # renovate.json5 (empty: no file), $2 of its .config-sync-ignore, $3 the
-# sync-templates input.
+# sync-templates input, $4 the content of its renovate.json (empty: no file).
 run_sync() {
     local source="${consumer}/.config-sync-source"
     rm -rf "${consumer}" "${tmp_dir}/output"
@@ -87,6 +90,7 @@ run_sync() {
         -c commit.gpgsign=false commit --quiet --allow-empty -m init
     [ -z "$1" ] || printf '%s\n' "$1" >"${consumer}/renovate.json5"
     [ -z "$2" ] || printf '%s\n' "$2" >"${consumer}/.github/.config-sync-ignore"
+    [ -z "${4:-}" ] || printf '%s\n' "$4" >"${consumer}/renovate.json"
     (
         cd "${consumer}"
         GITHUB_REPOSITORY=DevSecNinja/example GITHUB_OUTPUT="${tmp_dir}/output" SYNC_TEMPLATES="$3" \
@@ -97,6 +101,7 @@ run_sync() {
 }
 
 warned() { grep -Fq '::warning file=renovate.json5,' "${log}"; }
+warned_json() { grep -Fq '::warning file=renovate.json,' "${log}"; }
 
 run_sync "" "" false
 cmp -s "${template}" "${consumer}/renovate.json5" ||
@@ -160,5 +165,47 @@ done
 
 run_sync "" "renovate.json5" false
 [ ! -e "${consumer}/renovate.json5" ] || fail "an ignored renovate.json5 must not be bootstrapped"
+
+# 3. renovate.json, which Renovate reads before renovate.json5.
+# Renovate's onboarding renovate.json, verbatim: \$schema is a JSON key.
+# shellcheck disable=SC2016
+onboarding='{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended"
+  ]
+}'
+run_sync "" "" false "${onboarding}"
+[ ! -e "${consumer}/renovate.json" ] || fail "the bare onboarding renovate.json must be removed"
+cmp -s "${template}" "${consumer}/renovate.json5" || fail "the stub must replace the bare onboarding renovate.json"
+grep -Fxq updated=1 "${tmp_dir}/output" || fail "replacing the onboarding renovate.json must open a sync PR"
+! warned || fail "the stub that replaces renovate.json must not warn"
+
+run_sync "${local_config}" "" false "${onboarding}"
+[ ! -e "${consumer}/renovate.json" ] || fail "a bare onboarding renovate.json must not hide an existing renovate.json5"
+[ "$(cat "${consumer}/renovate.json5")" = "${local_config}" ] || fail "an existing renovate.json5 must be kept"
+
+owned="{ \"extends\": [\"${default_preset}\"], \"packageRules\": [{ \"matchPackageNames\": [\"x\"], \"enabled\": false }] }"
+for templates in false true; do
+    run_sync "" "" "${templates}" "${owned}"
+    [ "$(cat "${consumer}/renovate.json")" = "${owned}" ] || fail "a repo-owned renovate.json must be kept (sync-templates=${templates})"
+    [ ! -e "${consumer}/renovate.json5" ] || fail "no stub may sit next to a repo-owned renovate.json (sync-templates=${templates})"
+    ! warned_json || fail "a renovate.json that extends ${default_preset} must not warn"
+    [ "${templates}" = true ] || grep -Fxq updated=0 "${tmp_dir}/output" ||
+        fail "a repo-owned renovate.json must not open a sync PR"
+done
+
+for unmanaged in \
+    '{ "extends": ["config:recommended"], "packageRules": [{ "matchPackageNames": ["x"], "enabled": false }] }' \
+    '{ "extends": ["config:recommended", ":dependencyDashboard"] }'; do
+    run_sync "" "" false "${unmanaged}"
+    [ "$(cat "${consumer}/renovate.json")" = "${unmanaged}" ] || fail "only the bare onboarding renovate.json is removed: ${unmanaged}"
+    [ ! -e "${consumer}/renovate.json5" ] || fail "no stub may sit next to a repo-owned renovate.json: ${unmanaged}"
+    warned_json || fail "a renovate.json without ${default_preset} must warn: ${unmanaged}"
+done
+
+run_sync "" "renovate.json" false "${onboarding}"
+[ "$(cat "${consumer}/renovate.json")" = "${onboarding}" ] || fail "an ignored renovate.json must not be removed"
+[ ! -e "${consumer}/renovate.json5" ] || fail "no stub may sit next to an ignored renovate.json"
 
 echo "config-sync renovate.json5 stub tests passed"
