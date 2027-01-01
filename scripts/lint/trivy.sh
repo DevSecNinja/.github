@@ -11,6 +11,11 @@ trivy_args=()
 if [ -n "${CONFIG_DIR}" ] && [ -f "${CONFIG_DIR}/trivy.yaml" ]; then
     trivy_args+=(--config "${CONFIG_DIR}/trivy.yaml")
 fi
+# Reviewed, expiring exceptions (expired_at, statement): trivy reads a
+# .trivyignore.yaml only when it is passed with --ignorefile.
+if [ -f .trivyignore.yaml ]; then
+    trivy_args+=(--ignorefile .trivyignore.yaml)
+fi
 
 if [ "${UPLOAD_SARIF}" = "true" ]; then
     sarif="${RUNNER_TEMP}/trivy.sarif"

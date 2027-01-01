@@ -388,6 +388,12 @@ steps, and `tests/pre-push-conflict-check.sh` covers them:
 
 Base Trivy config. Add repo-specific `skip-files` entries as needed.
 
+For a reviewed exception to one finding, add a `.trivyignore.yaml` in the
+repository root instead of skipping a whole file. The shared Lint workflow
+passes it to `trivy fs` with `--ignorefile`, because Trivy only reads the
+default `.trivyignore`. Scope each entry to its ID and `paths`, and give it an
+`expired_at` and a `statement` with the rationale and the approver.
+
 ## ruff.toml
 
 Config for ruff, which the shared Lint workflow runs when the repo has

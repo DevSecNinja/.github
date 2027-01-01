@@ -238,6 +238,18 @@ expect_out "::error::trivy wrote no valid SARIF report, so it didn't scan" "triv
 run trivy UPLOAD_SARIF=false FAKE_EXIT=1
 expect_status 1 "trivy without SARIF"
 expect_log "trivy fs --scanners misconfig,secret --exit-code 1 ." "trivy without SARIF"
+# A repository's .trivyignore.yaml (reviewed, expiring exceptions) is passed
+# with --ignorefile; trivy only reads that file when told to.
+ignore_repo="${tmp_dir}/trivy-ignore"
+mkdir -p "${ignore_repo}"
+touch "${ignore_repo}/mise.toml" "${ignore_repo}/.trivyignore.yaml"
+run_in "${ignore_repo}" trivy FAKE_SARIF="${RUNNER_TEMP}/trivy.sarif"
+expect_status 0 "trivy with a .trivyignore.yaml"
+expect_log "trivy fs --ignorefile .trivyignore.yaml --scanners misconfig,secret --format sarif" "trivy with a .trivyignore.yaml"
+run_in "${ignore_repo}" trivy CONFIG_DIR="${config}" UPLOAD_SARIF=false
+expect_log "trivy fs --config ${config}/trivy.yaml --ignorefile .trivyignore.yaml --scanners misconfig,secret --exit-code 1 ." "trivy with a .trivyignore.yaml and a config dir"
+run trivy FAKE_SARIF="${RUNNER_TEMP}/trivy.sarif"
+grep -Fq -- --ignorefile <<<"${log}" && fail "trivy must not pass --ignorefile without a .trivyignore.yaml: ${log}"
 run zizmor
 expect_status 0 "zizmor with SARIF"
 expect_log "zizmor --persona pedantic --config ${scripts}/zizmor.yml --format sarif ." "zizmor with SARIF"
