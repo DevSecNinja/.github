@@ -743,6 +743,7 @@ jobs:
       - uses: owner/repo@${sha} # tag=v1.2.3
       - uses: owner/repo@${sha}  # renovate: pin v1.2.3 reviewed
       - uses: hacs/action@${sha} # main
+      - uses: owner/tab-space@${sha}	 # v1.2.3
       - uses: actions/setup-node@v4
       - uses: ./local-action
       - uses: docker://alpine@sha256:$(printf '%064d' 2)

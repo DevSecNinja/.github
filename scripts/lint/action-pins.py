@@ -132,8 +132,9 @@ def findings_in(text: str) -> list[tuple[int, str, str]]:
     lines = text.splitlines()
     found = []
     # PyYAML rejects a tab before a comment that GitHub accepts. Parse a copy
-    # with spaces there (lines stay put) and check the comments in the original.
-    parsed = re.sub(r"\t(?=#)", " ", text)
+    # with spaces there (lines and columns stay put) and check the comments
+    # in the original.
+    parsed = re.sub(r"[ \t]+(?=#)", lambda blank: " " * len(blank.group()), text)
     for document in yaml.compose_all(parsed, Loader=yaml.SafeLoader):
         if document is None:
             continue
