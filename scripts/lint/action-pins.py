@@ -2,22 +2,26 @@
 """Fail on commit-SHA action pins that Renovate can't track.
 
 A step of .github/workflows/lint.yml (next to actionlint), run the same way in
-both lint modes. It checks every `uses:` line in the tracked workflows
+both lint modes. It checks every `uses:` value in the tracked workflows
 (.github/workflows/), composite actions (action.yml) and workflow templates
-(workflow-templates/).
+(workflow-templates/). The files are parsed as YAML, so `uses:` text in a
+`run:` script or another string is not an action reference.
 
 Renovate's github-actions manager reads the version of a SHA pin from the
 comment after it: `uses: owner/repo@<40-hex SHA> # v1.2.3`. Without such a
 comment (`# reviewed`, or no comment at all) it reports the dependency as an
 `unversioned-reference` and never updates it. This check follows Renovate's
-own comment parser (lib/modules/manager/github-actions/parse.ts): the comment
-passes when it starts with a version (`v1`, `v1.2.3`, `1.2.3`, `tag=v1.2.3`,
-`name-v1.2.3`) or is a single token, which Renovate tracks as a branch or
-tag name (`# main`).
+own line parser (lib/modules/manager/github-actions/parse.ts): the comment
+follows the value after a space and passes when it starts with a version
+(`v1`, `v1.2.3`, `1.2.3`, `tag=v1.2.3`, `name-v1.2.3`) or is a single token,
+which Renovate tracks as a branch or tag name (`# main`). Renovate reads only
+the one-line block form, so a SHA pin in a flow mapping, under a quoted key or
+with its value on the next line fails too.
 
 zizmor's ref-version-mismatch audit reports the same pins, but only in code
 scanning; this check blocks them.
 
+Runs with the runner's system Python, which ships PyYAML.
 Env: ACTION_PINS_ROOT (default: the working directory).
 """
 
@@ -27,6 +31,8 @@ import os
 import re
 import subprocess
 import sys
+
+import yaml
 
 USES_LINE = re.compile(r"^(?P<prefix>\s+(?:-\s+)?uses\s*:\s*)(?P<remainder>.+)$")
 REPOSITORY_REF = re.compile(r"^(?:https://[^/]+/)?[^/]+/[^/]+(?:/.+?)?@(?P<ref>.+)$")
@@ -41,6 +47,14 @@ TRACKED_FILES = re.compile(
     r"(?:^|/)\.github/workflows/[^/]+\.ya?ml$|(?:^|/)action\.ya?ml$|^workflow-templates/[^/]+\.ya?ml$"
 )
 MAX_ANNOTATIONS = 50
+UNTRACKED = (
+    "{value} is pinned to a commit SHA without a version comment, so Renovate never updates it. "
+    "Pin the SHA of a released tag and put its tag after it: `@<sha> # v1.2.3`."
+)
+UNREADABLE_LAYOUT = (
+    "{value} is pinned to a commit SHA in a layout Renovate doesn't read (a flow mapping, a quoted key or a value "
+    "on the next line), so it never updates it. Write it on one line: `uses: owner/repo@<sha> # v1.2.3`."
+)
 
 
 def escape_data(value: str) -> str:
@@ -51,35 +65,74 @@ def escape_property(value: str) -> str:
     return escape_data(value).replace(":", "%3A").replace(",", "%2C")
 
 
-def unquote(value: str) -> str:
-    value = value.strip()
-    if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
-        return value[1:-1]
-    return value
+def is_sha_pin(value: str) -> bool:
+    if value.startswith(("./", "../", "$/", "docker://")):
+        return False
+    reference = REPOSITORY_REF.match(value)
+    return bool(reference and LONG_SHA.match(reference.group("ref")))
 
 
-def untracked_pin(line: str) -> str | None:
-    """Return the action reference when the line pins a SHA Renovate can't track."""
-    match = USES_LINE.match(line)
-    if not match:
+def tracked_comment(line: str, value: str) -> bool | None:
+    """Whether Renovate reads a version from the one-line `uses:` on this line.
+
+    None when Renovate doesn't read the line as `uses: <value>` at all.
+    """
+    match = USES_LINE.match(line.rstrip("\r\n"))
+    if not match or match.group("remainder").startswith("#"):
         return None
-    remainder = match.group("remainder").rstrip("\r\n")
-    if remainder.startswith("#"):
-        return None
+    remainder = match.group("remainder")
     # YAML starts a comment at a `#` after a space or a tab, but Renovate
     # finds it only after a space: a tab-separated comment is part of its ref.
     comment = re.search(r"[ \t]#", remainder)
-    value = unquote(remainder if comment is None else remainder[: comment.start()])
-    if value.startswith(("./", "../", "$/", "docker://")):
+    written = (remainder if comment is None else remainder[: comment.start()]).strip()
+    if len(written) >= 2 and written[0] == written[-1] and written[0] in "'\"":
+        written = written[1:-1]
+    if written != value:
         return None
-    reference = REPOSITORY_REF.match(value)
-    if not reference or not LONG_SHA.match(reference.group("ref")):
-        return None
-    if comment is not None and remainder[comment.start()] == " ":
-        body = remainder[comment.end() :]
-        if body.strip() != "ratchet:exclude" and (VERSION_COMMENT.match(body) or BARE_TOKEN.match(body)):
-            return None
-    return value
+    if comment is None or remainder[comment.start()] != " ":
+        return False
+    body = remainder[comment.end() :]
+    return body.strip() != "ratchet:exclude" and bool(VERSION_COMMENT.match(body) or BARE_TOKEN.match(body))
+
+
+def uses_values(node: yaml.Node):
+    """Yield the scalar value node of every `uses` key in a composed document."""
+    stack = [node]
+    seen: set[int] = set()
+    while stack:
+        current = stack.pop()
+        if id(current) in seen:
+            continue
+        seen.add(id(current))
+        if isinstance(current, yaml.MappingNode):
+            for key, value in current.value:
+                if isinstance(key, yaml.ScalarNode) and key.value == "uses" and isinstance(value, yaml.ScalarNode):
+                    yield value
+                else:
+                    stack.append(value)
+        elif isinstance(current, yaml.SequenceNode):
+            stack.extend(current.value)
+
+
+def findings_in(text: str) -> list[tuple[int, str, str]]:
+    lines = text.splitlines()
+    found = []
+    # PyYAML rejects a tab before a comment that GitHub accepts. Parse a copy
+    # with spaces there (lines stay put) and check the comments in the original.
+    parsed = re.sub(r"\t(?=#)", " ", text)
+    for document in yaml.compose_all(parsed, Loader=yaml.SafeLoader):
+        if document is None:
+            continue
+        for node in uses_values(document):
+            if not is_sha_pin(node.value):
+                continue
+            number = node.start_mark.line
+            tracked = tracked_comment(lines[number], node.value) if number < len(lines) else None
+            if tracked is None:
+                found.append((number + 1, node.value, UNREADABLE_LAYOUT))
+            elif not tracked:
+                found.append((number + 1, node.value, UNTRACKED))
+    return sorted(found)
 
 
 def tracked_files(root: str) -> list[str]:
@@ -102,16 +155,14 @@ def main() -> int:
             f"::error title=Action pin check::Can't list the tracked files: {escape_data(stderr.strip() or str(error))}"
         )
         return 2
-    findings: list[tuple[str, int, str]] = []
+    findings: list[tuple[str, int, str, str]] = []
     unreadable = 0
     for path in files:
         try:
             with open(os.path.join(root, path), encoding="utf-8", errors="replace") as handle:
-                for number, line in enumerate(handle, start=1):
-                    value = untracked_pin(line)
-                    if value:
-                        findings.append((path, number, value))
-        except OSError as error:
+                text = handle.read()
+            findings.extend((path, number, value, message) for number, value, message in findings_in(text))
+        except (OSError, yaml.YAMLError) as error:
             unreadable += 1
             print(
                 f"::error file={escape_property(path)},title=Action pin check::"
@@ -124,13 +175,10 @@ def main() -> int:
         print(f"✓ Every commit-SHA action pin has a version comment Renovate can track ({len(files)} files checked).")
         return 0
 
-    for path, number, value in findings[:MAX_ANNOTATIONS]:
+    for path, number, value, message in findings[:MAX_ANNOTATIONS]:
         print(
             f"::error file={escape_property(path)},line={number},title=Untracked action pin::"
-            + escape_data(
-                f"{value} is pinned to a commit SHA without a version comment, so Renovate never updates it. "
-                "Pin the SHA of a released tag and put its tag after it: `@<sha> # v1.2.3`."
-            )
+            + escape_data(message.format(value=value))
         )
     if len(findings) > MAX_ANNOTATIONS:
         print(f"… and {len(findings) - MAX_ANNOTATIONS} more.")

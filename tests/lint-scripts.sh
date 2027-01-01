@@ -747,6 +747,10 @@ jobs:
       - uses: ./local-action
       - uses: docker://alpine@sha256:$(printf '%064d' 2)
       # - uses: owner/commented@${sha}
+      - run: |
+          cat <<END
+          uses: owner/heredoc@${sha}
+          END
 EOF
 run_pins() {
     status=0
@@ -766,6 +770,10 @@ jobs:
       - uses: home-assistant/actions/hassfest@${sha} # master 2026-10-12
       - uses: owner/excluded@${sha} # ratchet:exclude
       - uses: owner/tabbed@${sha}	# v1.2.3
+      - { uses: owner/flow@${sha} }
+      - "uses": owner/quoted-key@${sha} # v1.2.3
+      - uses:
+          owner/next-line@${sha} # v1.2.3
 EOF
 printf 'runs:\n  steps:\n    - uses: owner/in-action@%s\n' "${sha}" >"${pins}/actions/setup/action.yml"
 printf 'jobs:\n  a:\n    uses: owner/template/.github/workflows/x.yml@%s\n' "${sha}" >"${pins}/workflow-templates/t.yml"
@@ -784,8 +792,12 @@ expect_out "::error file=.github/workflows/bad.yaml,line=9,title=Untracked actio
     "a tab-separated comment, which Renovate misses"
 expect_out "::error file=actions/setup/action.yml,line=3,title=Untracked action pin::owner/in-action@${sha}" "a composite action"
 expect_out "::error file=workflow-templates/t.yml,line=3,title=Untracked action pin::owner/template/" "a workflow template"
-expect_out "7 \`uses:\` line(s) pin a commit SHA without a version comment" "untracked pins"
-! grep -Eq "owner/(elsewhere|untracked)" <<<"${out}" || fail "only tracked workflows, actions and templates are checked: ${out}"
+for layout in 10:owner/flow 11:owner/quoted-key 13:owner/next-line; do
+    expect_out "::error file=.github/workflows/bad.yaml,line=${layout%%:*},title=Untracked action pin::${layout#*:}@${sha} is pinned to a commit SHA in a layout Renovate doesn't read" \
+        "a layout Renovate doesn't read: ${layout#*:}"
+done
+expect_out "10 \`uses:\` line(s) pin a commit SHA without a version comment" "untracked pins"
+! grep -Eq "owner/(elsewhere|untracked|heredoc)" <<<"${out}" || fail "only uses values in tracked workflows, actions and templates are checked: ${out}"
 # A failing file listing fails the check instead of passing.
 status=0
 out="$(cd "${tmp_dir}/not-a-repo" && GIT_CEILING_DIRECTORIES="${tmp_dir}" python3 "${scripts}/action-pins.py" 2>&1)" || status=$?

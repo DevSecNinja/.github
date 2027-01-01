@@ -331,16 +331,20 @@ linter needs only git and `gh`, both on the runner.
 
 **Action pins.** The `actionlint` job (and its step in single-job mode) also
 runs [`scripts/lint/action-pins.py`](../scripts/lint/action-pins.py), which
-fails on a `uses:` line pinned to a commit SHA without a version comment that
+fails on a `uses:` value pinned to a commit SHA without a version comment that
 Renovate can read, in tracked workflows, `action.yml` files and
-`workflow-templates/`. Renovate takes the version of a SHA pin from that comment
+`workflow-templates/`. It parses the files as YAML, so `uses:` text inside a
+`run:` script doesn't count. Renovate takes the version of a SHA pin from that comment
 and skips a pin without one (`unversioned-reference`), so the pin never gets
 updated. Pin the SHA of a released tag and name the tag:
 `uses: DevSecNinja/.github/.github/workflows/pages.yml@<sha> # v6.4.0`. A pin
 that follows a branch, for an action without releases, names only the branch
-(`# main`). The check follows Renovate's own comment parser, which also means
-the comment must follow a space (Renovate misses one after a tab), and needs
-only git and the runner's Python. A tracked file it can't read fails it. zizmor's
+(`# main`). The check follows Renovate's own line parser, which also means the
+comment must follow a space (Renovate misses one after a tab) and the pin must
+be on one line in block style (Renovate doesn't read a flow mapping, a quoted
+key or a value on the next line). It needs only git and the runner's system
+Python, which ships PyYAML. A tracked file it can't read or parse fails it.
+zizmor's
 `ref-version-mismatch` audit reports the same
 pins, plus comments that name the wrong tag, but only as low-severity findings
 in code scanning. `lint-actionlint: false` turns the check off with actionlint,
