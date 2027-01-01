@@ -310,13 +310,25 @@ if [ -f .gitattributes ] && ! is_ignored .gitattributes && ! lf_default .gitattr
 fi
 
 # The lefthook config is repo-owned too; only check that it loads the
-# shared hooks: its active (uncommented) text names .lefthook/shared.toml.
+# shared hooks: its text outside comments names .lefthook/shared.toml.
 # The template's header comment mentions the file too, so a commented-out
 # or deleted extends entry still warns. A repository that runs its own
 # hooks instead lists its config in the ignore file, which also skips this
 # check. Exit 0: the config loads the shared file.
 loads_shared_hooks() {
-    grep -Fq '.lefthook/shared.toml' < <(sed -E 's/(^|[[:space:]])(#|\/\/).*$//' "$1")
+    python3 - "$1" <<'PY'
+import re, sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8", errors="replace").read()
+if path.endswith((".json", ".jsonc")):
+    # JSONC comments: /* */ blocks, then // after whitespace or at line start.
+    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    text = re.sub(r"(^|\s)//.*$", r"\1", text, flags=re.M)
+else:
+    # YAML and TOML: # after whitespace or at line start.
+    text = re.sub(r"(^|\s)#.*$", r"\1", text, flags=re.M)
+sys.exit(0 if ".lefthook/shared.toml" in text else 1)
+PY
 }
 # shellcheck disable=SC2310 # lefthook_config, is_ignored and loads_shared_hooks only test; their status is the answer.
 if lefthook_file=$(lefthook_config) && [ -f "${lefthook_file}" ] && ! is_ignored "${lefthook_file}" &&

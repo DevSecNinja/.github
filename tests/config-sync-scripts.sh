@@ -302,6 +302,8 @@ grep -Fq "::warning file=.lefthook.toml,title=.lefthook.toml does not load the s
     fail "a commented-out extends entry must warn: $(cat "${tmp_dir}/log")"
 sync_lefthook '.lefthook.jsonc={\n  // extends: [".lefthook/shared.toml"]\n  "pre-commit": {}\n}\n' ""
 shared_warned || fail "a // comment must not count as loading the shared hooks: $(cat "${tmp_dir}/log")"
+sync_lefthook '.lefthook.jsonc={\n  /* "extends": [\n    ".lefthook/shared.toml"\n  ], */\n  "pre-commit": {}\n}\n' ""
+shared_warned || fail "a /* */ comment must not count as loading the shared hooks: $(cat "${tmp_dir}/log")"
 # lefthook reads lefthook.yml before .lefthook.yml before lefthook.toml
 # (extension first), so the check follows the file lefthook loads.
 sync_lefthook "lefthook.toml=extends = [\".lefthook/shared.toml\"]\n" "" \
