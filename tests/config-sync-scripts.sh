@@ -276,18 +276,20 @@ sync_lefthook() {
     ) || fail "sync step failed: $(cat "${tmp_dir}/log")"
 }
 shared_warned() { grep -Fq "does not load the shared hooks::" "${tmp_dir}/log"; }
+# Checked and found loading the shared hooks: no warning and no parse notice.
+shared_loaded() { ! shared_warned && ! grep -Fq " not checked::" "${tmp_dir}/log"; }
 
 sync_lefthook "" ""
 cmp -s "${lefthook_template}" "${consumer}/.lefthook.toml" ||
     fail "a repository without a lefthook config must get the .lefthook.toml template, even without sync-templates"
 grep -Fxq updated=1 "${tmp_dir}/output" || fail "bootstrapping .lefthook.toml must open a sync PR"
-! shared_warned || fail "the .lefthook.toml template must load the shared hooks: $(cat "${tmp_dir}/log")"
+shared_loaded || fail "the .lefthook.toml template must load the shared hooks: $(cat "${tmp_dir}/log")"
 
 own='extends = [".lefthook/shared.toml"]\n\n[pre-commit.commands.bats]\nrun = "bats tests"\n'
 sync_lefthook ".lefthook.toml=${own}" ""
 [ "$(cat "${consumer}/.lefthook.toml")" = "$(printf '%b' "${own}")" ] || fail "an existing .lefthook.toml must never be overwritten"
 grep -Fxq updated=0 "${tmp_dir}/output" || fail "an existing .lefthook.toml must not open a sync PR"
-! shared_warned || fail "a .lefthook.toml that loads the shared hooks must not warn"
+shared_loaded || fail "a .lefthook.toml that loads the shared hooks must not warn"
 
 for config in lefthook.yml .lefthook.yaml lefthook.json .lefthook.jsonc lefthook.toml .config/lefthook.yml .config/lefthook.toml; do
     sync_lefthook "${config}=extends:\n  - .lefthook/shared.toml\n" ""
@@ -310,15 +312,15 @@ sync_lefthook '.lefthook.jsonc={\n  /* "extends": [\n    ".lefthook/shared.toml"
 shared_warned || fail "a /* */ comment must not count as loading the shared hooks: $(cat "${tmp_dir}/log")"
 # Comment markers inside JSON strings (globs, URLs) are not comments.
 sync_lefthook '.lefthook.json={"pre-commit": {"commands": {"a": {"run": "a", "exclude": ["vendor/**"]}}},\n "extends": [".lefthook/shared.toml"],\n "pre-push": {"commands": {"b": {"run": "b", "glob": ["**/*.sh"]}}}}\n' ""
-! shared_warned || fail "globs around an active extends entry must not hide it: $(cat "${tmp_dir}/log")"
+shared_loaded || fail "globs around an active extends entry must not hide it: $(cat "${tmp_dir}/log")"
 sync_lefthook '.lefthook.jsonc={\n  // https://lefthook.dev\n  "extends": ["./.lefthook/shared.toml",],\n  "pre-commit": {"commands": {"a": {"run": "echo http://x /* y */"}}},\n}\n' ""
-! shared_warned || fail "a JSONC config with strings, trailing commas and ./ must load the shared hooks: $(cat "${tmp_dir}/log")"
+shared_loaded || fail "a JSONC config with strings, trailing commas and ./ must load the shared hooks: $(cat "${tmp_dir}/log")"
 sync_lefthook "lefthook.yml=extends: [\".lefthook/shared.toml\"]\n" ""
-! shared_warned || fail "a YAML flow-list extends must load the shared hooks: $(cat "${tmp_dir}/log")"
+shared_loaded || fail "a YAML flow-list extends must load the shared hooks: $(cat "${tmp_dir}/log")"
 # lefthook resolves the path and expands globs (filepath.Glob: * doesn't cross /).
 for entry in '.lefthook/*.toml' '.lefthook/../.lefthook/shared.toml' './.lefthook/shared.toml' '.lefthook/shared.tom?'; do
     sync_lefthook ".lefthook.toml=extends = [\"${entry}\"]\n" ""
-    ! shared_warned || fail "extends entry ${entry} loads the shared hooks: $(cat "${tmp_dir}/log")"
+    shared_loaded || fail "extends entry ${entry} loads the shared hooks: $(cat "${tmp_dir}/log")"
 done
 for entry in '*.toml' '.lefthook/other.toml' '*/shared.toml/x' '.lefthook/shared.toml '; do
     sync_lefthook ".lefthook.toml=extends = [\"${entry}\"]\n" ""
@@ -326,13 +328,13 @@ for entry in '*.toml' '.lefthook/other.toml' '*/shared.toml/x' '.lefthook/shared
 done
 # lefthook follows extends in extended files too; a cycle ends the search.
 sync_lefthook '.lefthook.toml=extends = [".lefthook/repo.json"]\n' "" '.lefthook/repo.json={"extends": [".lefthook/shared.toml"]}\n'
-! shared_warned || fail "a config that extends the shared hooks through another file loads them: $(cat "${tmp_dir}/log")"
+shared_loaded || fail "a config that extends the shared hooks through another file loads them: $(cat "${tmp_dir}/log")"
 sync_lefthook '.lefthook.toml=extends = [".lefthook/*.json"]\n' "" '.lefthook/repo.json={"extends": [".lefthook.toml"]}\n'
 shared_warned || fail "an extends cycle without the shared file must warn: $(cat "${tmp_dir}/log")"
 # A local-only lefthook config is a lefthook config too.
 sync_lefthook "lefthook-local.yml=extends:\n  - .lefthook/shared.toml\n" ""
 [ ! -e "${consumer}/.lefthook.toml" ] || fail ".lefthook.toml must not be added next to lefthook-local.yml"
-! shared_warned || fail "a local-only config that loads the shared hooks must not warn: $(cat "${tmp_dir}/log")"
+shared_loaded || fail "a local-only config that loads the shared hooks must not warn: $(cat "${tmp_dir}/log")"
 sync_lefthook "lefthook.toml=extends = [\"unterminated\n" ""
 grep -Fq "::notice file=lefthook.toml,title=lefthook.toml not checked::" "${tmp_dir}/log" ||
     fail "a config that can't be parsed must get a notice: $(cat "${tmp_dir}/log")"

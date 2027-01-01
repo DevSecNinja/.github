@@ -1469,9 +1469,9 @@ overwrites them. `renovate.json5` is always bootstrapped: it is a stub that
 extends [`.renovate/default.json5`](#consuming-the-preset) and holds the
 repository's own Renovate rules. `.gitattributes` is always bootstrapped too:
 it makes LF the line ending of every text file, and each sync warns when an
-existing `.gitattributes` has no LF default. So is `.lefthook.toml`, which loads
-the shared hooks, unless the repository has a lefthook config under another
-name; each sync warns when an existing lefthook config doesn't load
+existing `.gitattributes` has no LF default. `.lefthook.toml`, which loads the
+shared hooks, is always bootstrapped as well, unless the repository has a
+lefthook config under another name; each sync warns when an existing lefthook config doesn't load
 `.lefthook/shared.toml`. See
 [`config-sync/templates/README.md`](../config-sync/templates/README.md) for
 details.
