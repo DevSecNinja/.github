@@ -751,6 +751,11 @@ jobs:
           cat <<END
           uses: owner/heredoc@${sha}
           END
+      - uses: owner/with-input@v1
+        with:
+          uses: owner/input@${sha}
+        env:
+          uses: owner/env@${sha}
 EOF
 run_pins() {
     status=0
@@ -797,7 +802,7 @@ for layout in 10:owner/flow 11:owner/quoted-key 13:owner/next-line; do
         "a layout Renovate doesn't read: ${layout#*:}"
 done
 expect_out "10 \`uses:\` line(s) pin a commit SHA without a version comment" "untracked pins"
-! grep -Eq "owner/(elsewhere|untracked|heredoc)" <<<"${out}" || fail "only uses values in tracked workflows, actions and templates are checked: ${out}"
+! grep -Eq "owner/(elsewhere|untracked|heredoc|input|env)" <<<"${out}" || fail "only uses values in tracked workflows, actions and templates are checked: ${out}"
 # A failing file listing fails the check instead of passing.
 status=0
 out="$(cd "${tmp_dir}/not-a-repo" && GIT_CEILING_DIRECTORIES="${tmp_dir}" python3 "${scripts}/action-pins.py" 2>&1)" || status=$?
