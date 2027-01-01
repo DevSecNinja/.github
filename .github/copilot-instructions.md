@@ -8,7 +8,10 @@
 - **Markdown**: Format with dprint. 4-space indent.
 - **Shell scripts**: Bash dialect, 4-space indent, lint with shellcheck, format with shfmt.
 - **GitHub Actions**: Pin all action refs to full commit SHAs with a version comment.
-  Example: `uses: actions/checkout@<sha> # v4.2.0`
+  Example: `uses: actions/checkout@<sha> # v4.2.0`. This includes callers of the
+  shared workflows: pin the SHA of a released `DevSecNinja/.github` tag and name
+  that tag (`@<sha> # v6.4.0`), never a bare SHA or a free-text comment, which
+  Renovate can't update. The shared Lint fails on them (`action-pins.py`).
 - **Reusable workflows**: Reusable workflows in `DevSecNinja/.github` MUST NOT
   default package / tool version inputs — declare them `required: true` so the
   calling repository owns the version (see

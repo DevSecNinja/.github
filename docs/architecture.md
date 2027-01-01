@@ -329,6 +329,22 @@ Third-party images are out of scope. Findings are warnings by default;
 `lint-attestations-blocking: true` reports errors and fails the linter. The
 linter needs only git and `gh`, both on the runner.
 
+**Action pins.** The `actionlint` job (and its step in single-job mode) also
+runs [`scripts/lint/action-pins.py`](../scripts/lint/action-pins.py), which
+fails on a `uses:` line pinned to a commit SHA without a version comment that
+Renovate can read, in tracked workflows, `action.yml` files and
+`workflow-templates/`. Renovate takes the version of a SHA pin from that comment
+and skips a pin without one (`unversioned-reference`), so the pin never gets
+updated. Pin the SHA of a released tag and name the tag:
+`uses: DevSecNinja/.github/.github/workflows/pages.yml@<sha> # v6.4.0`. A pin
+that follows a branch, for an action without releases, names only the branch
+(`# main`). The check follows Renovate's own comment parser and needs only git
+and the runner's Python. zizmor's `ref-version-mismatch` audit reports the same
+pins, plus comments that name the wrong tag, but only as low-severity findings
+in code scanning. `lint-actionlint: false` turns the check off with actionlint,
+and it fails the workflow only with `lint-fail-on-error: true`, like the other
+linters.
+
 **zizmor config.** After v4.7.0, zizmor runs with the shared
 [`scripts/lint/zizmor.yml`](../scripts/lint/zizmor.yml), which ships with
 `lint.yml` at the commit the caller pinned, unless the repository has its own
@@ -383,7 +399,7 @@ every ignore.
 | `lint-yamlfmt-exclude`         | Path globs yamlfmt skips, one per line. Default: `""`. v6.0.0+.        |
 | `lint-yamllint`                | YAML linting (yamllint). Default: `true`.                              |
 | `lint-yamllint-exclude`        | Path globs yamllint skips, one per line. Default: `""`. v6.0.0+.       |
-| `lint-actionlint`              | GitHub Actions linting. Default: `true`.                               |
+| `lint-actionlint`              | GitHub Actions linting and action pins (see above). Default: `true`.   |
 | `lint-gitleaks`                | Secret scanning (gitleaks). Default: `true`.                           |
 | `lint-go`                      | Go linting (golangci-lint). Default: `true`.                           |
 | `lint-shellcheck`              | Shell linting (shellcheck). Default: `true`.                           |

@@ -230,7 +230,6 @@ while IFS='|' read -r job first second; do
     script_job_count=$((script_job_count + 1))
 done <<<"${script_jobs}"
 for job in "${linter_jobs[@]}" "${combined_job}"; do
-    [ "${job}" = actionlint ] && continue
     grep -q "^${job}|" <<<"${script_jobs}" || fail "job ${job} runs no script from scripts/"
 done
 
