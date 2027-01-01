@@ -2,10 +2,11 @@
 """Fail on commit-SHA action pins that Renovate can't track.
 
 A step of .github/workflows/lint.yml (next to actionlint), run the same way in
-both lint modes. It checks every `uses:` value in the tracked workflows
-(.github/workflows/), composite actions (action.yml) and workflow templates
-(workflow-templates/). The files are parsed as YAML, so `uses:` text in a
-`run:` script or another string is not an action reference.
+both lint modes. It checks every action reference (a job's or a step's
+`uses:`) in the tracked workflows (.github/workflows/), composite actions
+(action.yml) and workflow templates (workflow-templates/). The files are
+parsed as YAML, so `uses:` text in a `run:` script, or a `uses` key under
+`with:` or `env:`, is not an action reference.
 
 Renovate's github-actions manager reads the version of a SHA pin from the
 comment after it: `uses: owner/repo@<40-hex SHA> # v1.2.3`. Without such a
@@ -95,23 +96,36 @@ def tracked_comment(line: str, value: str) -> bool | None:
     return body.strip() != "ratchet:exclude" and bool(VERSION_COMMENT.match(body) or BARE_TOKEN.match(body))
 
 
-def uses_values(node: yaml.Node):
-    """Yield the scalar value node of every `uses` key in a composed document."""
-    stack = [node]
-    seen: set[int] = set()
-    while stack:
-        current = stack.pop()
-        if id(current) in seen:
-            continue
-        seen.add(id(current))
-        if isinstance(current, yaml.MappingNode):
-            for key, value in current.value:
-                if isinstance(key, yaml.ScalarNode) and key.value == "uses" and isinstance(value, yaml.ScalarNode):
-                    yield value
-                else:
-                    stack.append(value)
-        elif isinstance(current, yaml.SequenceNode):
-            stack.extend(current.value)
+def mapping_get(node: yaml.Node, key: str) -> yaml.Node | None:
+    if isinstance(node, yaml.MappingNode):
+        for key_node, value in node.value:
+            if isinstance(key_node, yaml.ScalarNode) and key_node.value == key:
+                return value
+    return None
+
+
+def step_uses(steps: yaml.Node | None):
+    if isinstance(steps, yaml.SequenceNode):
+        for step in steps.value:
+            uses = mapping_get(step, "uses")
+            if isinstance(uses, yaml.ScalarNode):
+                yield uses
+
+
+def uses_values(document: yaml.Node):
+    """Yield the value node of every action reference in a workflow or action.
+
+    Only `jobs.<id>.uses`, `jobs.<id>.steps[*].uses` and (composite actions)
+    `runs.steps[*].uses`: a `uses` key under `with:` or `env:` is data.
+    """
+    jobs = mapping_get(document, "jobs")
+    if isinstance(jobs, yaml.MappingNode):
+        for _, job in jobs.value:
+            uses = mapping_get(job, "uses")
+            if isinstance(uses, yaml.ScalarNode):
+                yield uses
+            yield from step_uses(mapping_get(job, "steps"))
+    yield from step_uses(mapping_get(mapping_get(document, "runs"), "steps"))
 
 
 def findings_in(text: str) -> list[tuple[int, str, str]]:
