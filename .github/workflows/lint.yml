@@ -66,7 +66,7 @@ on:
         type: string
         default: ""
       lint-actionlint:
-        description: "Run actionlint (GitHub Actions linting)"
+        description: "Run actionlint (GitHub Actions linting) and the action-pin check (scripts/lint/action-pins.py)"
         required: false
         type: boolean
         default: true
@@ -387,10 +387,34 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
+      - name: Checkout lint scripts
+        # The linter scripts ship with this reusable workflow: fetch them from
+        # the same commit of DevSecNinja/.github that the caller pinned.
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .devsecninja-lint
+          sparse-checkout: |-
+            scripts/lint/
+            scripts/lint-inline-scripts.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Move lint scripts out of the workspace
+        # Outside the workspace the caller's linters don't scan them, and the
+        # code checkout doesn't delete them.
+        run: mv .devsecninja-lint "${RUNNER_TEMP}/devsecninja-lint"
+
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      # Needs only git and Python, both on the runner: runs before mise, so a
+      # failed tool install doesn't skip it.
+      - name: Check action pins
+        run: /usr/bin/python3 "${RUNNER_TEMP}/devsecninja-lint/scripts/lint/action-pins.py"
 
       - name: Install mise
         uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
@@ -1285,6 +1309,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           LINT_ATTESTATIONS_BLOCKING: ${{ inputs.lint-attestations-blocking }}
         run: bash "${RUNNER_TEMP}/devsecninja-lint/scripts/lint/attestations.sh"
+
+      - name: Check action pins
+        # Part of actionlint. Needs only git and Python: runs before the tool
+        # setup, like in the actionlint job.
+        id: action-pins
+        if: ${{ inputs.lint-actionlint }}
+        continue-on-error: true
+        run: /usr/bin/python3 "${RUNNER_TEMP}/devsecninja-lint/scripts/lint/action-pins.py"
 
       - name: Find Python files
         # Repositories without Python skip ruff (and its mise install).
