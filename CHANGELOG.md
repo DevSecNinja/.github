@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file.
 
+## [6.5.0](https://github.com/DevSecNinja/.github/compare/v6.4.0...v6.5.0) (2027-01-01)
+
+
+### 🚀 Features
+
+* **config-sync:** bootstrap .lefthook.toml so every repo runs the shared hooks ([#852](https://github.com/DevSecNinja/.github/issues/852)) ([0e4fba5](https://github.com/DevSecNinja/.github/commit/0e4fba5347b43c02ccef6726db1651afe9283fe2))
+* **config-sync:** replace Renovate's bare onboarding renovate.json ([#839](https://github.com/DevSecNinja/.github/issues/839)) ([088293c](https://github.com/DevSecNinja/.github/commit/088293cfe4393b9eef895741b4fa88d1ee679e7d))
+* **lint:** fail on commit-SHA action pins Renovate can't track ([#850](https://github.com/DevSecNinja/.github/issues/850)) ([6ff5fe6](https://github.com/DevSecNinja/.github/commit/6ff5fe677559ca101f8f31917f0a889220004af4))
+* **lint:** pass a repository's .trivyignore.yaml to trivy ([#848](https://github.com/DevSecNinja/.github/issues/848)) ([7ee1242](https://github.com/DevSecNinja/.github/commit/7ee124232c654d81e84fb294463493149bba85f6))
+* **renovate:** track the devcontainer dotnet feature SDK version ([#846](https://github.com/DevSecNinja/.github/issues/846)) ([d5c85c9](https://github.com/DevSecNinja/.github/commit/d5c85c9fcf72de461ce9c6d218723beef9d45704))
+
+
+### 🐛 Bug Fixes
+
+* **config-sync:** exclude node_modules in the synced yamlfmt and yamllint configs ([#855](https://github.com/DevSecNinja/.github/issues/855)) ([76dd2ad](https://github.com/DevSecNinja/.github/commit/76dd2ad40956fffacd86995c0b60e7b6269485e7))
+* **renovate:** drop the [automerge] title suffix ([#838](https://github.com/DevSecNinja/.github/issues/838)) ([e21a91e](https://github.com/DevSecNinja/.github/commit/e21a91e3cfb9d12a3d07d9093903802a3b206047))
+
 ## [6.4.0](https://github.com/DevSecNinja/.github/compare/v6.3.0...v6.4.0) (2026-12-30)
 
 
