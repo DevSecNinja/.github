@@ -7,7 +7,8 @@
 #   tracked as datasource=dotnet-version depName=dotnet-sdk, the dependency the
 #   workflow `# renovate:` pins on setup-dotnet use;
 # - channel values ("10.0", "lts", "latest", "10.0.4xx"), commented-out
-#   `version` lines and the `version` of other features are not matched;
+#   declarations and `version` lines, and the `version` of other features are
+#   not matched;
 # - only devcontainer.json files are scanned;
 # - the update is labelled, scoped and typed like other development tooling.
 
@@ -93,6 +94,16 @@ cases = {
     devcontainer(dotnet, '      "version": "10.0.405" // was "9.0.100"'): ["10.0.405"],
     # A brace before the version stops the match rather than risk a wrong one.
     devcontainer(dotnet, '      // pin the {SDK} CI uses\n      "version": "10.0.405"'): [],
+    # Block comments before the version stop the match too.
+    devcontainer(dotnet, '      /*\n      "version": "9.0.100",\n      */\n      "version": "10.0"'): [],
+    devcontainer(dotnet, '      /* "version": "9.0.100" */\n      "version": "10.0.405"'): [],
+    # A commented-out feature declaration is not installed.
+    devcontainer(dotnet, '      "version": "10.0"').replace(
+        '    "ghcr.io/devcontainers/features/azure-cli:1"',
+        '    // "ghcr.io/devcontainers/features/dotnet:2": { "version": "9.0.100" },\n'
+        '    "ghcr.io/devcontainers/features/azure-cli:1"',
+    ): [],
+    '{\n  "features": {\n    // "ghcr.io/devcontainers/features/dotnet:2": {\n    //   "version": "9.0.100"\n    // }\n  }\n}\n': [],
 }
 for text, want in cases.items():
     got = extract(text)

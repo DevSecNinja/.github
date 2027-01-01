@@ -179,9 +179,12 @@
       // setup-dotnet in workflows, so repository rules for `dotnet-sdk` (such as
       // `allowedVersions: "<11.0.0"`) apply to both. Channel values ("10.0",
       // "lts", "latest", "10.0.4xx") are moving targets and are not matched.
-      // The `version` key must not follow a `/` on its line, so a commented-out
-      // `// "version": "9.0.100",` is skipped; a brace inside the feature's
-      // options (e.g. in a comment) stops the match, so nothing is updated.
+      // The feature key and the `version` key must not follow a `/` or `*` on
+      // their line, so `//`-commented declarations and pins are skipped, and a
+      // `*` or brace inside the feature's options before the version (a block
+      // comment, a brace in a comment) stops the match, so nothing is updated.
+      // A declaration inside a multi-line `/* */` block whose lines don't start
+      // with `*` is still read.
       customType: "regex",
       description: "Process the .NET SDK version of the devcontainer dotnet feature",
       managerFilePatterns: [
@@ -189,7 +192,7 @@
         "/(^|/)\\.devcontainer\\.json$/",
       ],
       matchStrings: [
-        "\"ghcr\\.io/devcontainers/features/dotnet(?::[^\"@\\s]+)?(?:@sha256:[a-f0-9]{64})?\"\\s*:\\s*\\{(?:[^{}]*?\\n)?[^\\n/{}]*?\"version\"\\s*:\\s*\"(?<currentValue>\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?)\"",
+        "(?:^|\\n)[^\\n/*]*?\"ghcr\\.io/devcontainers/features/dotnet(?::[^\"@\\s]+)?(?:@sha256:[a-f0-9]{64})?\"\\s*:\\s*\\{(?:[^{}*]*?\\n)?[^\\n/{}*]*?\"version\"\\s*:\\s*\"(?<currentValue>\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?)\"",
       ],
       datasourceTemplate: "dotnet-version",
       depNameTemplate: "dotnet-sdk",
