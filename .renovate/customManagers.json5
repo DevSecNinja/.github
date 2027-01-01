@@ -171,6 +171,43 @@
       extractVersionTemplate: "^v(?<version>.+)$",
     },
     {
+      // The .NET SDK that the devcontainer `dotnet` feature installs, e.g.
+      //   "ghcr.io/devcontainers/features/dotnet:2": { "version": "10.0.405" }
+      // Renovate's devcontainer manager tracks the feature tag, not its
+      // options. This tracks an exact SDK version as datasource=dotnet-version
+      // depName=dotnet-sdk, the same dependency as the `# renovate:` pins on
+      // setup-dotnet in workflows, so repository rules for `dotnet-sdk` (such as
+      // `allowedVersions: "<11.0.0"`) apply to both. Channel values ("10.0",
+      // "lts", "latest", "10.0.4xx") are moving targets and are not matched.
+      // The four recursive steps find:
+      // 1. the feature declaration, with no `/` or `*` outside strings before
+      //    it on its line (so `//`-commented declarations are skipped) and no
+      //    `*` or nested brace in its options (so a block comment, or a brace
+      //    in a comment, stops the match rather than risk a wrong update);
+      // 2. only that feature's `{ … }` options;
+      // 3. the first `version` line with an exact value and no `/` outside
+      //    strings before it (so a `//`-commented pin is skipped);
+      // 4. only the `"version": "…"` property, which is what Renovate
+      //    rewrites, so an equal value in `additionalVersions` stays.
+      // A declaration inside a multi-line `/* */` block whose lines don't start
+      // with `*` is still read.
+      customType: "regex",
+      description: "Process the .NET SDK version of the devcontainer dotnet feature",
+      managerFilePatterns: [
+        "/(^|/)\\.devcontainer/(?:[^/]+/)?devcontainer\\.json$/",
+        "/(^|/)\\.devcontainer\\.json$/",
+      ],
+      matchStringsStrategy: "recursive",
+      matchStrings: [
+        "(?:^|\\n)(?:[^\\n/*\"]|\"[^\"\\n]*\")*?\"ghcr\\.io/devcontainers/features/dotnet(?::[^\"@\\s]+)?(?:@sha256:[a-f0-9]{64})?\"\\s*:\\s*\\{[^{}*]*\\}",
+        "\"ghcr\\.io/devcontainers/features/dotnet(?::[^\"@\\s]+)?(?:@sha256:[a-f0-9]{64})?\"\\s*:\\s*\\{[^{}]*\\}",
+        "(?:^|\\n)(?:[^\\n/\"]|\"[^\"\\n]*\")*?\"version\"\\s*:\\s*\"\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?\"",
+        "\"version\"\\s*:\\s*\"(?<currentValue>\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?)\"",
+      ],
+      datasourceTemplate: "dotnet-version",
+      depNameTemplate: "dotnet-sdk",
+    },
+    {
       // dprint plugin URLs in dprint.json, e.g.
       //   "https://plugins.dprint.dev/markdown-0.21.1.wasm"
       // Renovate has no dprint manager. Official plugins are released as

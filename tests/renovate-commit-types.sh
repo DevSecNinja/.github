@@ -210,6 +210,8 @@ ordinary = [
     (dep("mise", ".mise.toml", "tools"), "build"),
     (dep("regex", ".mise.toml", datasource="github-releases"), "build"),
     (dep("devcontainer", ".devcontainer/devcontainer.json", "feature"), "build"),
+    (dep("regex", ".devcontainer/devcontainer.json", datasource="dotnet-version"), "build"),
+    (dep("regex", ".devcontainer.json", datasource="dotnet-version"), "build"),
     (dep("dockerfile", ".devcontainer/Dockerfile", "final"), "build"),
     (dep("pre-commit", ".pre-commit-config.yaml", "repository"), "build"),
     (dep("pep723", "tests/app-key-confinement.py", "project.dependencies"), "build"),
