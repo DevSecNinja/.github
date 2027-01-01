@@ -765,6 +765,7 @@ jobs:
       - uses: owner/bare@${sha}
       - uses: home-assistant/actions/hassfest@${sha} # master 2026-10-12
       - uses: owner/excluded@${sha} # ratchet:exclude
+      - uses: owner/tabbed@${sha}	# v1.2.3
 EOF
 printf 'runs:\n  steps:\n    - uses: owner/in-action@%s\n' "${sha}" >"${pins}/actions/setup/action.yml"
 printf 'jobs:\n  a:\n    uses: owner/template/.github/workflows/x.yml@%s\n' "${sha}" >"${pins}/workflow-templates/t.yml"
@@ -779,14 +780,22 @@ expect_out "::error file=.github/workflows/bad.yaml,line=6,title=Untracked actio
 expect_out "::error file=.github/workflows/bad.yaml,line=7,title=Untracked action pin::home-assistant/actions/hassfest@${sha}" \
     "a branch name followed by more words"
 expect_out "::error file=.github/workflows/bad.yaml,line=8,title=Untracked action pin::owner/excluded@${sha}" "ratchet:exclude"
+expect_out "::error file=.github/workflows/bad.yaml,line=9,title=Untracked action pin::owner/tabbed@${sha} is pinned" \
+    "a tab-separated comment, which Renovate misses"
 expect_out "::error file=actions/setup/action.yml,line=3,title=Untracked action pin::owner/in-action@${sha}" "a composite action"
 expect_out "::error file=workflow-templates/t.yml,line=3,title=Untracked action pin::owner/template/" "a workflow template"
-expect_out "6 \`uses:\` line(s) pin a commit SHA without a version comment" "untracked pins"
+expect_out "7 \`uses:\` line(s) pin a commit SHA without a version comment" "untracked pins"
 ! grep -Eq "owner/(elsewhere|untracked)" <<<"${out}" || fail "only tracked workflows, actions and templates are checked: ${out}"
 # A failing file listing fails the check instead of passing.
 status=0
 out="$(cd "${tmp_dir}/not-a-repo" && GIT_CEILING_DIRECTORIES="${tmp_dir}" python3 "${scripts}/action-pins.py" 2>&1)" || status=$?
 expect_status 2 "action-pins outside a git repository"
 expect_out "::error title=Action pin check::Can't list the tracked files:" "action-pins outside a git repository"
+# A tracked file it can't read fails the check instead of counting as checked.
+git -C "${pins}" rm -q -r --cached .github/workflows/bad.yaml actions workflow-templates
+rm "${pins}/.github/workflows/ok.yml"
+run_pins
+expect_status 2 "an unreadable tracked file"
+expect_out "::error file=.github/workflows/ok.yml,title=Action pin check::Can't read .github/workflows/ok.yml" "an unreadable tracked file"
 
 echo "lint scripts: OK"

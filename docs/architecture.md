@@ -338,8 +338,10 @@ and skips a pin without one (`unversioned-reference`), so the pin never gets
 updated. Pin the SHA of a released tag and name the tag:
 `uses: DevSecNinja/.github/.github/workflows/pages.yml@<sha> # v6.4.0`. A pin
 that follows a branch, for an action without releases, names only the branch
-(`# main`). The check follows Renovate's own comment parser and needs only git
-and the runner's Python. zizmor's `ref-version-mismatch` audit reports the same
+(`# main`). The check follows Renovate's own comment parser, which also means
+the comment must follow a space (Renovate misses one after a tab), and needs
+only git and the runner's Python. A tracked file it can't read fails it. zizmor's
+`ref-version-mismatch` audit reports the same
 pins, plus comments that name the wrong tag, but only as low-severity findings
 in code scanning. `lint-actionlint: false` turns the check off with actionlint,
 and it fails the workflow only with `lint-fail-on-error: true`, like the other
