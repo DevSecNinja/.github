@@ -3,8 +3,9 @@
 # Tests scripts/config-sync/ensure-label.sh and enable-auto-merge.sh, which
 # .github/workflows/config-sync.yml runs around opening the sync PR (#537),
 # the templates that scripts/config-sync/sync-files.sh skips, and its
-# .gitattributes bootstrap and LF check. The rest of sync-files.sh is covered by
-# tests/config-sync-renovate-stub.sh and tests/config-sync-ai-toolkit-instructions.sh.
+# .gitattributes and .lefthook.toml bootstraps and their checks. The rest of
+# sync-files.sh is covered by tests/config-sync-renovate-stub.sh and
+# tests/config-sync-ai-toolkit-instructions.sh.
 
 set -euo pipefail
 
@@ -172,6 +173,7 @@ sync_bootstrap() {
         -c commit.gpgsign=false commit --quiet --allow-empty -m init
     # Already present, so .gitattributes is the only file that can change.
     printf '{ extends: ["github>DevSecNinja/.github//.renovate/default.json5"] }\n' >"${consumer}/renovate.json5"
+    printf 'extends = [".lefthook/shared.toml"]\n' >"${consumer}/.lefthook.toml"
     if [ "$1" = "@symlink" ]; then
         # Where the file system allows symlinks: a dangling one.
         ln -s missing/target "${consumer}/.gitattributes" 2>/dev/null || true
@@ -240,3 +242,61 @@ if [ -L "${consumer}/.gitattributes" ]; then
 fi
 
 echo "✓ config-sync: sync-files.sh bootstraps .gitattributes without overwriting it and warns when it has no LF default."
+
+# sync-files.sh bootstraps .lefthook.toml even without sync-templates, unless
+# the repository has a lefthook config under another name, and warns when an
+# existing config doesn't load the shared hooks.
+lefthook_template="${repo_root}/config-sync/templates/.lefthook.toml"
+
+# Runs the sync without sync-templates in a fresh consumer checkout. $1 is a
+# lefthook config to create ("" for none, or "<path>=<content>"), $2 the
+# content of its .config-sync-ignore.
+sync_lefthook() {
+    rm -rf "${consumer}" "${tmp_dir}/output"
+    mkdir -p "${consumer}/.config-sync-source/config-sync" "${consumer}/.github" "${consumer}/.config"
+    cp -R "${repo_root}/config-sync/templates" "${consumer}/.config-sync-source/config-sync/templates"
+    git -C "${consumer}/.config-sync-source" init --quiet
+    git -C "${consumer}/.config-sync-source" -c user.name=t -c user.email=t@t \
+        -c commit.gpgsign=false commit --quiet --allow-empty -m init
+    # Already present, so the lefthook config is the only file that can change.
+    printf '{ extends: ["github>DevSecNinja/.github//.renovate/default.json5"] }\n' >"${consumer}/renovate.json5"
+    printf '* text=auto eol=lf\n' >"${consumer}/.gitattributes"
+    [ -z "$1" ] || printf '%b' "${1#*=}" >"${consumer}/${1%%=*}"
+    [ -z "$2" ] || printf '%s\n' "$2" >"${consumer}/.github/.config-sync-ignore"
+    (
+        cd "${consumer}"
+        GITHUB_REPOSITORY=DevSecNinja/example GITHUB_OUTPUT="${tmp_dir}/output" SYNC_TEMPLATES=false \
+            IGNORE_FILE=.github/.config-sync-ignore SOURCE_DIR=.config-sync-source/config-sync \
+            bash "${sync_script}" >"${tmp_dir}/log" 2>&1
+    ) || fail "sync step failed: $(cat "${tmp_dir}/log")"
+}
+shared_warned() { grep -Fq "does not load the shared hooks::" "${tmp_dir}/log"; }
+
+sync_lefthook "" ""
+cmp -s "${lefthook_template}" "${consumer}/.lefthook.toml" ||
+    fail "a repository without a lefthook config must get the .lefthook.toml template, even without sync-templates"
+grep -Fxq updated=1 "${tmp_dir}/output" || fail "bootstrapping .lefthook.toml must open a sync PR"
+! shared_warned || fail "the .lefthook.toml template must load the shared hooks: $(cat "${tmp_dir}/log")"
+
+own='extends = [".lefthook/shared.toml"]\n\n[pre-commit.commands.bats]\nrun = "bats tests"\n'
+sync_lefthook ".lefthook.toml=${own}" ""
+[ "$(cat "${consumer}/.lefthook.toml")" = "$(printf '%b' "${own}")" ] || fail "an existing .lefthook.toml must never be overwritten"
+grep -Fxq updated=0 "${tmp_dir}/output" || fail "an existing .lefthook.toml must not open a sync PR"
+! shared_warned || fail "a .lefthook.toml that loads the shared hooks must not warn"
+
+for config in lefthook.yml .lefthook.yaml lefthook.json .lefthook.jsonc lefthook.toml .config/lefthook.yml .config/lefthook.toml; do
+    sync_lefthook "${config}=extends:\n  - .lefthook/shared.toml\n" ""
+    [ ! -e "${consumer}/.lefthook.toml" ] || fail ".lefthook.toml must not be added next to ${config}"
+    grep -Fq ".lefthook.toml skipped: configured in ${config}" "${tmp_dir}/log" ||
+        fail "the skipped .lefthook.toml must be logged for ${config}: $(cat "${tmp_dir}/log")"
+done
+
+sync_lefthook "lefthook.yml=pre-commit:\n  commands:\n    lint:\n      run: make lint\n" ""
+grep -Fq "::warning file=lefthook.yml,title=lefthook.yml does not load the shared hooks::" "${tmp_dir}/log" ||
+    fail "a lefthook config without the shared hooks must warn: $(cat "${tmp_dir}/log")"
+sync_lefthook "lefthook.yml=pre-commit:\n  commands:\n    lint:\n      run: make lint\n" "lefthook.yml"
+! shared_warned || fail "an ignored lefthook config must not warn"
+sync_lefthook "" ".lefthook.toml"
+[ ! -e "${consumer}/.lefthook.toml" ] || fail "an ignored .lefthook.toml must not be bootstrapped"
+
+echo "✓ config-sync: sync-files.sh bootstraps .lefthook.toml next to no other lefthook config and warns when a config skips the shared hooks."

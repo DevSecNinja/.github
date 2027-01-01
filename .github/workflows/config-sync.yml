@@ -15,7 +15,10 @@ name: Reusable — Config Sync
 # rules, so it is never overwritten. The sync warns when an existing
 # `renovate.json5` does not extend that preset. The `.gitattributes`
 # template (LF line endings) is always bootstrapped as well, and the
-# sync warns when an existing `.gitattributes` has no LF default.
+# sync warns when an existing `.gitattributes` has no LF default. So is
+# the `.lefthook.toml` template, which loads the synced
+# `.lefthook/shared.toml`, unless the repo has a lefthook config under
+# another name; the sync warns when an existing one doesn't load it.
 #
 # Per-repo opt-out: list paths (one per line, relative to repo root)
 # in `.github/.config-sync-ignore` to skip them during sync. Blank
@@ -60,7 +63,7 @@ on:
     inputs:
       sync-templates:
         description: "Also sync template files (only copies if file does not exist locally — will not overwrite customized
-          files). renovate.json5 and .gitattributes are bootstrapped regardless."
+          files). renovate.json5, .gitattributes and .lefthook.toml are bootstrapped regardless."
         required: false
         type: boolean
         default: false
