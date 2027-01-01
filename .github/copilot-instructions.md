@@ -42,9 +42,18 @@ Standing preferences of the repository owner for every agent and sub-session.
   approval, or hand the owner a copy-paste command that names the item and field
   in words instead of an `op://` reference. Never print or pass secret
   values, decrypted content, age keys or `op://` references through chat.
-  Commit signing through the 1Password SSH agent is separate and allowed,
-  including its approval prompt, which the owner approves: commits stay signed,
-  and you halt when signing is unavailable.
+- **Commit signing**: Agents sign local commits in WSL with the dedicated
+  agent key, which is registered on GitHub as a signing key:
+  `git -c include.path=$HOME/.config/git/agent-signing.conf commit -S`. It
+  needs no 1Password prompt. The owner's own commits keep the 1Password SSH
+  agent. Never create, push or merge unsigned commits, and never disable
+  signing (`commit.gpgsign=false`, `--no-gpg-sign`). Before committing, run the
+  checks with the same `-c include.path=…` and halt unless both pass:
+  `config --get user.signingkey` prints `~/.ssh/agent_signing_ed25519.pub`
+  (Git silently skips a missing include file and would fall back to the owner's
+  key), and `var GIT_COMMITTER_IDENT` shows the owner's GitHub noreply address.
+  After pushing, check that GitHub shows the commit as verified. Halt if
+  signing fails or GitHub shows it unverified.
 - **Windows/PowerShell changes that affect the owner's own environment**
   (dotfiles/chezmoi, PowerShell profile and modules, workstation setup
   scripts): a session running on the owner's machine runs the real change there
