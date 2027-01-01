@@ -309,31 +309,22 @@ if [ -f .gitattributes ] && ! is_ignored .gitattributes && ! lf_default .gitattr
     echo "::warning file=.gitattributes,title=.gitattributes has no LF default::Make \"* text=auto eol=lf\" the last catch-all rule, before the path-specific rules: replace a catch-all that sets another eol (e.g. \"* text=auto eol=crlf\") instead of adding one above it. Every text file is then stored and checked out with LF. Give a path that needs CRLF its own rule (\"eol=crlf\" or \"-text\"). See https://github.com/DevSecNinja/.github/blob/main/config-sync/templates/README.md#gitattributes"
 fi
 
-# The lefthook config is repo-owned too; only check that it loads the
-# shared hooks: its text outside comments names .lefthook/shared.toml.
-# The template's header comment mentions the file too, so a commented-out
-# or deleted extends entry still warns. A repository that runs its own
-# hooks instead lists its config in the ignore file, which also skips this
-# check. Exit 0: the config loads the shared file.
-loads_shared_hooks() {
-    python3 - "$1" <<'PY'
-import re, sys
-path = sys.argv[1]
-text = open(path, encoding="utf-8", errors="replace").read()
-if path.endswith((".json", ".jsonc")):
-    # JSONC comments: /* */ blocks, then // after whitespace or at line start.
-    text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
-    text = re.sub(r"(^|\s)//.*$", r"\1", text, flags=re.M)
-else:
-    # YAML and TOML: # after whitespace or at line start.
-    text = re.sub(r"(^|\s)#.*$", r"\1", text, flags=re.M)
-sys.exit(0 if ".lefthook/shared.toml" in text else 1)
-PY
-}
-# shellcheck disable=SC2310 # lefthook_config, is_ignored and loads_shared_hooks only test; their status is the answer.
-if lefthook_file=$(lefthook_config) && [ -f "${lefthook_file}" ] && ! is_ignored "${lefthook_file}" &&
-    ! loads_shared_hooks "${lefthook_file}"; then
-    echo "::warning file=${lefthook_file},title=${lefthook_file} does not load the shared hooks::Add \".lefthook/shared.toml\" to its extends and delete the commands the shared file provides. Without it the repo misses the shared pre-commit, commit-msg and pre-push hooks. See https://github.com/DevSecNinja/.github/blob/main/config-sync/templates/README.md#shared-hooks"
+# The lefthook config is repo-owned too; only check that its top-level
+# `extends` still loads the shared hooks. lefthook-extends-shared.py parses
+# the file in its own format, so a commented-out entry doesn't count (the
+# template's header comment names the file too). A repository that runs
+# its own hooks instead lists its config in the ignore file, which also
+# skips this check. A config the script can't parse only gets a notice:
+# lefthook reports that itself.
+# shellcheck disable=SC2310 # lefthook_config and is_ignored only test; their status is the answer.
+if lefthook_file=$(lefthook_config) && [ -f "${lefthook_file}" ] && ! is_ignored "${lefthook_file}"; then
+    shared_status=0
+    python3 "${script_dir}/lefthook-extends-shared.py" "${lefthook_file}" || shared_status=$?
+    if [ "${shared_status}" = 1 ]; then
+        echo "::warning file=${lefthook_file},title=${lefthook_file} does not load the shared hooks::Add \".lefthook/shared.toml\" to its extends and delete the commands the shared file provides. Without it the repo misses the shared pre-commit, commit-msg and pre-push hooks. See https://github.com/DevSecNinja/.github/blob/main/config-sync/templates/README.md#shared-hooks"
+    elif [ "${shared_status}" != 0 ]; then
+        echo "::notice file=${lefthook_file},title=${lefthook_file} not checked::Config sync can't parse it, so it didn't check that it loads .lefthook/shared.toml."
+    fi
 fi
 
 # The Renovate config (renovate.json5, or a repo-owned renovate.json) is

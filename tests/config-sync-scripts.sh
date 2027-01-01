@@ -304,6 +304,17 @@ sync_lefthook '.lefthook.jsonc={\n  // extends: [".lefthook/shared.toml"]\n  "pr
 shared_warned || fail "a // comment must not count as loading the shared hooks: $(cat "${tmp_dir}/log")"
 sync_lefthook '.lefthook.jsonc={\n  /* "extends": [\n    ".lefthook/shared.toml"\n  ], */\n  "pre-commit": {}\n}\n' ""
 shared_warned || fail "a /* */ comment must not count as loading the shared hooks: $(cat "${tmp_dir}/log")"
+# Comment markers inside JSON strings (globs, URLs) are not comments.
+sync_lefthook '.lefthook.json={"pre-commit": {"commands": {"a": {"run": "a", "exclude": ["vendor/**"]}}},\n "extends": [".lefthook/shared.toml"],\n "pre-push": {"commands": {"b": {"run": "b", "glob": ["**/*.sh"]}}}}\n' ""
+! shared_warned || fail "globs around an active extends entry must not hide it: $(cat "${tmp_dir}/log")"
+sync_lefthook '.lefthook.jsonc={\n  // https://lefthook.dev\n  "extends": ["./.lefthook/shared.toml",],\n  "pre-commit": {"commands": {"a": {"run": "echo http://x /* y */"}}},\n}\n' ""
+! shared_warned || fail "a JSONC config with strings, trailing commas and ./ must load the shared hooks: $(cat "${tmp_dir}/log")"
+sync_lefthook "lefthook.yml=extends: [\".lefthook/shared.toml\"]\n" ""
+! shared_warned || fail "a YAML flow-list extends must load the shared hooks: $(cat "${tmp_dir}/log")"
+sync_lefthook "lefthook.toml=extends = [\"unterminated\n" ""
+grep -Fq "::notice file=lefthook.toml,title=lefthook.toml not checked::" "${tmp_dir}/log" ||
+    fail "a config that can't be parsed must get a notice: $(cat "${tmp_dir}/log")"
+! shared_warned || fail "a config that can't be parsed must not warn"
 # lefthook reads lefthook.yml before .lefthook.yml before lefthook.toml
 # (extension first), so the check follows the file lefthook loads.
 sync_lefthook "lefthook.toml=extends = [\".lefthook/shared.toml\"]\n" "" \
