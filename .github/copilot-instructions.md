@@ -13,6 +13,10 @@
   default package / tool version inputs — declare them `required: true` so the
   calling repository owns the version (see
   [ADR 0001](https://github.com/DevSecNinja/.github/blob/main/docs/design-decisions/0001-reusable-workflow-version-inputs.md)).
+- **Home Assistant custom integrations**: Support Home Assistant 2026.11.0 or
+  newer (`hacs.json`) and test only with HA core's `pytest-homeassistant`, pinned
+  to the same release as `homeassistant`, including in a minimum-version job.
+  Don't use the deprecated `pytest-homeassistant-custom-component`.
 - **Security**: Never commit plaintext secrets. Use SOPS, Vault, or GitHub Secrets.
 - **Conventional commits**: Use conventional commits. Make sure that when a breaking change is added to a centralized component such as a new required input/parameter to a centralized workflow, it's logged as a major change. This will prevent that an automerged change by Renovate breaks a CI workflow.
 
