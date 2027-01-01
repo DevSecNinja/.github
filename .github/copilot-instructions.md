@@ -47,10 +47,13 @@ Standing preferences of the repository owner for every agent and sub-session.
   `git -c include.path=$HOME/.config/git/agent-signing.conf commit -S`. It
   needs no 1Password prompt. The owner's own commits keep the 1Password SSH
   agent. Never create, push or merge unsigned commits, and never disable
-  signing (`commit.gpgsign=false`, `--no-gpg-sign`). Before signing, check that
-  `git var GIT_COMMITTER_IDENT` is the owner's GitHub noreply address, and after
-  pushing that GitHub shows the commit as verified. Halt if signing fails or
-  GitHub shows it unverified.
+  signing (`commit.gpgsign=false`, `--no-gpg-sign`). Before committing, run the
+  checks with the same `-c include.path=…` and halt unless both pass:
+  `config --get user.signingkey` prints `~/.ssh/agent_signing_ed25519.pub`
+  (Git silently skips a missing include file and would fall back to the owner's
+  key), and `var GIT_COMMITTER_IDENT` shows the owner's GitHub noreply address.
+  After pushing, check that GitHub shows the commit as verified. Halt if
+  signing fails or GitHub shows it unverified.
 - **Windows/PowerShell changes that affect the owner's own environment**
   (dotfiles/chezmoi, PowerShell profile and modules, workstation setup
   scripts): a session running on the owner's machine runs the real change there
