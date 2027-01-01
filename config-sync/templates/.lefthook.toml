@@ -20,11 +20,14 @@ extends = [".lefthook/shared.toml"]
 [pre-commit]
 parallel = true
 
-[pre-commit.commands.checkov]
-run = "mise exec -- checkov --skip-download -d ."
-
-[pre-commit.commands.trivy]
-run = "mise exec -- trivy fs --scanners misconfig,secret ."
+# Whole-repository scanners: uncomment once .mise.toml pins the tool (the
+# shared Lint's checkov and trivy linters need the same pins).
+#
+# [pre-commit.commands.checkov]
+# run = "mise exec -- checkov --skip-download -d ."
+#
+# [pre-commit.commands.trivy]
+# run = "mise exec -- trivy fs --scanners misconfig,secret ."
 
 # Test hooks: run only the tests affected by the staged files, fall back to the
 # full suite for config and shared paths, and leave the full suite to CI. See

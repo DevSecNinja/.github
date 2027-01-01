@@ -74,7 +74,7 @@ on:
         type: string
         default: ""
       lint-actionlint:
-        description: "Run actionlint (GitHub Actions linting)"
+        description: "Run actionlint (GitHub Actions linting) and the action-pin check (scripts/lint/action-pins.py)"
         required: false
         type: boolean
         default: false

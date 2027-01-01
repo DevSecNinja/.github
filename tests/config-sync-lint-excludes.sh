@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
 # Tests that the dprint, yamlfmt and yamllint configs that config-sync distributes skip
-# Spec Kit output (.specify/, .github/skills/) and Python virtual environments,
-# the way the shared lint workflow runs them, while still checking other files.
+# Spec Kit output (.specify/, .github/skills/), Python virtual environments and
+# installed node_modules at any depth, the way the shared lint workflow runs them, while still checking other files.
 
 set -euo pipefail
 
@@ -21,8 +21,10 @@ for tool in dprint yamlfmt yamllint; do
 done
 
 consumer="${tmp_dir}/consumer"
-skipped_yaml=(.specify/workflows/speckit/workflow.yml .venv/lib/x.yml .venv-minimum/x.yaml)
-skipped_md=(.specify/templates/spec-template.md .github/skills/speckit-plan/SKILL.md .venv/lib/README.md .venv-minimum/x.md)
+dependency_yaml=(.venv/lib/x.yml .venv-minimum/x.yaml node_modules/pkg/x.yml frontend/node_modules/pkg/x.yaml)
+skipped_yaml=(.specify/workflows/speckit/workflow.yml "${dependency_yaml[@]}")
+skipped_md=(.specify/templates/spec-template.md .github/skills/speckit-plan/SKILL.md .venv/lib/README.md .venv-minimum/x.md
+    frontend/node_modules/pkg/README.md)
 for path in "${skipped_yaml[@]}" checked.yml; do
     mkdir -p "$(dirname "${consumer}/${path}")"
     printf 'key:   [a,b]\n' >"${consumer}/${path}"
@@ -43,8 +45,8 @@ for path in "${skipped_yaml[@]}"; do
     ! grep -Fq "${path}" <<<"${yamlfmt_out}" || fail "yamlfmt must skip ${path}"
 done
 
-# yamllint, as lint.yml runs it. The virtualenv files break its rules (key-duplicates).
-for path in .venv/lib/x.yml .venv-minimum/x.yaml checked.yml; do
+# yamllint, as lint.yml runs it. The dependency files break its rules (key-duplicates).
+for path in "${dependency_yaml[@]}" checked.yml; do
     printf 'key: 1\nkey: 2\n' >>"${consumer}/${path}"
 done
 yamllint_out="$(
@@ -52,7 +54,7 @@ yamllint_out="$(
         xargs -0 yamllint -c "${config_dir}/.yamllint.yaml" 2>&1 || true
 )"
 grep -Fq 'checked.yml' <<<"${yamllint_out}" || fail "yamllint must still lint other files: ${yamllint_out}"
-for path in .venv/lib/x.yml .venv-minimum/x.yaml; do
+for path in "${dependency_yaml[@]}"; do
     ! grep -Fq "${path}" <<<"${yamllint_out}" || fail "yamllint must skip ${path}"
 done
 

@@ -44,8 +44,8 @@ ai-toolkit; see
 These files are **starting points** for repos that need them.
 They are only copied when `sync-templates: true` is set on the caller,
 and only if the target path does not already exist — local edits are
-never overwritten. `renovate.json5` and `.gitattributes` are the
-exceptions to the first rule: they are bootstrapped even without
+never overwritten. `renovate.json5`, `.gitattributes` and `.lefthook.toml` are
+the exceptions to the first rule: they are bootstrapped even without
 `sync-templates`.
 
 ## .gitattributes
@@ -85,7 +85,19 @@ A stub that extends the org defaults in
 [`.renovate/default.json5`](../../.renovate/default.json5)
 (`config:recommended` plus the DevSecNinja presets). Config-sync creates it
 when the repo has no `renovate.json5` and never overwrites it, so the repo's
-own Renovate settings live in the same file, below the `extends` entry:
+own Renovate settings live in the same file, below the `extends` entry.
+
+Renovate reads `renovate.json` before `renovate.json5`. Its onboarding PR adds
+a bare `renovate.json` (only `config:recommended`), which would hide the org
+presets, so config-sync replaces it with the stub in its sync PR. It does so
+only when that leaves a working config: the `renovate.json5` stub (or the
+repo's own) exists, is a regular file rather than a symlink, and isn't
+excluded by `.gitignore`, and APM doesn't deploy `renovate.json`. Otherwise
+the bare file stays, and config-sync warns that it doesn't extend the org
+preset. A `renovate.json` with any other content is the repo's own config:
+config-sync keeps it, adds no stub next to it, and warns when it doesn't
+extend the org preset. List `renovate.json` in `.github/.config-sync-ignore`
+to keep even a bare one.
 
 ```json5
 {
@@ -146,9 +158,17 @@ The commands every repo runs live in
 yamlfmt, yamllint, shellcheck, shfmt, dprint and gitleaks in `pre-commit`,
 cocogitto in `commit-msg` and the conflict check in `pre-push`. A fix there
 reaches every repo with the next sync PR. The repo's `.lefthook.toml` stays its
-own: the template creates it once and config-sync never touches it again. It
-loads the shared file and adds the repo's hooks (tests, `checkov`, `trivy`,
-Compose checks):
+own: config-sync creates it from the template once, even without
+`sync-templates`, and never touches it again. A repo that already has a
+lefthook config under another name (`lefthook.yml`, `.config/lefthook.toml`,
+a local-only `lefthook-local.yml` and the other names lefthook reads) keeps it
+and gets no `.lefthook.toml`: lefthook reads one main config only. Each sync
+warns when the repo's lefthook config doesn't load `.lefthook/shared.toml`
+through its `extends`, directly or through a file it extends; list the config
+in `.github/.config-sync-ignore` to keep it without the shared hooks and skip
+the warning. The repo's config loads the shared file and adds the repo's hooks
+(tests, Compose checks, and `checkov` and `trivy`, which the template keeps
+commented out because not every repo pins them):
 
 ```toml
 extends = [".lefthook/shared.toml"]
@@ -375,6 +395,12 @@ steps, and `tests/pre-push-conflict-check.sh` covers them:
 ## trivy.yaml
 
 Base Trivy config. Add repo-specific `skip-files` entries as needed.
+
+For a reviewed exception to one finding, add a `.trivyignore.yaml` in the
+repository root instead of skipping a whole file. The shared Lint workflow
+passes it to `trivy fs` with `--ignorefile`, because Trivy only reads the
+default `.trivyignore`. Scope each entry to its ID and `paths`, and give it an
+`expired_at` and a `statement` with the rationale and the approver.
 
 ## ruff.toml
 

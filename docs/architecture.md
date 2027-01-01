@@ -329,6 +329,28 @@ Third-party images are out of scope. Findings are warnings by default;
 `lint-attestations-blocking: true` reports errors and fails the linter. The
 linter needs only git and `gh`, both on the runner.
 
+**Action pins.** The `actionlint` job (and its step in single-job mode) also
+runs [`scripts/lint/action-pins.py`](../scripts/lint/action-pins.py), which
+fails on a `uses:` value pinned to a commit SHA without a version comment that
+Renovate can read, in tracked workflows, `action.yml` files and
+`workflow-templates/`. It parses the files as YAML, so `uses:` text inside a
+`run:` script doesn't count. Renovate takes the version of a SHA pin from that comment
+and skips a pin without one (`unversioned-reference`), so the pin never gets
+updated. Pin the SHA of a released tag and name the tag:
+`uses: DevSecNinja/.github/.github/workflows/pages.yml@<sha> # v6.4.0`. A pin
+that follows a branch, for an action without releases, names only the branch
+(`# main`). The check follows Renovate's own line parser, which also means the
+comment must follow a space (Renovate misses one after a tab) and the pin must
+be on one line in block style (Renovate doesn't read a flow mapping, a quoted
+key or a value on the next line). It needs only git and the runner's system
+Python, which ships PyYAML. A tracked file it can't read or parse fails it.
+zizmor's
+`ref-version-mismatch` audit reports the same
+pins, plus comments that name the wrong tag, but only as low-severity findings
+in code scanning. `lint-actionlint: false` turns the check off with actionlint,
+and it fails the workflow only with `lint-fail-on-error: true`, like the other
+linters.
+
 **zizmor config.** After v4.7.0, zizmor runs with the shared
 [`scripts/lint/zizmor.yml`](../scripts/lint/zizmor.yml), which ships with
 `lint.yml` at the commit the caller pinned, unless the repository has its own
@@ -383,7 +405,7 @@ every ignore.
 | `lint-yamlfmt-exclude`         | Path globs yamlfmt skips, one per line. Default: `""`. v6.0.0+.        |
 | `lint-yamllint`                | YAML linting (yamllint). Default: `true`.                              |
 | `lint-yamllint-exclude`        | Path globs yamllint skips, one per line. Default: `""`. v6.0.0+.       |
-| `lint-actionlint`              | GitHub Actions linting. Default: `true`.                               |
+| `lint-actionlint`              | GitHub Actions linting and action pins (see above). Default: `true`.   |
 | `lint-gitleaks`                | Secret scanning (gitleaks). Default: `true`.                           |
 | `lint-go`                      | Go linting (golangci-lint). Default: `true`.                           |
 | `lint-shellcheck`              | Shell linting (shellcheck). Default: `true`.                           |
@@ -1447,7 +1469,10 @@ overwrites them. `renovate.json5` is always bootstrapped: it is a stub that
 extends [`.renovate/default.json5`](#consuming-the-preset) and holds the
 repository's own Renovate rules. `.gitattributes` is always bootstrapped too:
 it makes LF the line ending of every text file, and each sync warns when an
-existing `.gitattributes` has no LF default. See
+existing `.gitattributes` has no LF default. `.lefthook.toml`, which loads the
+shared hooks, is always bootstrapped as well, unless the repository has a
+lefthook config under another name; each sync warns when an existing lefthook config doesn't load
+`.lefthook/shared.toml`. See
 [`config-sync/templates/README.md`](../config-sync/templates/README.md) for
 details.
 
@@ -1546,8 +1571,10 @@ CI), Renovate batches its work
 ### Auto-merge strategy
 
 PRs that Renovate can auto-merge are tagged with the **`merge: auto`** label.
-Their titles also carry a trailing **`[automerge]`** suffix (via
-`commitMessageSuffix`) so auto-merge PRs are easy to spot at a glance.
+Titles carry no automerge marker. Renovate doesn't expose the effective
+`automerge` setting to its templates, so a `[automerge]` suffix from the preset
+stayed on PRs that a repository rule set to `automerge: false`. The
+"Automerge" line in Renovate's PR body shows the setting that applies.
 Code Owners are not requested as reviewers for routine Renovate PRs. Renovate
 can still assign Code Owners if an automerge PR cannot merge cleanly.
 
@@ -1680,6 +1707,24 @@ more shapes in every repository whose `extends` chain reaches that file: the
 `customManagers:makefileVersions` (`# renovate:` above `<NAME>_VERSION ?=` in
 Makefiles). Each one acts only on repositories with those files.
 
+### Devcontainer .NET SDK
+
+Renovate's devcontainer manager tracks feature tags, not feature options, so
+`customManagers.json5` tracks the `version` option of the devcontainer `dotnet`
+feature (`ghcr.io/devcontainers/features/dotnet`) in `devcontainer.json` and
+`.devcontainer.json`. An exact SDK version such as `"version": "10.0.405"` is
+tracked as `datasource=dotnet-version depName=dotnet-sdk`: the same dependency as
+a `# renovate: datasource=dotnet-version depName=dotnet-sdk` pin on
+`setup-dotnet` in a workflow, so a repository's `dotnet-sdk` rules (for example
+`allowedVersions: "<11.0.0"`) apply to both. Channel values (`"10.0"`, `"lts"`,
+`"latest"`, `"10.0.4xx"`) are moving targets and are not tracked; pin the exact
+SDK that CI uses to get updates. `//`-commented feature declarations and
+`version` lines are skipped. A block comment or a nested brace inside the
+feature's options (for example in a comment) stops tracking rather than risk
+updating the wrong value. Renovate rewrites only the `"version": "…"` property,
+so an `additionalVersions` entry with the same version stays as it is. Updates from the `dotnet-version` datasource
+carry the `renovate/dotnet` label and the `dotnet` commit scope.
+
 ### Biome CLI and schema
 
 The `biome` pin in `.mise.toml` and the `$schema` version in `biome.json` are one
@@ -1767,7 +1812,7 @@ digests. Everything else keeps Renovate's default:
 | Minor or patch               | `chore(container): update image ghcr.io/foo/bar (1.2.3 ➔ 1.4.0)`     |
 | Digest                       | `chore(container): update image ghcr.io/foo/bar (0a1b2c3 ➔ 4d5e6f7)` |
 | Major (unchanged)            | `chore(container): update image ghcr.io/foo/bar to v2`               |
-| Group of several (unchanged) | `chore(deps): update all non-major dependencies [automerge]`         |
+| Group of several (unchanged) | `chore(deps): update all non-major dependencies`                     |
 | Pin, range (unchanged)       | `… pin dependency foo to v1.2.5`, `… to 4d5e6f7`, `… to ^2.0.0`      |
 
 Majors keep `to v2`: Renovate ignores a major after its PR is closed only

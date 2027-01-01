@@ -2,6 +2,48 @@
 
 All notable changes to this project will be documented in this file.
 
+## [6.5.0](https://github.com/DevSecNinja/.github/compare/v6.4.0...v6.5.0) (2027-01-01)
+
+
+### 🚀 Features
+
+* **config-sync:** bootstrap .lefthook.toml so every repo runs the shared hooks ([#852](https://github.com/DevSecNinja/.github/issues/852)) ([0e4fba5](https://github.com/DevSecNinja/.github/commit/0e4fba5347b43c02ccef6726db1651afe9283fe2))
+* **config-sync:** replace Renovate's bare onboarding renovate.json ([#839](https://github.com/DevSecNinja/.github/issues/839)) ([088293c](https://github.com/DevSecNinja/.github/commit/088293cfe4393b9eef895741b4fa88d1ee679e7d))
+* **lint:** fail on commit-SHA action pins Renovate can't track ([#850](https://github.com/DevSecNinja/.github/issues/850)) ([6ff5fe6](https://github.com/DevSecNinja/.github/commit/6ff5fe677559ca101f8f31917f0a889220004af4))
+* **lint:** pass a repository's .trivyignore.yaml to trivy ([#848](https://github.com/DevSecNinja/.github/issues/848)) ([7ee1242](https://github.com/DevSecNinja/.github/commit/7ee124232c654d81e84fb294463493149bba85f6))
+* **renovate:** track the devcontainer dotnet feature SDK version ([#846](https://github.com/DevSecNinja/.github/issues/846)) ([d5c85c9](https://github.com/DevSecNinja/.github/commit/d5c85c9fcf72de461ce9c6d218723beef9d45704))
+
+
+### 🐛 Bug Fixes
+
+* **config-sync:** exclude node_modules in the synced yamlfmt and yamllint configs ([#855](https://github.com/DevSecNinja/.github/issues/855)) ([76dd2ad](https://github.com/DevSecNinja/.github/commit/76dd2ad40956fffacd86995c0b60e7b6269485e7))
+* **renovate:** drop the [automerge] title suffix ([#838](https://github.com/DevSecNinja/.github/issues/838)) ([e21a91e](https://github.com/DevSecNinja/.github/commit/e21a91e3cfb9d12a3d07d9093903802a3b206047))
+
+## [6.4.0](https://github.com/DevSecNinja/.github/compare/v6.3.0...v6.4.0) (2026-12-30)
+
+
+### 🚀 Features
+
+* **config-sync:** arm auto-merge on the config sync PR ([#815](https://github.com/DevSecNinja/.github/issues/815)) ([43cc2c6](https://github.com/DevSecNinja/.github/commit/43cc2c6e93a32105c4fe7057b684222801d38f09))
+* **renovate:** show the version change in Renovate PR titles ([#806](https://github.com/DevSecNinja/.github/issues/806)) ([46330aa](https://github.com/DevSecNinja/.github/commit/46330aa882967f66ad286eee0c91db58d6f1c76c))
+
+
+### 🐛 Bug Fixes
+
+* **config-sync:** look up PRs by head branch, guard cog, fetch from the push URL ([#824](https://github.com/DevSecNinja/.github/issues/824)) ([f194df7](https://github.com/DevSecNinja/.github/commit/f194df777379d81deec1a378e4ccc79e38ce0a08))
+* **config-sync:** skip worktree symlinks and scope the pre-push PR lookup ([#822](https://github.com/DevSecNinja/.github/issues/822)) ([9e6978e](https://github.com/DevSecNinja/.github/commit/9e6978ed85eb8cc8dd453759de646468bc0febea))
+* **deps:** update node.js to v26 ([#490](https://github.com/DevSecNinja/.github/issues/490)) ([d272b5e](https://github.com/DevSecNinja/.github/commit/d272b5ec3a6ed5115a8bb96ddc84563c5a471b74))
+* **github-action:** update action ubuntu to v26 ([#437](https://github.com/DevSecNinja/.github/issues/437)) ([a52400a](https://github.com/DevSecNinja/.github/commit/a52400a395a3fbf9ed2fd498bcc678193457671b))
+* **github-tag:** update tag devsecninja/.github to v6 ([#745](https://github.com/DevSecNinja/.github/issues/745)) ([7cb6d55](https://github.com/DevSecNinja/.github/commit/7cb6d55493d0d85aeb0fc91fb18ec75fb3afadc1))
+* **github-tag:** update tag jdx/mise-action to v5 ([#415](https://github.com/DevSecNinja/.github/issues/415)) ([eb22d28](https://github.com/DevSecNinja/.github/commit/eb22d2848d0fb11965fa9a9036c1793bacd21e5c))
+* **lint:** key the mise tools cache by runner image ([#830](https://github.com/DevSecNinja/.github/issues/830)) ([61ea82a](https://github.com/DevSecNinja/.github/commit/61ea82a2e179a0da163569e2f929e914a53d9771))
+* **renovate:** automerge lock file maintenance and the devcontainer image via PR ([#814](https://github.com/DevSecNinja/.github/issues/814)) ([299036f](https://github.com/DevSecNinja/.github/commit/299036f21b3e7a24c5c8ab30b584812c58c482d2))
+* **renovate:** group @testing-library/jest-dom majors with Vitest ([#829](https://github.com/DevSecNinja/.github/issues/829)) ([2a41f2e](https://github.com/DevSecNinja/.github/commit/2a41f2e993de2f1e85b5e1a55a0cf3d933117cc5))
+* **renovate:** keep Renovate on npm 11 until npm 12 fixes EALLOWREMOTE ([#819](https://github.com/DevSecNinja/.github/issues/819)) ([0491aae](https://github.com/DevSecNinja/.github/commit/0491aae550986c9bcd4543bda4acb7acb49eb2f6))
+* **renovate:** pin the APM version Renovate uses to apm-materialize's ([#817](https://github.com/DevSecNinja/.github/issues/817)) ([1c10cbe](https://github.com/DevSecNinja/.github/commit/1c10cbe210f1b868ad611d5786df78980a5e7ce7))
+* **renovate:** stop digest lookups for jdx/mise-action version inputs ([#811](https://github.com/DevSecNinja/.github/issues/811)) ([6265731](https://github.com/DevSecNinja/.github/commit/6265731827f4f0652aa6615b2e260d961c988c5b))
+* **renovate:** stop digest lookups for setup-node/python/go version inputs ([#827](https://github.com/DevSecNinja/.github/issues/827)) ([3d37b5c](https://github.com/DevSecNinja/.github/commit/3d37b5c915640818d91238c8448f6dbb5d5573f9))
+
 ## [6.3.0](https://github.com/DevSecNinja/.github/compare/v6.2.0...v6.3.0) (2026-12-29)
 
 

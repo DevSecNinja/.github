@@ -8,11 +8,18 @@
 - **Markdown**: Format with dprint. 4-space indent.
 - **Shell scripts**: Bash dialect, 4-space indent, lint with shellcheck, format with shfmt.
 - **GitHub Actions**: Pin all action refs to full commit SHAs with a version comment.
-  Example: `uses: actions/checkout@<sha> # v4.2.0`
+  Example: `uses: actions/checkout@<sha> # v4.2.0`. This includes callers of the
+  shared workflows: pin the SHA of a released `DevSecNinja/.github` tag and name
+  that tag (`@<sha> # v6.4.0`), never a bare SHA or a free-text comment, which
+  Renovate can't update. The shared Lint fails on them (`action-pins.py`).
 - **Reusable workflows**: Reusable workflows in `DevSecNinja/.github` MUST NOT
   default package / tool version inputs — declare them `required: true` so the
   calling repository owns the version (see
   [ADR 0001](https://github.com/DevSecNinja/.github/blob/main/docs/design-decisions/0001-reusable-workflow-version-inputs.md)).
+- **Home Assistant custom integrations**: Support Home Assistant 2026.11.0 or
+  newer (`hacs.json`) and test only with HA core's `pytest-homeassistant`, pinned
+  to the same release as `homeassistant`, including in a minimum-version job.
+  Don't use the deprecated `pytest-homeassistant-custom-component`.
 - **Security**: Never commit plaintext secrets. Use SOPS, Vault, or GitHub Secrets.
 - **Conventional commits**: Use conventional commits. Make sure that when a breaking change is added to a centralized component such as a new required input/parameter to a centralized workflow, it's logged as a major change. This will prevent that an automerged change by Renovate breaks a CI workflow.
 
@@ -42,9 +49,18 @@ Standing preferences of the repository owner for every agent and sub-session.
   approval, or hand the owner a copy-paste command that names the item and field
   in words instead of an `op://` reference. Never print or pass secret
   values, decrypted content, age keys or `op://` references through chat.
-  Commit signing through the 1Password SSH agent is separate and allowed,
-  including its approval prompt, which the owner approves: commits stay signed,
-  and you halt when signing is unavailable.
+- **Commit signing**: Agents sign local commits in WSL with the dedicated
+  agent key, which is registered on GitHub as a signing key:
+  `git -c include.path=$HOME/.config/git/agent-signing.conf commit -S`. It
+  needs no 1Password prompt. The owner's own commits keep the 1Password SSH
+  agent. Never create, push or merge unsigned commits, and never disable
+  signing (`commit.gpgsign=false`, `--no-gpg-sign`). Before committing, run the
+  checks with the same `-c include.path=…` and halt unless both pass:
+  `config --get user.signingkey` prints `~/.ssh/agent_signing_ed25519.pub`
+  (Git silently skips a missing include file and would fall back to the owner's
+  key), and `var GIT_COMMITTER_IDENT` shows the owner's GitHub noreply address.
+  After pushing, check that GitHub shows the commit as verified. Halt if
+  signing fails or GitHub shows it unverified.
 - **Windows/PowerShell changes that affect the owner's own environment**
   (dotfiles/chezmoi, PowerShell profile and modules, workstation setup
   scripts): a session running on the owner's machine runs the real change there
@@ -64,6 +80,29 @@ Standing preferences of the repository owner for every agent and sub-session.
   or comments, and never include secret values.
 - **Skills**: Reusable skills belong in `DevSecNinja/ai-toolkit` (`.apm/skills`),
   not in application repositories.
+- **Supervisor mode**: For larger work, act as the supervisor: split it into
+  independent workstreams and run them in parallel through sub-agents or child
+  sessions you control. Keep overlapping edits in one workstream (see
+  **Stacked PRs**).
+- **Owner decisions**: When you need the owner's input, ask with a concrete
+  recommendation (the owner adopts most recommendations almost 1:1) and keep
+  working on everything that doesn't depend on the answer. If the owner hasn't
+  replied within an hour and the step is reversible, build what you recommended
+  and flag it clearly as built on your recommendation, awaiting review. Never
+  ship on that basis: no merge, deploy, release, closing or deleting, no
+  exception or risk approval, no secrets, and nothing irreversible or one-way
+  (data migrations, force pushes to shared branches, DNS or ruleset changes in
+  production). Those wait for the owner.
+- **Baselines**: Reuse the existing baselines and best practices from
+  `DevSecNinja/.github` (shared workflows, lint, config-sync, Renovate presets)
+  and `DevSecNinja/repo-starter` instead of inventing per-repo variants. When a
+  central artifact doesn't fit yet, extend it centrally. After creating a
+  repository from `repo-starter`, let Renovate (or you) move its
+  `DevSecNinja/.github` callers to the latest release, then run its Config Sync
+  workflow (`workflow_dispatch`) and wait until its sync PR has merged (it
+  auto-merges once checks pass; otherwise hand it to the owner) before other
+  work, so the repository starts on the current shared files, Lefthook hooks
+  included; don't hand-copy them.
 - **PR reviews**: On public repositories, request a GitHub Copilot review. On
   private repositories don't, because it consumes Actions minutes; run a local
   rubber-duck review in a fresh session with an advanced model from a different

@@ -238,6 +238,18 @@ expect_out "::error::trivy wrote no valid SARIF report, so it didn't scan" "triv
 run trivy UPLOAD_SARIF=false FAKE_EXIT=1
 expect_status 1 "trivy without SARIF"
 expect_log "trivy fs --scanners misconfig,secret --exit-code 1 ." "trivy without SARIF"
+# A repository's .trivyignore.yaml (reviewed, expiring exceptions) is passed
+# with --ignorefile; trivy only reads that file when told to.
+ignore_repo="${tmp_dir}/trivy-ignore"
+mkdir -p "${ignore_repo}"
+touch "${ignore_repo}/mise.toml" "${ignore_repo}/.trivyignore.yaml"
+run_in "${ignore_repo}" trivy FAKE_SARIF="${RUNNER_TEMP}/trivy.sarif"
+expect_status 0 "trivy with a .trivyignore.yaml"
+expect_log "trivy fs --ignorefile .trivyignore.yaml --scanners misconfig,secret --format sarif" "trivy with a .trivyignore.yaml"
+run_in "${ignore_repo}" trivy CONFIG_DIR="${config}" UPLOAD_SARIF=false
+expect_log "trivy fs --config ${config}/trivy.yaml --ignorefile .trivyignore.yaml --scanners misconfig,secret --exit-code 1 ." "trivy with a .trivyignore.yaml and a config dir"
+run trivy FAKE_SARIF="${RUNNER_TEMP}/trivy.sarif"
+grep -Fq -- --ignorefile <<<"${log}" && fail "trivy must not pass --ignorefile without a .trivyignore.yaml: ${log}"
 run zizmor
 expect_status 0 "zizmor with SARIF"
 expect_log "zizmor --persona pedantic --config ${scripts}/zizmor.yml --format sarif ." "zizmor with SARIF"
@@ -724,5 +736,96 @@ expect_status 2 "an invalid blocking value"
 run_in "${eol}" attestations GITHUB_REPOSITORY_OWNER=DevSecNinja
 expect_status 0 "no pinned images"
 expect_out "✓ No ghcr.io/devsecninja/ image is pinned" "no pinned images"
+
+# action-pins fails on a commit-SHA `uses:` pin whose comment Renovate can't
+# read a version or branch from, in tracked workflows, actions and workflow
+# templates.
+pins="${tmp_dir}/pins"
+sha="$(printf '%040d' 1)"
+mkdir -p "${pins}/.github/workflows" "${pins}/actions/setup" "${pins}/workflow-templates" "${pins}/docs"
+git -C "${pins}" init -q
+cat >"${pins}/.github/workflows/ok.yml" <<EOF
+jobs:
+  call:
+    uses: DevSecNinja/.github/.github/workflows/pages.yml@${sha} # v6.4.0
+  build:
+    steps:
+      - uses: actions/checkout@${sha} # v4
+      - uses: "github/codeql-action/init@${sha}" # codeql-bundle-v2.20.0
+      - uses: owner/repo@${sha} # tag=v1.2.3
+      - uses: owner/repo@${sha}  # renovate: pin v1.2.3 reviewed
+      - uses: hacs/action@${sha} # main
+      - uses: owner/tab-space@${sha}	 # v1.2.3
+      - uses: actions/setup-node@v4
+      - uses: ./local-action
+      - uses: docker://alpine@sha256:$(printf '%064d' 2)
+      # - uses: owner/commented@${sha}
+      - run: |
+          cat <<END
+          uses: owner/heredoc@${sha}
+          END
+      - uses: owner/with-input@v1
+        with:
+          uses: owner/input@${sha}
+        env:
+          uses: owner/env@${sha}
+EOF
+run_pins() {
+    status=0
+    out="$(cd "${pins}" && python3 "${scripts}/action-pins.py" 2>&1)" || status=$?
+}
+git -C "${pins}" add .github
+run_pins
+expect_status 0 "tracked pins"
+expect_out "✓ Every commit-SHA action pin has a version comment Renovate can track (1 files checked)." "tracked pins"
+cat >"${pins}/.github/workflows/bad.yaml" <<EOF
+jobs:
+  call:
+    uses: DevSecNinja/.github/.github/workflows/pages.yml@${sha} # reviewed blueprint
+  build:
+    steps:
+      - uses: owner/bare@${sha}
+      - uses: home-assistant/actions/hassfest@${sha} # master 2026-10-12
+      - uses: owner/excluded@${sha} # ratchet:exclude
+      - uses: owner/tabbed@${sha}	# v1.2.3
+      - { uses: owner/flow@${sha} }
+      - "uses": owner/quoted-key@${sha} # v1.2.3
+      - uses:
+          owner/next-line@${sha} # v1.2.3
+EOF
+printf 'runs:\n  steps:\n    - uses: owner/in-action@%s\n' "${sha}" >"${pins}/actions/setup/action.yml"
+printf 'jobs:\n  a:\n    uses: owner/template/.github/workflows/x.yml@%s\n' "${sha}" >"${pins}/workflow-templates/t.yml"
+printf 'steps:\n  - uses: owner/elsewhere@%s\n' "${sha}" >"${pins}/docs/example.yml"
+printf 'steps:\n  - uses: owner/untracked@%s\n' "${sha}" >"${pins}/.github/workflows/untracked.yml"
+git -C "${pins}" add .github/workflows/bad.yaml actions workflow-templates docs
+run_pins
+expect_status 1 "untracked pins"
+expect_out "::error file=.github/workflows/bad.yaml,line=3,title=Untracked action pin::DevSecNinja/.github/.github/workflows/pages.yml@${sha} is pinned" \
+    "a comment without a version"
+expect_out "::error file=.github/workflows/bad.yaml,line=6,title=Untracked action pin::owner/bare@${sha}" "a pin without a comment"
+expect_out "::error file=.github/workflows/bad.yaml,line=7,title=Untracked action pin::home-assistant/actions/hassfest@${sha}" \
+    "a branch name followed by more words"
+expect_out "::error file=.github/workflows/bad.yaml,line=8,title=Untracked action pin::owner/excluded@${sha}" "ratchet:exclude"
+expect_out "::error file=.github/workflows/bad.yaml,line=9,title=Untracked action pin::owner/tabbed@${sha} is pinned" \
+    "a tab-separated comment, which Renovate misses"
+expect_out "::error file=actions/setup/action.yml,line=3,title=Untracked action pin::owner/in-action@${sha}" "a composite action"
+expect_out "::error file=workflow-templates/t.yml,line=3,title=Untracked action pin::owner/template/" "a workflow template"
+for layout in 10:owner/flow 11:owner/quoted-key 13:owner/next-line; do
+    expect_out "::error file=.github/workflows/bad.yaml,line=${layout%%:*},title=Untracked action pin::${layout#*:}@${sha} is pinned to a commit SHA in a layout Renovate doesn't read" \
+        "a layout Renovate doesn't read: ${layout#*:}"
+done
+expect_out "10 \`uses:\` line(s) pin a commit SHA without a version comment" "untracked pins"
+! grep -Eq "owner/(elsewhere|untracked|heredoc|input|env)" <<<"${out}" || fail "only uses values in tracked workflows, actions and templates are checked: ${out}"
+# A failing file listing fails the check instead of passing.
+status=0
+out="$(cd "${tmp_dir}/not-a-repo" && GIT_CEILING_DIRECTORIES="${tmp_dir}" python3 "${scripts}/action-pins.py" 2>&1)" || status=$?
+expect_status 2 "action-pins outside a git repository"
+expect_out "::error title=Action pin check::Can't list the tracked files:" "action-pins outside a git repository"
+# A tracked file it can't read fails the check instead of counting as checked.
+git -C "${pins}" rm -q -r --cached .github/workflows/bad.yaml actions workflow-templates
+rm "${pins}/.github/workflows/ok.yml"
+run_pins
+expect_status 2 "an unreadable tracked file"
+expect_out "::error file=.github/workflows/ok.yml,title=Action pin check::Can't read .github/workflows/ok.yml" "an unreadable tracked file"
 
 echo "lint scripts: OK"

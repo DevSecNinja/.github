@@ -62,6 +62,7 @@
         "**/.tool-versions",
         "**/.pre-commit-config.yaml",
         "**/.devcontainer/**",
+        "**/.devcontainer.json",
         "**/dprint.json",
         "**/test/**",
         "**/tests/**",
@@ -114,6 +115,11 @@
       matchDatasources: ["github-tags"],
       semanticCommitScope: "github-tag",
       commitMessageTopic: "tag {{depName}}",
+    },
+    {
+      matchDatasources: ["dotnet-version"],
+      semanticCommitScope: "dotnet",
+      commitMessageTopic: "{{depName}}",
     },
     {
       matchManagers: ["mise"],
