@@ -171,6 +171,27 @@
       extractVersionTemplate: "^v(?<version>.+)$",
     },
     {
+      // The .NET SDK that the devcontainer `dotnet` feature installs, e.g.
+      //   "ghcr.io/devcontainers/features/dotnet:2": { "version": "10.0.405" }
+      // Renovate's devcontainer manager tracks the feature tag, not its
+      // options. This tracks an exact SDK version as datasource=dotnet-version
+      // depName=dotnet-sdk, the same dependency as the `# renovate:` pins on
+      // setup-dotnet in workflows, so repository rules for `dotnet-sdk` (such as
+      // `allowedVersions: "<11.0.0"`) apply to both. Channel values ("10.0",
+      // "lts", "latest", "10.0.4xx") are moving targets and are not matched.
+      customType: "regex",
+      description: "Process the .NET SDK version of the devcontainer dotnet feature",
+      managerFilePatterns: [
+        "/(^|/)\\.devcontainer/(?:[^/]+/)?devcontainer\\.json$/",
+        "/(^|/)\\.devcontainer\\.json$/",
+      ],
+      matchStrings: [
+        "\"ghcr\\.io/devcontainers/features/dotnet(?::[^\"@\\s]+)?(?:@sha256:[a-f0-9]{64})?\"\\s*:\\s*\\{[^{}]*?\"version\"\\s*:\\s*\"(?<currentValue>\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?)\"",
+      ],
+      datasourceTemplate: "dotnet-version",
+      depNameTemplate: "dotnet-sdk",
+    },
+    {
       // dprint plugin URLs in dprint.json, e.g.
       //   "https://plugins.dprint.dev/markdown-0.21.1.wasm"
       // Renovate has no dprint manager. Official plugins are released as

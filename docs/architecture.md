@@ -1682,6 +1682,20 @@ more shapes in every repository whose `extends` chain reaches that file: the
 `customManagers:makefileVersions` (`# renovate:` above `<NAME>_VERSION ?=` in
 Makefiles). Each one acts only on repositories with those files.
 
+### Devcontainer .NET SDK
+
+Renovate's devcontainer manager tracks feature tags, not feature options, so
+`customManagers.json5` tracks the `version` option of the devcontainer `dotnet`
+feature (`ghcr.io/devcontainers/features/dotnet`) in `devcontainer.json` and
+`.devcontainer.json`. An exact SDK version such as `"version": "10.0.405"` is
+tracked as `datasource=dotnet-version depName=dotnet-sdk`: the same dependency as
+a `# renovate: datasource=dotnet-version depName=dotnet-sdk` pin on
+`setup-dotnet` in a workflow, so a repository's `dotnet-sdk` rules (for example
+`allowedVersions: "<11.0.0"`) apply to both. Channel values (`"10.0"`, `"lts"`,
+`"latest"`, `"10.0.4xx"`) are moving targets and are not tracked; pin the exact
+SDK that CI uses to get updates. Updates from the `dotnet-version` datasource
+carry the `renovate/dotnet` label and the `dotnet` commit scope.
+
 ### Biome CLI and schema
 
 The `biome` pin in `.mise.toml` and the `$schema` version in `biome.json` are one

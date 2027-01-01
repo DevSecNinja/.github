@@ -34,6 +34,10 @@
       addLabels: ["renovate/github-tag"],
     },
     {
+      matchDatasources: ["dotnet-version"],
+      addLabels: ["renovate/dotnet"],
+    },
+    {
       matchManagers: ["gomod"],
       addLabels: ["renovate/gomod"],
     },
