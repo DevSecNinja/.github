@@ -66,16 +66,18 @@ def untracked_pin(line: str) -> str | None:
     remainder = match.group("remainder").rstrip("\r\n")
     if remainder.startswith("#"):
         return None
-    comment_index = remainder.find(" #")
-    value = unquote(remainder if comment_index == -1 else remainder[:comment_index])
+    # YAML starts a comment at a `#` after a space or a tab, but Renovate
+    # finds it only after a space: a tab-separated comment is part of its ref.
+    comment = re.search(r"[ \t]#", remainder)
+    value = unquote(remainder if comment is None else remainder[: comment.start()])
     if value.startswith(("./", "../", "$/", "docker://")):
         return None
     reference = REPOSITORY_REF.match(value)
     if not reference or not LONG_SHA.match(reference.group("ref")):
         return None
-    if comment_index != -1:
-        comment = remainder[comment_index + 2 :]
-        if comment.strip() != "ratchet:exclude" and (VERSION_COMMENT.match(comment) or BARE_TOKEN.match(comment)):
+    if comment is not None and remainder[comment.start()] == " ":
+        body = remainder[comment.end() :]
+        if body.strip() != "ratchet:exclude" and (VERSION_COMMENT.match(body) or BARE_TOKEN.match(body)):
             return None
     return value
 
@@ -101,6 +103,7 @@ def main() -> int:
         )
         return 2
     findings: list[tuple[str, int, str]] = []
+    unreadable = 0
     for path in files:
         try:
             with open(os.path.join(root, path), encoding="utf-8", errors="replace") as handle:
@@ -109,9 +112,15 @@ def main() -> int:
                     if value:
                         findings.append((path, number, value))
         except OSError as error:
-            print(f"::warning file={escape_property(path)},title=Action pin check::Can't read {path}: {error}")
+            unreadable += 1
+            print(
+                f"::error file={escape_property(path)},title=Action pin check::"
+                + escape_data(f"Can't read {path}: {error}")
+            )
 
     if not findings:
+        if unreadable:
+            return 2
         print(f"✓ Every commit-SHA action pin has a version comment Renovate can track ({len(files)} files checked).")
         return 0
 
