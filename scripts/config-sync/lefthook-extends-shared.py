@@ -6,10 +6,15 @@ config-sync only checks that its top-level `extends` still loads the shared
 hooks. The file is parsed in its own format (YAML with the runner's PyYAML,
 TOML with tomllib, JSON and JSONC with the standard library after dropping
 JSONC comments outside strings), so a commented-out entry doesn't count.
-Exit 1: not extended; exit 2: the file can't be parsed.
+Extended files are followed too (paths from the repository root, globs
+expanded, each file once). Exit 1: not extended; exit 2: the file can't be
+parsed.
 """
 
+from __future__ import annotations
+
 import fnmatch
+import glob
 import json
 import posixpath
 import sys
@@ -68,24 +73,45 @@ def load(path: Path) -> object:
 
 def names_shared(entry: str) -> bool:
     """Whether an extends entry (a path or a glob, as lefthook takes it) names the shared file."""
-    pattern = posixpath.normpath(entry.strip())
-    parts, shared = pattern.split("/"), SHARED.split("/")
+    parts, shared = posixpath.normpath(entry).split("/"), SHARED.split("/")
     # filepath.Glob semantics: `*` and `?` don't cross a `/`.
     return len(parts) == len(shared) and all(fnmatch.fnmatchcase(s, p) for s, p in zip(shared, parts))
 
 
-def main() -> int:
-    try:
-        config = load(Path(sys.argv[1]))
-    except Exception as error:  # noqa: BLE001 (any parse failure means "can't tell")
-        print(f"Can't parse {sys.argv[1]}: {error}", file=sys.stderr)
-        return 2
+def extends_of(path: Path) -> list[str]:
+    config = load(path)
     extends = config.get("extends") if isinstance(config, dict) else None
     if isinstance(extends, str):
         extends = [extends]
-    if not isinstance(extends, list):
-        return 1
-    return 0 if any(isinstance(entry, str) and names_shared(entry) for entry in extends) else 1
+    return [entry for entry in extends if isinstance(entry, str)] if isinstance(extends, list) else []
+
+
+def loads_shared(path: Path, seen: set[str]) -> bool:
+    """Follow extends (paths relative to the repository root, globs expanded) to the shared file."""
+    for entry in extends_of(path):
+        if names_shared(entry):
+            return True
+        for found in sorted(glob.glob(entry, include_hidden=True)) if glob.has_magic(entry) else [entry]:
+            key = posixpath.normpath(found)
+            if key in seen or not Path(found).is_file():
+                continue
+            seen.add(key)
+            try:
+                if loads_shared(Path(found), seen):
+                    return True
+            except Exception:  # noqa: BLE001, S112 (an extended file lefthook can't read doesn't load the hooks)
+                continue
+    return False
+
+
+def main() -> int:
+    path = Path(sys.argv[1])
+    try:
+        extends_of(path)
+    except Exception as error:  # noqa: BLE001 (any parse failure means "can't tell")
+        print(f"Can't parse {path}: {error}", file=sys.stderr)
+        return 2
+    return 0 if loads_shared(path, {posixpath.normpath(str(path))}) else 1
 
 
 if __name__ == "__main__":

@@ -261,8 +261,12 @@ sync_lefthook() {
     # Already present, so the lefthook config is the only file that can change.
     printf '{ extends: ["github>DevSecNinja/.github//.renovate/default.json5"] }\n' >"${consumer}/renovate.json5"
     printf '* text=auto eol=lf\n' >"${consumer}/.gitattributes"
-    [ -z "$1" ] || printf '%b' "${1#*=}" >"${consumer}/${1%%=*}"
-    [ -z "${3:-}" ] || printf '%b' "${3#*=}" >"${consumer}/${3%%=*}"
+    local config
+    for config in "$1" "${3:-}"; do
+        [ -n "${config}" ] || continue
+        mkdir -p "$(dirname "${consumer}/${config%%=*}")"
+        printf '%b' "${config#*=}" >"${consumer}/${config%%=*}"
+    done
     [ -z "$2" ] || printf '%s\n' "$2" >"${consumer}/.github/.config-sync-ignore"
     (
         cd "${consumer}"
@@ -316,10 +320,19 @@ for entry in '.lefthook/*.toml' '.lefthook/../.lefthook/shared.toml' './.lefthoo
     sync_lefthook ".lefthook.toml=extends = [\"${entry}\"]\n" ""
     ! shared_warned || fail "extends entry ${entry} loads the shared hooks: $(cat "${tmp_dir}/log")"
 done
-for entry in '*.toml' '.lefthook/other.toml' '*/shared.toml/x'; do
+for entry in '*.toml' '.lefthook/other.toml' '*/shared.toml/x' '.lefthook/shared.toml '; do
     sync_lefthook ".lefthook.toml=extends = [\"${entry}\"]\n" ""
     shared_warned || fail "extends entry ${entry} doesn't load the shared hooks: $(cat "${tmp_dir}/log")"
 done
+# lefthook follows extends in extended files too; a cycle ends the search.
+sync_lefthook '.lefthook.toml=extends = [".lefthook/repo.json"]\n' "" '.lefthook/repo.json={"extends": [".lefthook/shared.toml"]}\n'
+! shared_warned || fail "a config that extends the shared hooks through another file loads them: $(cat "${tmp_dir}/log")"
+sync_lefthook '.lefthook.toml=extends = [".lefthook/*.json"]\n' "" '.lefthook/repo.json={"extends": [".lefthook.toml"]}\n'
+shared_warned || fail "an extends cycle without the shared file must warn: $(cat "${tmp_dir}/log")"
+# A local-only lefthook config is a lefthook config too.
+sync_lefthook "lefthook-local.yml=extends:\n  - .lefthook/shared.toml\n" ""
+[ ! -e "${consumer}/.lefthook.toml" ] || fail ".lefthook.toml must not be added next to lefthook-local.yml"
+! shared_warned || fail "a local-only config that loads the shared hooks must not warn: $(cat "${tmp_dir}/log")"
 sync_lefthook "lefthook.toml=extends = [\"unterminated\n" ""
 grep -Fq "::notice file=lefthook.toml,title=lefthook.toml not checked::" "${tmp_dir}/log" ||
     fail "a config that can't be parsed must get a notice: $(cat "${tmp_dir}/log")"

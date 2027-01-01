@@ -160,10 +160,11 @@ cocogitto in `commit-msg` and the conflict check in `pre-push`. A fix there
 reaches every repo with the next sync PR. The repo's `.lefthook.toml` stays its
 own: config-sync creates it from the template once, even without
 `sync-templates`, and never touches it again. A repo that already has a
-lefthook config under another name (`lefthook.yml`, `.config/lefthook.toml`
-and the other names lefthook reads) keeps it and gets no `.lefthook.toml`:
-lefthook reads one main config only. Each sync warns when the repo's lefthook
-config doesn't name `.lefthook/shared.toml` outside a comment; list the config
+lefthook config under another name (`lefthook.yml`, `.config/lefthook.toml`,
+a local-only `lefthook-local.yml` and the other names lefthook reads) keeps it
+and gets no `.lefthook.toml`: lefthook reads one main config only. Each sync
+warns when the repo's lefthook config doesn't load `.lefthook/shared.toml`
+through its `extends`, directly or through a file it extends; list the config
 in `.github/.config-sync-ignore` to keep it without the shared hooks and skip
 the warning. The repo's config loads the shared file and adds the repo's hooks
 (tests, Compose checks, and `checkov` and `trivy`, which the template keeps

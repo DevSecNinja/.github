@@ -92,17 +92,21 @@ apm_owner() {
 # would never read a renovate.json5 next to the repository's renovate.json
 # (see below).
 #
-# Prints the repository's main lefthook config (any name lefthook reads, a
-# symlink too) and exits 0, or exits 1 when it has none.
+# Prints the repository's lefthook config (any name lefthook reads, a
+# symlink too, or a local-only lefthook-local.* without a main one) and
+# exits 0, or exits 1 when it has none.
 lefthook_config() {
-    local ext name
-    # lefthook's own search order: extension first, then name.
-    for ext in yml yaml json jsonc toml; do
-        for name in lefthook .lefthook .config/lefthook; do
-            if [ -e "${name}.${ext}" ] || [ -L "${name}.${ext}" ]; then
-                echo "${name}.${ext}"
-                return 0
-            fi
+    local ext name names
+    # lefthook's own search order: extension first, then name; a local-only
+    # config (lefthook-local.*) when there is no main one.
+    for names in "lefthook .lefthook .config/lefthook" "lefthook-local .lefthook-local .config/lefthook-local"; do
+        for ext in yml yaml json jsonc toml; do
+            for name in ${names}; do
+                if [ -e "${name}.${ext}" ] || [ -L "${name}.${ext}" ]; then
+                    echo "${name}.${ext}"
+                    return 0
+                fi
+            done
         done
     done
     return 1
