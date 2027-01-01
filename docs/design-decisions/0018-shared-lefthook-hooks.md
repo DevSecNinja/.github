@@ -90,3 +90,6 @@ or a `.github/.config-sync-ignore` entry before this could ship.
   the `extends` line stops loading it.
 - A future lefthook release that changes the merge order would break the
   contract; the test runs the pinned version, so a Renovate bump surfaces it.
+- Config-sync also bootstraps the template in repos without a lefthook config,
+  even without `sync-templates` (#851). The template therefore keeps `checkov`
+  and `trivy` as commented-out commands that a repo enables once it pins them.

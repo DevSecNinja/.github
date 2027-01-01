@@ -87,8 +87,30 @@ apm_owner() {
 # A template is not bootstrapped when the repository configures the tool in
 # another file already: ruff.toml would take precedence over [tool.ruff] in
 # pyproject.toml and silently replace its settings, biome.json would sit
-# next to the repository's biome.jsonc, and Renovate would never read a
-# renovate.json5 next to the repository's renovate.json (see below).
+# next to the repository's biome.jsonc, lefthook reads only one main config
+# (a .lefthook.toml next to a lefthook.yml would replace it), and Renovate
+# would never read a renovate.json5 next to the repository's renovate.json
+# (see below).
+#
+# Prints the repository's lefthook config (any name lefthook reads, a
+# symlink too, or a local-only lefthook-local.* without a main one) and
+# exits 0, or exits 1 when it has none.
+lefthook_config() {
+    local ext name names
+    # lefthook's own search order: extension first, then name; a local-only
+    # config (lefthook-local.*) when there is no main one.
+    for names in "lefthook .lefthook .config/lefthook" "lefthook-local .lefthook-local .config/lefthook-local"; do
+        for ext in yml yaml json jsonc toml; do
+            for name in ${names}; do
+                if [ -e "${name}.${ext}" ] || [ -L "${name}.${ext}" ]; then
+                    echo "${name}.${ext}"
+                    return 0
+                fi
+            done
+        done
+    done
+    return 1
+}
 configured_elsewhere() {
     case "$1" in
     renovate.json5)
@@ -114,6 +136,12 @@ configured_elsewhere() {
                 return 0
             fi
         done
+        ;;
+    .lefthook.toml)
+        if config=$(lefthook_config); then
+            echo "${config}"
+            return 0
+        fi
         ;;
     *) ;;
     esac
@@ -253,13 +281,15 @@ if [ "${SYNC_TEMPLATES}" = "true" ]; then
     echo "=== Syncing template files (new files only) ==="
     sync_tree templates
 else
-    # The Renovate stub carries the org defaults and .gitattributes the
-    # LF line endings, so every repo gets both even without
-    # sync-templates.
+    # The Renovate stub carries the org defaults, .gitattributes the LF
+    # line endings and .lefthook.toml the shared hooks
+    # (.lefthook/shared.toml, synced above), so every repo gets them even
+    # without sync-templates.
     echo ""
-    echo "=== Bootstrapping renovate.json5 and .gitattributes (new files only) ==="
+    echo "=== Bootstrapping renovate.json5, .gitattributes and .lefthook.toml (new files only) ==="
     sync_tree templates renovate.json5
     sync_tree templates .gitattributes
+    sync_tree templates .lefthook.toml
 fi
 
 # .gitattributes is repo-owned as well; only check that LF stays the
@@ -281,6 +311,24 @@ lf_default() {
 # shellcheck disable=SC2310 # is_ignored and lf_default only test; their status is the answer.
 if [ -f .gitattributes ] && ! is_ignored .gitattributes && ! lf_default .gitattributes; then
     echo "::warning file=.gitattributes,title=.gitattributes has no LF default::Make \"* text=auto eol=lf\" the last catch-all rule, before the path-specific rules: replace a catch-all that sets another eol (e.g. \"* text=auto eol=crlf\") instead of adding one above it. Every text file is then stored and checked out with LF. Give a path that needs CRLF its own rule (\"eol=crlf\" or \"-text\"). See https://github.com/DevSecNinja/.github/blob/main/config-sync/templates/README.md#gitattributes"
+fi
+
+# The lefthook config is repo-owned too; only check that its top-level
+# `extends` still loads the shared hooks. lefthook-extends-shared.py parses
+# the file in its own format, so a commented-out entry doesn't count (the
+# template's header comment names the file too). A repository that runs
+# its own hooks instead lists its config in the ignore file, which also
+# skips this check. A config the script can't parse only gets a notice:
+# lefthook reports that itself.
+# shellcheck disable=SC2310 # lefthook_config and is_ignored only test; their status is the answer.
+if lefthook_file=$(lefthook_config) && [ -f "${lefthook_file}" ] && ! is_ignored "${lefthook_file}"; then
+    shared_status=0
+    python3 "${script_dir}/lefthook-extends-shared.py" "${lefthook_file}" || shared_status=$?
+    if [ "${shared_status}" = 1 ]; then
+        echo "::warning file=${lefthook_file},title=${lefthook_file} does not load the shared hooks::Add \".lefthook/shared.toml\" to its extends and delete the commands the shared file provides. Without it the repo misses the shared pre-commit, commit-msg and pre-push hooks. See https://github.com/DevSecNinja/.github/blob/main/config-sync/templates/README.md#shared-hooks"
+    elif [ "${shared_status}" != 0 ]; then
+        echo "::notice file=${lefthook_file},title=${lefthook_file} not checked::Config sync can't parse it, so it didn't check that it loads .lefthook/shared.toml."
+    fi
 fi
 
 # The Renovate config (renovate.json5, or a repo-owned renovate.json) is
