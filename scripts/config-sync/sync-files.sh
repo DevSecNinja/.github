@@ -95,16 +95,14 @@ apm_owner() {
 # Prints the repository's main lefthook config (any name lefthook reads, a
 # symlink too) and exits 0, or exits 1 when it has none.
 lefthook_config() {
-    local dir base ext
-    for dir in "" .config/; do
-        for base in lefthook .lefthook; do
-            [ -n "${dir}" ] && [ "${base}" = .lefthook ] && continue
-            for ext in yml yaml json jsonc toml; do
-                if [ -e "${dir}${base}.${ext}" ] || [ -L "${dir}${base}.${ext}" ]; then
-                    echo "${dir}${base}.${ext}"
-                    return 0
-                fi
-            done
+    local ext name
+    # lefthook's own search order: extension first, then name.
+    for ext in yml yaml json jsonc toml; do
+        for name in lefthook .lefthook .config/lefthook; do
+            if [ -e "${name}.${ext}" ] || [ -L "${name}.${ext}" ]; then
+                echo "${name}.${ext}"
+                return 0
+            fi
         done
     done
     return 1
@@ -312,11 +310,17 @@ if [ -f .gitattributes ] && ! is_ignored .gitattributes && ! lf_default .gitattr
 fi
 
 # The lefthook config is repo-owned too; only check that it loads the
-# shared hooks. A repository that runs its own hooks instead lists its
-# config in the ignore file, which also skips this check.
-# shellcheck disable=SC2310 # lefthook_config and is_ignored only test; their status is the answer.
+# shared hooks: its active (uncommented) text names .lefthook/shared.toml.
+# The template's header comment mentions the file too, so a commented-out
+# or deleted extends entry still warns. A repository that runs its own
+# hooks instead lists its config in the ignore file, which also skips this
+# check. Exit 0: the config loads the shared file.
+loads_shared_hooks() {
+    grep -Fq '.lefthook/shared.toml' < <(sed -E 's/(^|[[:space:]])(#|\/\/).*$//' "$1")
+}
+# shellcheck disable=SC2310 # lefthook_config, is_ignored and loads_shared_hooks only test; their status is the answer.
 if lefthook_file=$(lefthook_config) && [ -f "${lefthook_file}" ] && ! is_ignored "${lefthook_file}" &&
-    ! grep -Fq '.lefthook/shared.toml' "${lefthook_file}"; then
+    ! loads_shared_hooks "${lefthook_file}"; then
     echo "::warning file=${lefthook_file},title=${lefthook_file} does not load the shared hooks::Add \".lefthook/shared.toml\" to its extends and delete the commands the shared file provides. Without it the repo misses the shared pre-commit, commit-msg and pre-push hooks. See https://github.com/DevSecNinja/.github/blob/main/config-sync/templates/README.md#shared-hooks"
 fi
 

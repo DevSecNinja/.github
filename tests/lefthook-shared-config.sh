@@ -87,6 +87,9 @@ exclude = ["vendor/**"]
 
 [commit-msg.commands.repo-check]
 run = "echo repo-check"
+
+[pre-commit.commands.repo-lint]
+run = "echo repo-lint"
 EOF
 
 merged="${tmp_dir}/merged.json"
@@ -115,7 +118,7 @@ check() {
 check '.["pre-commit"].commands.shfmt.skip == true' "the repo's skip = true on shfmt is lost"
 check '.["pre-commit"].commands.shellcheck.exclude == ["vendor/**"]' "the repo's exclude on shellcheck is lost"
 check '.["pre-commit"].parallel == true' "the template's parallel = true is lost"
-check '.["pre-commit"].commands | has("checkov") and has("trivy")' "the template's own commands are lost"
+check '.["pre-commit"].commands | has("repo-lint")' "the repo's own pre-commit commands are lost"
 check '.["commit-msg"].commands | has("cocogitto") and has("repo-check")' "commit-msg doesn't merge both files"
 
 echo "✓ lefthook merges shared.toml over the template and keeps the repo's skip and exclude."

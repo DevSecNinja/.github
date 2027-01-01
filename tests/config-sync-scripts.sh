@@ -250,7 +250,7 @@ lefthook_template="${repo_root}/config-sync/templates/.lefthook.toml"
 
 # Runs the sync without sync-templates in a fresh consumer checkout. $1 is a
 # lefthook config to create ("" for none, or "<path>=<content>"), $2 the
-# content of its .config-sync-ignore.
+# content of its .config-sync-ignore, $3 an optional second config.
 sync_lefthook() {
     rm -rf "${consumer}" "${tmp_dir}/output"
     mkdir -p "${consumer}/.config-sync-source/config-sync" "${consumer}/.github" "${consumer}/.config"
@@ -262,6 +262,7 @@ sync_lefthook() {
     printf '{ extends: ["github>DevSecNinja/.github//.renovate/default.json5"] }\n' >"${consumer}/renovate.json5"
     printf '* text=auto eol=lf\n' >"${consumer}/.gitattributes"
     [ -z "$1" ] || printf '%b' "${1#*=}" >"${consumer}/${1%%=*}"
+    [ -z "${3:-}" ] || printf '%b' "${3#*=}" >"${consumer}/${3%%=*}"
     [ -z "$2" ] || printf '%s\n' "$2" >"${consumer}/.github/.config-sync-ignore"
     (
         cd "${consumer}"
@@ -294,6 +295,19 @@ done
 sync_lefthook "lefthook.yml=pre-commit:\n  commands:\n    lint:\n      run: make lint\n" ""
 grep -Fq "::warning file=lefthook.yml,title=lefthook.yml does not load the shared hooks::" "${tmp_dir}/log" ||
     fail "a lefthook config without the shared hooks must warn: $(cat "${tmp_dir}/log")"
+# The template with its extends line commented out: only the header comment
+# still names the shared file.
+sync_lefthook ".lefthook.toml=$(sed 's/^extends = /# extends = /' "${lefthook_template}")\n" ""
+grep -Fq "::warning file=.lefthook.toml,title=.lefthook.toml does not load the shared hooks::" "${tmp_dir}/log" ||
+    fail "a commented-out extends entry must warn: $(cat "${tmp_dir}/log")"
+sync_lefthook '.lefthook.jsonc={\n  // extends: [".lefthook/shared.toml"]\n  "pre-commit": {}\n}\n' ""
+shared_warned || fail "a // comment must not count as loading the shared hooks: $(cat "${tmp_dir}/log")"
+# lefthook reads lefthook.yml before .lefthook.yml before lefthook.toml
+# (extension first), so the check follows the file lefthook loads.
+sync_lefthook "lefthook.toml=extends = [\".lefthook/shared.toml\"]\n" "" \
+    ".lefthook.yml=pre-commit:\n  commands:\n    lint:\n      run: make lint\n"
+grep -Fq "::warning file=.lefthook.yml,title=" "${tmp_dir}/log" ||
+    fail "the check must follow lefthook's search order (.lefthook.yml before lefthook.toml): $(cat "${tmp_dir}/log")"
 sync_lefthook "lefthook.yml=pre-commit:\n  commands:\n    lint:\n      run: make lint\n" "lefthook.yml"
 ! shared_warned || fail "an ignored lefthook config must not warn"
 sync_lefthook "" ".lefthook.toml"

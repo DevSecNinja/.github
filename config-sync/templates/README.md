@@ -163,10 +163,11 @@ own: config-sync creates it from the template once, even without
 lefthook config under another name (`lefthook.yml`, `.config/lefthook.toml`
 and the other names lefthook reads) keeps it and gets no `.lefthook.toml`:
 lefthook reads one main config only. Each sync warns when the repo's lefthook
-config doesn't mention `.lefthook/shared.toml`; list the config in
-`.github/.config-sync-ignore` to keep it without the shared hooks and skip the
-warning. The repo's config loads the shared file and adds the repo's hooks
-(tests, `checkov`, `trivy`, Compose checks):
+config doesn't name `.lefthook/shared.toml` outside a comment; list the config
+in `.github/.config-sync-ignore` to keep it without the shared hooks and skip
+the warning. The repo's config loads the shared file and adds the repo's hooks
+(tests, Compose checks, and `checkov` and `trivy`, which the template keeps
+commented out because not every repo pins them):
 
 ```toml
 extends = [".lefthook/shared.toml"]

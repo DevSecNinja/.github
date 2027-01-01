@@ -97,9 +97,11 @@ Standing preferences of the repository owner for every agent and sub-session.
   `DevSecNinja/.github` (shared workflows, lint, config-sync, Renovate presets)
   and `DevSecNinja/repo-starter` instead of inventing per-repo variants. When a
   central artifact doesn't fit yet, extend it centrally. After creating a
-  repository from `repo-starter`, run its Config Sync workflow
-  (`workflow_dispatch`) and merge the sync PR before other work, so it starts
-  on the current shared files, Lefthook hooks included; don't hand-copy them.
+  repository from `repo-starter`, let Renovate (or you) move its
+  `DevSecNinja/.github` callers to the latest release, then run its Config Sync
+  workflow (`workflow_dispatch`) and merge the sync PR before other work, so it
+  starts on the current shared files, Lefthook hooks included; don't hand-copy
+  them.
 - **PR reviews**: On public repositories, request a GitHub Copilot review. On
   private repositories don't, because it consumes Actions minutes; run a local
   rubber-duck review in a fresh session with an advanced model from a different
