@@ -9,7 +9,9 @@ JSONC comments outside strings), so a commented-out entry doesn't count.
 Exit 1: not extended; exit 2: the file can't be parsed.
 """
 
+import fnmatch
 import json
+import posixpath
 import sys
 from pathlib import Path
 
@@ -64,6 +66,14 @@ def load(path: Path) -> object:
     raise ValueError(f"unknown lefthook config format: {suffix}")
 
 
+def names_shared(entry: str) -> bool:
+    """Whether an extends entry (a path or a glob, as lefthook takes it) names the shared file."""
+    pattern = posixpath.normpath(entry.strip())
+    parts, shared = pattern.split("/"), SHARED.split("/")
+    # filepath.Glob semantics: `*` and `?` don't cross a `/`.
+    return len(parts) == len(shared) and all(fnmatch.fnmatchcase(s, p) for s, p in zip(shared, parts))
+
+
 def main() -> int:
     try:
         config = load(Path(sys.argv[1]))
@@ -75,8 +85,7 @@ def main() -> int:
         extends = [extends]
     if not isinstance(extends, list):
         return 1
-    entries = {entry.removeprefix("./") for entry in extends if isinstance(entry, str)}
-    return 0 if SHARED in entries else 1
+    return 0 if any(isinstance(entry, str) and names_shared(entry) for entry in extends) else 1
 
 
 if __name__ == "__main__":

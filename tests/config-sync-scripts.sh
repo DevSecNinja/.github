@@ -311,6 +311,15 @@ sync_lefthook '.lefthook.jsonc={\n  // https://lefthook.dev\n  "extends": ["./.l
 ! shared_warned || fail "a JSONC config with strings, trailing commas and ./ must load the shared hooks: $(cat "${tmp_dir}/log")"
 sync_lefthook "lefthook.yml=extends: [\".lefthook/shared.toml\"]\n" ""
 ! shared_warned || fail "a YAML flow-list extends must load the shared hooks: $(cat "${tmp_dir}/log")"
+# lefthook resolves the path and expands globs (filepath.Glob: * doesn't cross /).
+for entry in '.lefthook/*.toml' '.lefthook/../.lefthook/shared.toml' './.lefthook/shared.toml' '.lefthook/shared.tom?'; do
+    sync_lefthook ".lefthook.toml=extends = [\"${entry}\"]\n" ""
+    ! shared_warned || fail "extends entry ${entry} loads the shared hooks: $(cat "${tmp_dir}/log")"
+done
+for entry in '*.toml' '.lefthook/other.toml' '*/shared.toml/x'; do
+    sync_lefthook ".lefthook.toml=extends = [\"${entry}\"]\n" ""
+    shared_warned || fail "extends entry ${entry} doesn't load the shared hooks: $(cat "${tmp_dir}/log")"
+done
 sync_lefthook "lefthook.toml=extends = [\"unterminated\n" ""
 grep -Fq "::notice file=lefthook.toml,title=lefthook.toml not checked::" "${tmp_dir}/log" ||
     fail "a config that can't be parsed must get a notice: $(cat "${tmp_dir}/log")"
