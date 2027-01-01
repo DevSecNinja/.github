@@ -237,7 +237,6 @@ ordinary = [
 dotgithub = [
     (dep("github-actions", ".github/workflows/lint.yml", "action"), "fix"),
     (dep("github-actions", "actions/harden-runner/action.yml", "action"), "fix"),
-    (dep("github-actions", ".github/actions/notify-irm/action.yml", "action"), "fix"),
     (dep("regex", "workflow-templates/lint.yml", datasource="github-releases"), "fix"),
     (dep("regex", "config-sync/files/dprint.json", "dprint-plugin"), "fix"),
     (dep("regex", "config-sync/templates/.mise.toml", datasource="github-releases"), "fix"),

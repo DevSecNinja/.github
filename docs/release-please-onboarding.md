@@ -367,5 +367,5 @@ to use that version.
 - [`actions/release-publish/README.md`](../actions/release-publish/README.md) — the
   composite that publishes the GitHub Release on tag push.
 - [`docs/workflow-trigger-conventions.md`](workflow-trigger-conventions.md) —
-  org-wide rules for `on:`, concurrency, and IRM paging.
+  org-wide rules for `on:`, concurrency, and CI failure issues.
 - [`docs/architecture.md`](architecture.md) — fleet architecture overview.

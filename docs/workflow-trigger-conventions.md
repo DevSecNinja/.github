@@ -1,8 +1,8 @@
 # Workflow trigger conventions
 
 Org-wide rules for how GitHub Actions workflows in `DevSecNinja/*` repos
-configure their `on:` triggers, `concurrency:` blocks, and Grafana IRM
-paging. The aim is to make every Actions run pull its weight — no
+configure their `on:` triggers, `concurrency:` blocks, and failure
+reporting. The aim is to make every Actions run pull its weight — no
 duplicate executions, no silent skips, no runaway concurrent runs.
 
 ## Why this exists
@@ -336,54 +336,19 @@ Path filters are fine on workflows that are **not** required to merge
 
 ---
 
-## Notify Grafana IRM
+## Failure reporting
 
-The `notify-irm` job pages the homelab on-call via the composite action
-at
-[`DevSecNinja/.github/.github/actions/notify-irm`](../.github/actions/notify-irm/).
-Conventions:
-
-1. **Gate on `github.ref == 'refs/heads/main'` only.** Do _not_ also
-   gate on `github.event_name == 'push'` — that silently skips paging
-   on `workflow_dispatch` reruns, which is exactly when an operator is
-   most likely to need confirmation that the rerun succeeded or paged.
-   See
-   [DevSecNinja/dotfiles#265](https://github.com/DevSecNinja/dotfiles/pull/265)
-   and
-   [DevSecNinja/truenas-apps#317](https://github.com/DevSecNinja/truenas-apps/pull/317).
-2. **Don't add `notify-irm` to CI workflows** (lint, test, `ci`). In
-   PR-only workflows it's unreachable, and pages on PR-validation are
-   low-value: failed PRs can't merge anyway, and the author is already
-   looking at the run. A red `push: main` run of a test or lint workflow
-   opens a [CI failure issue](#ci-failure-issues) instead; a broken
-   `main` blocks merges but isn't an outage worth a page.
-3. **Page on workflows that produce real artifacts or modify shared
-   state**: deploy, release publish, release-please, docs publish,
-   scheduled scans.
-4. Always shape the job like:
-
-   ```yaml
-   notify-irm:
-     needs: [<previous jobs>]
-     if: ${{ always() && github.ref == 'refs/heads/main' }}
-     uses: DevSecNinja/.github/.github/workflows/notify-irm.yml@<sha> # vX.Y.Z
-     with:
-       job-failed: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
-   ```
-
-   `always()` is required so the job runs even when an upstream job
-   failed; the explicit `cancelled` check ensures cancellations also
-   page (otherwise a stuck deploy that an operator cancels looks like
-   a green run from IRM's point of view).
+No workflow pages anyone. A failed run reaches the owner through GitHub's
+failed-run email, and a red default-branch run opens a CI failure issue.
+The Grafana IRM pager and its `notify-irm` action were retired with
+Grafana Cloud.
 
 ### CI failure issues
 
 Every repo also runs the `ci-failure-issue.yml` caller (see
 [`architecture.md`](architecture.md)), which keeps one `ci-failure` issue per
-failing default-branch workflow. It doesn't replace `notify-irm`: IRM pages
-and auto-resolves for the workflows above, and the issue is the durable record
-for every workflow, so both fire on the same failure. Don't add a
-`notify-irm` job just to get an issue.
+failing default-branch workflow. The issue is the durable record for every
+workflow.
 
 ---
 
@@ -454,17 +419,17 @@ to make this automatic.
 
 ## Quick reference
 
-| Workflow type             | Triggers                                                    | Concurrency    | Notify IRM |
-| ------------------------- | ----------------------------------------------------------- | -------------- | ---------- |
-| Lint without SARIF upload | `pull_request`                                              | cancel=true    | no         |
-| Lint, by visibility       | `pull_request`, `push: main` (job skips push unless public) | cancel=PR only | no         |
-| Test                      | `pull_request`, `push: main` (jobs skip push when private)  | cancel=PR only | no         |
-| Docs publish              | `push: main`, `pull_request` (preview-only)                 | cancel=PR only | yes        |
-| release-please            | `push: main`, `workflow_dispatch`                           | cancel=false   | yes        |
-| Release publish           | `push: tags ["v*"]`                                         | cancel=false   | yes        |
-| Image security scan       | `schedule`, `workflow_dispatch`, `pull_request`             | cancel=false   | yes        |
-| Label sync                | `push: main` (apply), `pull_request` (validate), `schedule` | cancel=false   | optional   |
-| Reusable workflow         | `workflow_call`                                             | none (caller)  | n/a        |
+| Workflow type             | Triggers                                                    | Concurrency    |
+| ------------------------- | ----------------------------------------------------------- | -------------- |
+| Lint without SARIF upload | `pull_request`                                              | cancel=true    |
+| Lint, by visibility       | `pull_request`, `push: main` (job skips push unless public) | cancel=PR only |
+| Test                      | `pull_request`, `push: main` (jobs skip push when private)  | cancel=PR only |
+| Docs publish              | `push: main`, `pull_request` (preview-only)                 | cancel=PR only |
+| release-please            | `push: main`, `workflow_dispatch`                           | cancel=false   |
+| Release publish           | `push: tags ["v*"]`                                         | cancel=false   |
+| Image security scan       | `schedule`, `workflow_dispatch`, `pull_request`             | cancel=false   |
+| Label sync                | `push: main` (apply), `pull_request` (validate), `schedule` | cancel=false   |
+| Reusable workflow         | `workflow_call`                                             | none (caller)  |
 
 ---
 
