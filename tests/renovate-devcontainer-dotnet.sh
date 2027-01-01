@@ -6,8 +6,8 @@
 # - an exact SDK version (`"version": "10.0.405"`) in the feature's options is
 #   tracked as datasource=dotnet-version depName=dotnet-sdk, the dependency the
 #   workflow `# renovate:` pins on setup-dotnet use;
-# - channel values ("10.0", "lts", "latest", "10.0.4xx") and the `version` of
-#   other features are not matched;
+# - channel values ("10.0", "lts", "latest", "10.0.4xx"), commented-out
+#   `version` lines and the `version` of other features are not matched;
 # - only devcontainer.json files are scanned;
 # - the update is labelled, scoped and typed like other development tooling.
 
@@ -87,6 +87,12 @@ cases = {
         '"ghcr.io/devcontainers/features/node:1": { "version": "22.12.0" }',
     ): [],
     devcontainer("ghcr.io/devcontainers/features/dotnet-tools:1", '      "version": "10.0.405"'): [],
+    # Commented-out pins (JSONC) are not the installed SDK.
+    devcontainer(dotnet, '      // "version": "9.0.100",\n      "version": "10.0.405"'): ["10.0.405"],
+    devcontainer(dotnet, '      // "version": "9.0.100",\n      "version": "10.0"'): [],
+    devcontainer(dotnet, '      "version": "10.0.405" // was "9.0.100"'): ["10.0.405"],
+    # A brace before the version stops the match rather than risk a wrong one.
+    devcontainer(dotnet, '      // pin the {SDK} CI uses\n      "version": "10.0.405"'): [],
 }
 for text, want in cases.items():
     got = extract(text)

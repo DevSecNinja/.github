@@ -1693,7 +1693,9 @@ a `# renovate: datasource=dotnet-version depName=dotnet-sdk` pin on
 `setup-dotnet` in a workflow, so a repository's `dotnet-sdk` rules (for example
 `allowedVersions: "<11.0.0"`) apply to both. Channel values (`"10.0"`, `"lts"`,
 `"latest"`, `"10.0.4xx"`) are moving targets and are not tracked; pin the exact
-SDK that CI uses to get updates. Updates from the `dotnet-version` datasource
+SDK that CI uses to get updates. A commented-out `// "version": …` line is
+skipped, and a brace inside the feature's options (for example in a comment)
+stops tracking rather than risk updating the wrong value. Updates from the `dotnet-version` datasource
 carry the `renovate/dotnet` label and the `dotnet` commit scope.
 
 ### Biome CLI and schema
