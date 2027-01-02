@@ -8,6 +8,8 @@ Runs the github-script of .github/workflows/renovate-pr-cooldown.yml under Node
 against a mocked GitHub client. A rebase, retitle or autoclose/reopen that keeps
 the head commit's changed lines must not restart the 14-day clock; a new version
 must, and anything the script cannot compare falls back to the head commit date.
+With `digest-refresh-registries` set, a same-tag digest refresh on a listed
+registry keeps the clock; a new tag, or any other registry, still restarts it.
 """
 
 from __future__ import annotations
@@ -28,6 +30,28 @@ OLD = "@@ -1 +1 @@\n-image: ghcr.io/example/app:1.0.0\n+image: ghcr.io/example/a
 NEW = "@@ -1 +1 @@\n-image: ghcr.io/example/app:1.0.0\n+image: ghcr.io/example/app:1.2.0"
 # A rebase onto a moved base: other context and hunk offsets, same change.
 REBASED = "@@ -3 +3 @@ services:\n-image: ghcr.io/example/app:1.0.0\n+image: ghcr.io/example/app:1.1.0"
+BASE_DIGEST = "a" * 64
+
+
+def pinned(registry: str, tag: str, digest: str) -> str:
+    """A tag bump to a digest-pinned image; `digest` is the new tag's digest."""
+    return (
+        f"@@ -1 +1 @@\n-image: {registry}/example/app:1.0.0@sha256:{BASE_DIGEST}\n"
+        f"+image: {registry}/example/app:{tag}@sha256:{digest * 64}"
+    )
+
+
+# The registry rebuilds 1.1.0 in place: same tag, new digest.
+DHI_FIRST = pinned("dhi.io", "1.1.0", "b")
+DHI_REFRESHED = pinned("dhi.io", "1.1.0", "c")
+DHI_NEW_TAG = pinned("dhi.io", "1.2.0", "d")
+GHCR_FIRST = pinned("ghcr.io", "1.1.0", "b")
+GHCR_REFRESHED = pinned("ghcr.io", "1.1.0", "c")
+# Without a tag the digest is the only thing that identifies the content.
+DHI_UNTAGGED = (
+    f"@@ -1 +1 @@\n-image: dhi.io/example/app@sha256:{BASE_DIGEST}\n+image: dhi.io/example/app@sha256:{'b' * 64}"
+)
+DHI_UNTAGGED_REFRESHED = DHI_UNTAGGED.replace("b" * 64, "c" * 64)
 
 
 def commit(sha: str, days_ago: float, patch: str | None = OLD, parents: int = 1, paged: bool = False) -> dict:
@@ -157,6 +181,62 @@ CASES = [
     ("non-gated Renovate branch", "renovate[bot]", "renovate/all-non-major", [commit("c1", 0)], [], 1, "success"),
 ]
 
+DHI_GATED = "renovate/docker-gated-dhi.io-example-app-1.x"
+
+# digest-refresh-registries input, then the same fields as CASES.
+DIGEST_CASES = [
+    (
+        "dhi.io/",
+        "opted-in same-tag digest refresh keeps the clock",
+        "renovate[bot]",
+        DHI_GATED,
+        [commit("c1", 20, DHI_FIRST), commit("c2", 1, DHI_REFRESHED)],
+        [push("c1", "c2")],
+        1,
+        "success",
+    ),
+    (
+        "dhi.io/",
+        "opted-in new tag restarts the clock",
+        "renovate[bot]",
+        DHI_GATED,
+        [commit("c1", 20, DHI_FIRST), commit("c2", 1, DHI_NEW_TAG)],
+        [push("c1", "c2")],
+        1,
+        "pending",
+    ),
+    (
+        "dhi.io/",
+        "digest refresh on a non-listed registry restarts the clock",
+        "renovate[bot]",
+        GATED,
+        [commit("c1", 20, GHCR_FIRST), commit("c2", 1, GHCR_REFRESHED)],
+        [push("c1", "c2")],
+        1,
+        "pending",
+    ),
+    (
+        "",
+        "empty default still restarts on a digest refresh",
+        "renovate[bot]",
+        DHI_GATED,
+        [commit("c1", 20, DHI_FIRST), commit("c2", 1, DHI_REFRESHED)],
+        [push("c1", "c2")],
+        1,
+        "pending",
+    ),
+    (
+        "dhi.io/",
+        "opted-in untagged digest change restarts the clock",
+        "renovate[bot]",
+        DHI_GATED,
+        [commit("c1", 20, DHI_UNTAGGED), commit("c2", 1, DHI_UNTAGGED_REFRESHED)],
+        [push("c1", "c2")],
+        1,
+        "pending",
+    ),
+]
+
 HARNESS = r"""
 const fs = require('fs');
 const script = fs.readFileSync(process.argv[2], 'utf8');
@@ -219,16 +299,17 @@ def main() -> int:
         "STATUS_CONTEXT": "pr-cooldown",
     }
     errors = []
+    cases = [("", *case) for case in CASES] + DIGEST_CASES
     with tempfile.TemporaryDirectory() as tmp:
         harness, script, fixture_file = (Path(tmp) / n for n in ("harness.js", "script.js", "fixture.json"))
         harness.write_text(HARNESS, encoding="utf-8")
         script.write_text(step["with"]["script"], encoding="utf-8")
-        for name, author, branch, commits, pushes, count, expected in CASES:
+        for registries, name, author, branch, commits, pushes, count, expected in cases:
             fixture = {"author": author, "branch": branch, "commits": commits, "pushes": pushes, "count": count}
             fixture_file.write_text(json.dumps(fixture), encoding="utf-8")
             result = subprocess.run(
                 [node, str(harness), str(script), str(fixture_file)],
-                env=env,
+                env={**env, "DIGEST_REFRESH_REGISTRIES": registries},
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
@@ -245,7 +326,7 @@ def main() -> int:
         for error in errors:
             print(f"  - {error}", file=sys.stderr)
         return 1
-    print(f"✓ pr-cooldown: {len(CASES)} soak-clock cases pass.")
+    print(f"✓ pr-cooldown: {len(cases)} soak-clock cases pass.")
     return 0
 
 

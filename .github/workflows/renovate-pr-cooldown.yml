@@ -13,7 +13,9 @@ name: Reusable — Renovate PR cooldown
 # keeps the same version does not restart it, while any version or digest
 # change does. Anything that cannot be compared (more than one commit, a
 # missing patch, a paged file list, an unexpected push chain) falls back to the
-# head commit date.
+# head commit date. Callers can opt registries that rebuild the same tag in
+# place (`digest-refresh-registries`) out of the digest comparison, so a
+# same-tag digest refresh keeps the clock while a new tag still restarts it.
 # GitHub auto-merge (Renovate `platformAutomerge`) then merges the PR once the
 # check passes.
 #
@@ -39,6 +41,18 @@ on:
         required: false
         type: string
         default: "renovate/docker-gated-"
+      digest-refresh-registries:
+        description: >-
+          Comma-separated image reference prefixes (for example `dhi.io/`,
+          include the trailing slash) whose `@sha256:` digest is ignored when
+          comparing a PR's change across force pushes, as long as the reference
+          also carries a tag. For registries that rebuild and re-push the same
+          tag (Docker Hardened Images rebuild daily), a digest refresh of the
+          same tag then keeps the soak clock while a new tag still restarts it.
+          Empty (the default) compares every digest.
+        required: false
+        type: string
+        default: ""
       renovate-bot-login:
         description: "Login of the account that opens Renovate PRs."
         required: false
@@ -69,6 +83,7 @@ jobs:
         env:
           COOLDOWN_DAYS: ${{ inputs.cooldown-days }}
           GATED_PREFIXES: ${{ inputs.gated-branch-prefixes }}
+          DIGEST_REFRESH_REGISTRIES: ${{ inputs.digest-refresh-registries }}
           BOT_LOGIN: ${{ inputs.renovate-bot-login }}
           STATUS_CONTEXT: ${{ inputs.status-context }}
         with:
@@ -80,8 +95,27 @@ jobs:
               .split(',')
               .map((p) => p.trim())
               .filter(Boolean);
+            const digestRefreshRegistries = (process.env.DIGEST_REFRESH_REGISTRIES || '')
+              .split(',')
+              .map((p) => p.trim())
+              .filter(Boolean);
             const { owner, repo } = context.repo;
             const dayMs = 24 * 60 * 60 * 1000;
+
+            // A tagged image reference on an opted-in registry, followed by its
+            // digest. The prefix must start a reference (not sit inside a longer
+            // host or path), and a tag is required: a digest-only reference has
+            // nothing else that identifies its content, so it stays compared.
+            const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const digestRefreshPattern = digestRefreshRegistries.length
+              ? new RegExp(
+                  `(?<![\\w./-])((?:${digestRefreshRegistries.map(escapeRegExp).join('|')})` +
+                    `[^\\s"'@:]*:[^\\s"'@]+)@sha256:[0-9a-f]{64}`,
+                  'g',
+                )
+              : null;
+            const dropRefreshDigests = (line) =>
+              digestRefreshPattern ? line.replace(digestRefreshPattern, '$1') : line;
 
             // The `docker-gated-` marker is applied by the same Renovate rule
             // that sets timestamp-optional, so this can never drift from it.
@@ -95,7 +129,9 @@ jobs:
             // The changed lines of a single-parent commit, per file. Renovate
             // force-pushes its branch as one commit on top of the base, so two
             // commits with the same signature propose the same change, whatever
-            // the base or commit message. null means "cannot compare".
+            // the base or commit message. Digests of opted-in registries are
+            // dropped first, so a same-tag rebuild counts as the same change.
+            // null means "cannot compare".
             const changeSignature = (commit) => {
               const files = commit.files || [];
               if (!commit.complete || (commit.parents || []).length !== 1 || files.length === 0) {
@@ -109,7 +145,8 @@ jobs:
                 if (typeof file.patch !== 'string') return null;
                 const changed = file.patch
                   .split('\n')
-                  .filter((line) => line.startsWith('+') || line.startsWith('-'));
+                  .filter((line) => line.startsWith('+') || line.startsWith('-'))
+                  .map(dropRefreshDigests);
                 const renamedFrom = file.previous_filename || '';
                 parts.push([file.status, renamedFrom, file.filename, ...changed].join('\n'));
               }
