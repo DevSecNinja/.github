@@ -1,5 +1,5 @@
 lockfile_version: '4'
-generated_at: '2026-12-30T11:20:45.701418+00:00'
+generated_at: '2027-01-02T03:51:14.563434+00:00'
 apm_version: 1.0.2
 manifest_targets: []
 dependencies:
@@ -37,12 +37,11 @@ dependencies:
   materialization_repo_url: DevSecNinja/ai-toolkit
   name: ai-toolkit-writing-style
   host: github.com
-  resolved_commit: 570b07ea3e9b93d9611179b20e3e80bb2399b48e
-  resolved_ref: 570b07ea3e9b93d9611179b20e3e80bb2399b48e
+  resolved_commit: f781f0b0aae7336aaa570dac5ab92380f3c8d987
+  resolved_ref: f781f0b0aae7336aaa570dac5ab92380f3c8d987
   version: 1.0.0
   virtual_path: .apm/instructions/writing-style.instructions.md
   is_virtual: true
-  package_type: apm_package
   deployed_files:
   - .github/instructions/writing-style.instructions.md
   deployed_file_hashes:
@@ -52,8 +51,8 @@ dependencies:
   materialization_repo_url: DevSecNinja/ai-toolkit
   name: renovate-triage-and-merge
   host: github.com
-  resolved_commit: 570b07ea3e9b93d9611179b20e3e80bb2399b48e
-  resolved_ref: 570b07ea3e9b93d9611179b20e3e80bb2399b48e
+  resolved_commit: f781f0b0aae7336aaa570dac5ab92380f3c8d987
+  resolved_ref: f781f0b0aae7336aaa570dac5ab92380f3c8d987
   version: unknown
   virtual_path: .apm/skills/renovate-triage-and-merge
   is_virtual: true
