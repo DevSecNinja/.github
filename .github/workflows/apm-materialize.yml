@@ -50,12 +50,12 @@ jobs:
     steps:
       - name: Harden runner
         # renovate: datasource=github-tags depName=DevSecNinja/.github
-        uses: DevSecNinja/.github/actions/harden-runner@46408b74c0c0d9927c42ae8b69d690d5548f2dba # v6.3.0
+        uses: DevSecNinja/.github/actions/harden-runner@cd97e1aebd6a6a9853f133762c5a5dec04cf162a # v6.5.0
 
       - name: Generate App token
         id: app-token
         # renovate: datasource=github-releases depName=actions/create-github-app-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           # Standard AUTOMATION_APP_* names; the RELEASE_PLEASE_APP_* names are
           # the same App and only kept until they are removed from this repo.
@@ -102,7 +102,7 @@ jobs:
       - name: Open materialize PR
         if: steps.precheck.outputs.skip != 'true'
         # renovate: datasource=github-tags depName=DevSecNinja/.github
-        uses: DevSecNinja/.github/actions/open-pr@46408b74c0c0d9927c42ae8b69d690d5548f2dba # v6.3.0
+        uses: DevSecNinja/.github/actions/open-pr@cd97e1aebd6a6a9853f133762c5a5dec04cf162a # v6.5.0
         with:
           branch: chore/apm-materialize
           base: main

@@ -147,7 +147,7 @@ jobs:
       - name: Open or update vendored-file sync PR
         id: open-pr
         if: ${{ inputs.create-pr && steps.detect.outputs.changed == 'true' }}
-        uses: DevSecNinja/.github/actions/open-pr@46408b74c0c0d9927c42ae8b69d690d5548f2dba # v6.3.0
+        uses: DevSecNinja/.github/actions/open-pr@cd97e1aebd6a6a9853f133762c5a5dec04cf162a # v6.5.0
         with:
           branch: ${{ inputs.branch }}
           base: ${{ inputs.base }}

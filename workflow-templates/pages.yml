@@ -28,7 +28,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   pages:
-    uses: DevSecNinja/.github/.github/workflows/pages.yml@46408b74c0c0d9927c42ae8b69d690d5548f2dba # v6.3.0
+    uses: DevSecNinja/.github/.github/workflows/pages.yml@cd97e1aebd6a6a9853f133762c5a5dec04cf162a # v6.5.0
     permissions:
       contents: read
       deployments: write
@@ -40,7 +40,7 @@ jobs:
       # renovate: datasource=node-version depName=node
       node-version: "26"
       # renovate: datasource=npm depName=wrangler
-      wrangler-version: "4.173.1"
+      wrangler-version: "4.177.0"
       artifact-path: "."
       test-setup-command: npx playwright install webkit --with-deps
       test-command: |-
