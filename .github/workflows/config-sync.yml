@@ -173,7 +173,7 @@ jobs:
       - name: Generate App token
         id: app-token
         if: steps.app.outputs.available == 'true'
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ inputs.app-id || vars.AUTOMATION_APP_ID }}
           private-key: ${{ secrets.app-private-key || secrets.AUTOMATION_APP_PRIVATE_KEY }}
@@ -212,7 +212,7 @@ jobs:
       - name: Create PR if configs changed
         id: open-pr
         if: steps.pull.outputs.updated == '1'
-        uses: DevSecNinja/.github/actions/open-pr@46408b74c0c0d9927c42ae8b69d690d5548f2dba # v6.3.0
+        uses: DevSecNinja/.github/actions/open-pr@cd97e1aebd6a6a9853f133762c5a5dec04cf162a # v6.5.0
         with:
           branch: chore/config-sync
           title: 'chore: sync config files from central repo'

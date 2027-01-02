@@ -35,7 +35,7 @@ jobs:
         with:
           install: true
           # renovate: datasource=github-releases depName=jdx/mise
-          version: "2026.12.6"
+          version: "2026.12.12"
 
       - name: Verify custom-manager governance coverage
         run: mise run test
