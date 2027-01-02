@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file.
 
+## [7.0.0](https://github.com/DevSecNinja/.github/compare/v6.5.0...v7.0.0) (2027-01-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* **notify-irm:** remove the notify-irm action ([#834](https://github.com/DevSecNinja/.github/issues/834))
+
+### 🚀 Features
+
+* **notify-irm:** remove the notify-irm action ([#834](https://github.com/DevSecNinja/.github/issues/834)) ([b65b32b](https://github.com/DevSecNinja/.github/commit/b65b32bc7585ee0d4dd10045214cbaf2ff6b3708))
+
+
+### 🐛 Bug Fixes
+
+* **deps:** update all non-major dependencies ([#860](https://github.com/DevSecNinja/.github/issues/860)) ([b4fe874](https://github.com/DevSecNinja/.github/commit/b4fe8748231cfc534f4de731fdc3eed095f324ef))
+* **github-release:** update mise ([#862](https://github.com/DevSecNinja/.github/issues/862)) ([daa1e18](https://github.com/DevSecNinja/.github/commit/daa1e18c7a836ac432ac07d0a36b502f7c59dfc0))
+
 ## [6.5.0](https://github.com/DevSecNinja/.github/compare/v6.4.0...v6.5.0) (2027-01-01)
 
 
