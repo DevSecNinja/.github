@@ -35,8 +35,7 @@
       // DevSecNinja branch pins keep automerge from autoMerge.json5 and join
       // the weekly non-major batch. Third-party branch heads are unreleased
       // code, so they get their own PR (groupName null keeps the weekly batch
-      // automerging) and wait for owner review. Renovate cannot remove the
-      // `merge: auto` label that autoMerge.json5 adds; `automerge: false` wins.
+      // automerging) and wait for owner review.
       description: "Third-party actions pinned to a branch need owner review: own PR, no automerge",
       matchManagers: ["github-actions"],
       matchUpdateTypes: ["digest"],

@@ -44,7 +44,11 @@ This is expressed as a single rule in
 - No `0.x` exclusion and no per-publisher trust list: the soak time plus passing
   tests are accepted as sufficient risk coverage for non-major updates.
 - Labels in [`.renovate/labels.json5`](../../.renovate/labels.json5) mirror this
-  exactly: non-major → `merge: auto`, major → `merge: manual`.
+  exactly: non-major → `merge: auto`, major → `merge: manual`. _Changed later
+  (31 Dec 2026): Renovate no longer adds `merge: auto`. A repository rule that
+  turns automerge off can't remove a preset's label, so those PRs carried both
+  labels. Only `merge: manual` remains, on majors and opt-out rules; see
+  [architecture.md](../architecture.md#auto-merge-strategy)._
 - Security (`vulnerabilityAlerts`) updates keep their own, shorter soak in
   `base.json5` so fixes are not held for 14 days. _Changed later: this was
   `minimumReleaseAge: 0`; it is now `"5 days"`, because anyone can file an
